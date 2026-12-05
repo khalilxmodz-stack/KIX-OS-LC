@@ -59,10 +59,11 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 - PCI configuration-mechanism-1 enumeration and device lookup.
 - A small driver registry with startup state and a drivers shell command.
 - RTL8139 PCI 10/100 Ethernet driver using bus-master DMA, a 32 KiB receive ring, four transmit buffers and polling I/O.
+- Intel PRO/1000 82540EM-compatible e1000 driver using DMA descriptor rings and polling I/O; both NIC backends share a generic Ethernet interface.
 - Ethernet frame handling, ARP request/reply and a small ARP cache.
 - IPv4 configuration stored in RAM, IPv4 header validation and ICMP echo request/reply support.
 - Commands: net info, net drivers, net poll, net config IP MASK GATEWAY and net ping IP.
-- QEMU CI attaches an emulated RTL8139 adapter and verifies driver startup plus IPv4 configuration.
+- QEMU CI attaches both emulated RTL8139 and Intel e1000 adapters and verifies network startup and transport traffic on each backend.
 
 The IPv4 address, mask and gateway are configured manually and are not persistent across reboot. Networking is an initial wired-Ethernet implementation, not a complete Internet stack.
 
@@ -81,7 +82,7 @@ The IPv4 address, mask and gateway are configured manually and are not persisten
 - DHCP performs DISCOVER, OFFER, REQUEST and ACK negotiation and applies the leased IPv4 address, subnet mask, gateway and DNS server in RAM.
 - QEMU CI tests Ring 3 sleep/yield, DHCP leasing, UDP transmission, TCP connection establishment and PCI inventory.
 
-**Transport limitations:** TCP is an early outbound client, not a complete general-purpose TCP implementation. It does not yet provide listening sockets, retransmission queues, congestion control, full flow control, or a socket API for Ring 3 programs. UDP receive buffering is intentionally small. DHCP lease renewal/rebinding and persistent configuration are not implemented. Networking still requires a supported wired RTL8139-family adapter.
+**Transport limitations:** TCP is an early outbound client, not a complete general-purpose TCP implementation. It does not yet provide listening sockets, retransmission queues, congestion control, full flow control, or a socket API for Ring 3 programs. UDP receive buffering is intentionally small. DHCP lease renewal/rebinding and persistent configuration are not implemented. Networking currently supports wired RTL8139-family adapters and the Intel PRO/1000 82540EM-compatible e1000 family; other network controllers are not yet supported.
 
 ## Terminal commands
 
