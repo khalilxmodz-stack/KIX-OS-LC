@@ -223,7 +223,7 @@ bool start_controller(u32 hcsparams) {
 u32 endpoint_characteristics(const UsbDevice& device,u8 endpoint,u16 packet,bool control) {
     u32 speed=device.speed==USB_HIGH?2u:(device.speed==USB_LOW?1u:0u);
     u32 value=(u32)(device.address&0x7Fu)|((u32)(endpoint&15u)<<8)|(speed<<12);
-    value|=1u<<14;
+    if(control)value|=1u<<14;
     value|=((u32)packet&0x7FFu)<<16;
     value|=1u<<15;
     if(control)value|=1u<<27;
@@ -261,7 +261,6 @@ bool run_queue(u32 count) {
     async_queue.current=0u;
     async_queue.next=physical(&transfer_descriptors[0]);
     async_queue.alternate=1u;
-    async_queue.token=0u;
     bool complete=false;
     for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
         if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
@@ -295,6 +294,7 @@ bool control_transfer(const UsbDevice& device,const SetupPacket& setup,void* dat
     if(count==1u)transfer_descriptors[0].next=physical(&transfer_descriptors[2]);
     async_queue.endpoint_characteristics=endpoint_characteristics(device,0u,device.max_packet_zero,true);
     async_queue.endpoint_capabilities=endpoint_capabilities(device);
+    async_queue.token=0u;
     if(!run_queue(count+1u))return false;
     if(actual_out) {
         if(!length)*actual_out=0;
@@ -316,13 +316,14 @@ bool bulk_transfer(UsbDevice& device,u8 endpoint,u16 packet,void* data,u32 lengt
     if(!fill_qtd(transfer_descriptors[0],input?1u:0u,data,length,toggle,true))return false;
     async_queue.endpoint_characteristics=endpoint_characteristics(device,endpoint,packet,false);
     async_queue.endpoint_capabilities=endpoint_capabilities(device);
+    async_queue.token=(u32)toggle<<31;
     if(!run_queue(1u))return false;
     const u32 token=transfer_descriptors[0].token;
     const u32 actual=length-((token>>16)&0x7FFFu);
     if(actual_out)*actual_out=actual;
-    const u32 packets=actual?((actual+packet-1u)/packet):1u;
-    if(input)device.toggle_in=(u8)(toggle^(packets&1u));
-    else device.toggle_out=(u8)(toggle^(packets&1u));
+    const u8 next_toggle=(u8)((async_queue.token>>31)&1u);
+    if(input)device.toggle_in=next_toggle;
+    else device.toggle_out=next_toggle;
     return true;
 }
 
