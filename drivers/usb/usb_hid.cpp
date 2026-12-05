@@ -17,6 +17,7 @@ int key_queue[KEY_QUEUE_SIZE];
 u32 key_read=0,key_write=0;
 i32 mouse_dx=0,mouse_dy=0;
 u8 mouse_buttons=0;
+u32 hotplug_events=0;
 
 bool contains_key(const u8* report,u8 key) {
     for(u32 i=2;i<8u;++i)if(report[i]==key)return true;
@@ -143,6 +144,13 @@ void usb_hid_mouse_read(i32* dx,i32* dy,u8* buttons) {
 u32 usb_hid_device_count() {
     u32 count=0;for(u32 i=0;i<MAX_HID_DEVICES;++i)if(devices[i].active)++count;return count;
 }
+void usb_hid_hotplug_notice(u8 controller,bool attached) {
+    ++hotplug_events;
+    console_write("USB hot-plug: ");
+    console_write(controller==USB_HID_EHCI?"EHCI ":"UHCI ");
+    console_write_line(attached?"device connected; topology rescanned.":"device disconnected; topology rescanned.");
+}
+u32 usb_hid_hotplug_event_count() { return hotplug_events; }
 void usb_hid_list() {
     console_write_line("USB HID DEVICES");
     for(u32 i=0;i<MAX_HID_DEVICES;++i)if(devices[i].active) {
