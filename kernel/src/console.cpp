@@ -2,6 +2,9 @@
 #include "font8x8.hpp"
 #include "paging.hpp"
 
+void console_write_number(u32 value);
+void console_write_hex(u32 value);
+
 namespace {
 const u32 VGA_WIDTH=80u,VGA_HEIGHT=25u;
 const u32 MAX_COLUMNS=160u,MAX_ROWS=80u;
@@ -58,7 +61,11 @@ void fill_rect(u32 x,u32 y,u32 width,u32 height,u32 color){
  if(x>=framebuffer_width||y>=framebuffer_height)return;
  if(width>framebuffer_width-x)width=framebuffer_width-x;
  if(height>framebuffer_height-y)height=framebuffer_height-y;
- for(u32 row=0;row<height;++row){volatile u32* out=(volatile u32*)(framebuffer+(y+row)*framebuffer_pitch+x*4u);for(u32 col=0;col<width;++col)out[col]=color;}
+ if(framebuffer_bpp==32u){
+  for(u32 row=0;row<height;++row){volatile u32* out=(volatile u32*)(framebuffer+(y+row)*framebuffer_pitch+x*4u);for(u32 col=0;col<width;++col)out[col]=color;}
+ }else{
+  for(u32 row=0;row<height;++row)for(u32 col=0;col<width;++col)put_pixel(x+col,y+row,color);
+ }
 }
 void blend_rect(u32 x,u32 y,u32 width,u32 height,u8 r,u8 g,u8 b,u8 alpha){
  if(!framebuffer_active)return;
