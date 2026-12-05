@@ -425,7 +425,7 @@ bool bulk_transfer(UsbDevice& device,u8 endpoint,u16 packet,void* data,u32 lengt
     const u32 token=transfer_descriptors[0].token;
     const u32 actual=length-((token>>16)&0x7FFFu);
     if(actual_out)*actual_out=actual;
-    const u8 next_toggle=(u8)((async_queue.token>>31)&1u);
+    const u8 next_toggle=(u8)((transfer_queue.token>>31)&1u);
     if(input)device.toggle_in=next_toggle;
     else device.toggle_out=next_toggle;
     return true;
