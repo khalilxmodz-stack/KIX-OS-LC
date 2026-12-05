@@ -108,6 +108,22 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 
 **USB validation boundary:** QEMU verifies direct EHCI storage, nested UHCI hub storage, and full-/low-speed handoff from ICH9 EHCI to its UHCI companions. The EHCI transaction-translator code for full-/low-speed children behind a high-speed hub is implemented but is not yet covered by a QEMU high-speed-hub model test. No physical USB controller or device has been validated on real hardware yet. The current drivers are boot-time enumerators, not a full hot-plug/plug-and-play stack.
 
+## KIX OS 0.13-dev — Terminal GUI, memory safety and kernel modules
+
+- The Multiboot 1 header requests an 800x600x32 VBE framebuffer. When GRUB provides a compatible RGB framebuffer, KIX draws a blue gradient background and a centered translucent terminal panel using a compact 8x8 bitmap font.
+- VGA text mode remains the fallback for machines or bootloaders that do not provide the requested framebuffer. The graphical layer is software-rendered and does not require a dedicated GPU or a windowing server.
+- The terminal is still the primary shell and remains central to the display; this is not a general-purpose multi-window desktop.
+- The physical memory manager no longer invents a fallback RAM range when the bootloader provides no usable memory information. Boot stops safely if available physical memory is below the minimum needed to continue.
+- Adds an ELF32 ET_REL kernel module loader for 32-bit x86 modules. The loader validates headers and section bounds, loads allocatable sections, applies R_386_32, R_386_PC32 and R_386_PLT32 relocations, resolves a small explicit kernel API, and invokes kix_module_init / kix_module_exit.
+- Modules execute in kernel Ring 0. The current manager supports up to 8 loaded modules, module files up to 512 KiB and a loaded image up to 1 MiB. It is an early trusted-module mechanism, not a security boundary.
+- The exported module API currently provides terminal output, kernel heap allocation/free and uptime ticks. The kmod list, kmod load FILE and kmod unload NAME commands manage modules.
+- scripts/kixmodcc.sh builds a freestanding ELF32 relocatable module. The build creates HELLO.KO, copies it to the FAT32 image, and QEMU smoke tests load, list and unload it.
+- The QEMU boot workflow continues testing the Ring 3 process model, FAT32 writes, DHCP, UDP and TCP alongside the new module load/unload path.
+
+**Kernel module warning:** a Ring 0 module has full kernel privileges. A buggy or untrusted module can corrupt memory, hang the machine or overwrite storage. Only load modules that you built or inspected and trust.
+
+**Current GUI boundary:** this is a small framebuffer terminal shell, not a complete graphics stack. No mouse-driven window manager, compositing API, OpenGL/Vulkan driver or font shaping system is implemented yet. The VGA fallback remains available when VBE framebuffer information is not supplied.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -119,6 +135,7 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 - service start NAME
 - service stop NAME
 - uptime
+- kmod list / kmod load FILE / kmod unload NAME — manage trusted Ring 0 modules
 
 Existing storage and editor commands include ls, cd, pwd, mkdir, touch, cat, rm and nano.
 
@@ -141,6 +158,7 @@ The compiler helper runs on the build host, not inside KIX OS. It uses the host 
 
     bash scripts/kixcc.sh programs/hello.c build/HELLO.KX
     bash scripts/kixcc.sh programs/hello_cpp.cpp build/HELLOCPP.KX
+    bash scripts/kixmodcc.sh modules/hello.cpp build/HELLO.KO
 
 Copy the generated .KX file to the root of a mounted KIX FAT32 volume, then use:
 
@@ -159,12 +177,12 @@ This is an actively developed hobby operating system, not a production-secure ge
 - The process table is limited to 8 entries and each process image is limited to 4 MiB.
 - User heap allocation is page-granular and limited to a 4 MiB virtual arena per process.
 - Services are lifecycle callbacks, not yet independent daemon processes.
-- USB supports UHCI 1.1 and EHCI 2.0 for boot-time mass-storage discovery and BOT. Only control and bulk transfers are implemented; HID keyboards/mice, interrupt and isochronous transfers, UAS, OHCI, xHCI, USB network adapters and runtime hot-plug monitoring are not implemented. EHCI supports 32-bit BAR0 MMIO and 32-bit DMA addresses only. The hub walkers are bounded to four levels and one mass-storage device is exposed through the block layer. QEMU direct-EHCI storage and UHCI hub storage are tested; physical hardware and high-speed-hub transaction-translator combinations still require validation.
+- USB supports UHCI 1.1 and EHCI 2.0 for boot-time mass-storage discovery and BOT. Control and bulk transfers support storage; boot-protocol HID keyboards and mice plus interrupt-IN polling and periodic hot-plug detection have been added but remain under validation. Generic HID report descriptors, isochronous transfers, UAS, OHCI, xHCI, USB network adapters and a complete plug-and-play event model are not implemented. EHCI supports 32-bit BAR0 MMIO and 32-bit DMA addresses only. The hub walkers are bounded to four levels and one mass-storage device is exposed through the block layer. QEMU direct-EHCI storage and UHCI hub storage are tested; physical hardware and high-speed-hub transaction-translator combinations still require validation.
 - ATA is polling PIO with LBA28; DMA and LBA48 are not implemented.
 - FAT32 uses 8.3 short names; VFAT long filenames, Unicode names and journaling are not implemented.
 - Networking currently supports RTL8139-family and Intel PRO/1000 82540EM-compatible wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. The e1000 driver uses a 32-bit BAR0 mapping; 64-bit BARs and real-hardware validation are not yet supported. DNS client queries, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
 - PCI discovery is implemented, but there is not yet a complete plug-and-play driver model for every existing hardware driver.
-- The GUI, OpenGL, Vulkan and Java/JVM are future optional projects and are not implemented in this development build.
+- The current framebuffer terminal GUI is an early software-rendered interface. OpenGL, Vulkan and Java/JVM remain future optional projects and are not implemented in this development build.
 
 ## Network setup
 
@@ -192,7 +210,7 @@ Outputs in build/:
 - HELLO.KX
 - HELLOCPP.KX
 
-The USB image is a 512 MiB MBR/FAT32 disk image with GRUB and both sample programs in its root directory.
+The USB image is a 512 MiB MBR/FAT32 disk image with GRUB, the KX32 sample programs and the ELF32 Ring 0 HELLO.KO module in its root directory.
 
 ## Repository layout
 
@@ -203,7 +221,8 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB and both sample progra
 - filesystem/ — FAT32 implementation
 - editor/ — Nano-style editor
 - include/ — KX32 application interface
-- programs/ — C and C++ samples
+- programs/ — C and C++ user-program samples
+- modules/ — native Ring 0 kernel-module samples
 - scripts/ — build, compiler helper, packer and QEMU test
 - .github/workflows/ — CI
 
