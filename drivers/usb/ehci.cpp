@@ -549,15 +549,17 @@ bool scan_root_ports() {
         u32 value=mmio_read(offset);
         log_port(port,value);
         if(!(value&PORT_CONNECT))continue;
-        value=(value&~(PORT_RESET|PORT_OWNER))|PORT_POWER|(value&PORT_CHANGE);
+        // PORTSC change bits are write-one-to-clear: never echo the bits
+        // read from the controller when changing reset/power state.
+        value=(value&~(PORT_RESET|PORT_OWNER|PORT_CHANGE))|PORT_POWER;
         mmio_write(offset,value);
         if(!wait_ms(10u)) { console_write_line("USB EHCI: timeout before root port reset.");continue; }
         value=mmio_read(offset);
-        value=(value&~PORT_OWNER)|PORT_RESET|(value&PORT_CHANGE);
+        value=(value&~(PORT_OWNER|PORT_CHANGE))|PORT_RESET;
         mmio_write(offset,value);
         if(!wait_ms(50u)) { console_write_line("USB EHCI: timeout while root port reset was asserted.");continue; }
         value=mmio_read(offset);
-        value=(value&~PORT_RESET)|(value&PORT_CHANGE);
+        value&=~(PORT_RESET|PORT_CHANGE);
         mmio_write(offset,value);
         if(!wait_ms(10u)) { console_write_line("USB EHCI: timeout after clearing root port reset.");continue; }
         value=mmio_read(offset);
