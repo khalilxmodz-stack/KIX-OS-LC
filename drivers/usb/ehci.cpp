@@ -677,7 +677,7 @@ bool usb_ehci_mass_storage_init() {
 
 bool usb_ehci_mass_storage_read(u32 lba,u8* buffer) {
     if(!storage_ready||!buffer||lba>=storage_sectors||storage_index>=device_count)return false;
-    const u8 cdb[10]={0x28u,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,0u,1u};
+    const u8 cdb[10]={0x28u,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,1u,0u};
     if(!scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,true)) {
         console_write_line("USB EHCI: READ(10) failed.");
         log_hex("USB EHCI: failed read LBA=",lba);
@@ -694,7 +694,7 @@ bool usb_ehci_mass_storage_read(u32 lba,u8* buffer) {
 bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer) {
     if(!storage_ready||!buffer||lba>=storage_sectors||storage_index>=device_count)return false;
     for(u32 i=0;i<512u;++i)sector_bounce[i]=buffer[i];
-    const u8 cdb[10]={0x2Au,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,0u,1u};
+    const u8 cdb[10]={0x2Au,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,1u,0u};
     return scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,false);
 }
 u32 usb_ehci_mass_storage_sector_count() { return storage_ready?storage_sectors:0u; }
