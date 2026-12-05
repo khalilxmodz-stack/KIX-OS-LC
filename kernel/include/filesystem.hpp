@@ -10,6 +10,7 @@ bool filesystem_change_directory(const char* path);
 bool filesystem_make_directory(const char* path);
 bool filesystem_touch(const char* path);
 bool filesystem_remove(const char* path);
+bool filesystem_file_exists(const char* path);
 bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* bytes_read);
 bool filesystem_write_file(const char* path, const char* data, u32 length);
 const char* filesystem_current_path();
