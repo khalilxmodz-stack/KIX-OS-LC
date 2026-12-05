@@ -15,7 +15,7 @@ ArpEntry arp_cache[ARP_CACHE_SIZE];TcpSocket tcp_socket;
 u32 local_ip=0,netmask=0,gateway=0,dns_server=0,icmp_sequence=1,ping_target=0,dhcp_xid=0,offered_ip=0,dhcp_server=0;
 u16 ping_sequence=0,next_ephemeral=TCP_LOCAL_PORT;
 bool ping_waiting=false,ping_received=false,dhcp_offer=false,dhcp_ack=false;
-u16 udp_source_port=0;u32 udp_source_ip=0;u8 udp_last[UDP_MAX_DATA];u32 udp_last_length=0;bool udp_received=false;
+u16 udp_source_port=0,udp_destination_port=0;u32 udp_source_ip=0;u8 udp_last[UDP_MAX_DATA];u32 udp_last_length=0;bool udp_received=false;
 u16 read16(const u8* p){return(u16)(((u16)p[0]<<8)|p[1]);}
 u32 read32(const u8* p){return((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3];}
 void write16(u8* p,u16 v){p[0]=(u8)(v>>8);p[1]=(u8)v;}
@@ -184,7 +184,7 @@ void udp_input(u32 source,u32 destination,const u8* data,u32 length){
  if(sum&&transport_checksum(source,destination,17u,data,size)!=0)return;
  const u8* payload=data+8;u32 payload_len=size-8u;
  if(dest_port==DHCP_CLIENT_PORT&&source_port==DHCP_SERVER_PORT){dhcp_input(payload,payload_len);return;}
- udp_source_ip=source;udp_source_port=source_port;udp_last_length=payload_len;udp_received=true;
+ udp_source_ip=source;udp_source_port=source_port;udp_destination_port=dest_port;udp_last_length=payload_len;udp_received=true;
  for(u32 i=0;i<payload_len;++i)udp_last[i]=payload[i];
 }
 u16 tcp_checksum(u32 source,u32 destination,const u8* segment,u32 length){return transport_checksum(source,destination,6u,segment,length);}
@@ -240,6 +240,93 @@ bool tcp_send_text(const char* text){
 void tcp_close(){
  if(tcp_socket.state==4u||tcp_socket.state==5u){tcp_send_segment(0x11u,0,0,tcp_socket.send_next);++tcp_socket.send_next;tcp_socket.state=6u;}
 }
+
+bool dns_skip_name(const u8* packet,u32 length,u32* offset){
+ if(!packet||!offset||*offset>=length)return false;
+ u32 position=*offset,resume=0,jumps=0;bool jumped=false;
+ while(jumps++<32u){
+  if(position>=length)return false;
+  const u8 label=packet[position];
+  if((label&0xC0u)==0xC0u){
+   if(position+1u>=length)return false;
+   const u32 target=((u32)(label&0x3Fu)<<8)|packet[position+1u];
+   if(target>=length)return false;
+   if(!jumped){resume=position+2u;jumped=true;}
+   position=target;continue;
+  }
+  if(label&0xC0u)return false;
+  ++position;
+  if(!label){*offset=jumped?resume:position;return true;}
+  if(label>63u||label>length-position)return false;
+  position+=label;
+ }
+ return false;
+}
+bool dns_query(const char* hostname,u32* address){
+ if(!hostname||!*hostname||!address||!network_ready()||!local_ip||!dns_server){
+  console_write_line("DNS: configure IPv4 and DNS with DHCP first.");return false;
+ }
+ u8 packet[UDP_MAX_DATA];for(u32 i=0;i<sizeof(packet);++i)packet[i]=0;
+ const u16 identifier=(u16)(service_uptime_ticks()^(local_ip>>8)^0x4B58u);
+ write16(packet,identifier);write16(packet+2,0x0100u);write16(packet+4,1u);
+ u32 offset=12u,label_start=0,label_length=0;
+ for(u32 i=0;;++i){
+  const char c=hostname[i];
+  if(c=='.'||c==0){
+   if(!label_length||label_length>63u||offset+label_length+2u>=sizeof(packet))return false;
+   packet[offset++]=(u8)label_length;
+   for(u32 j=0;j<label_length;++j){
+    char ch=hostname[label_start+j];
+    if(!((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')||ch=='-'))return false;
+    packet[offset++]=(u8)ch;
+   }
+   label_start=i+1u;label_length=0;
+   if(c==0)break;
+  }else{
+   if(i>253u)return false;
+   ++label_length;
+  }
+ }
+ if(offset+5u>sizeof(packet))return false;
+ packet[offset++]=0;write16(packet+offset,1u);offset+=2u;write16(packet+offset,1u);offset+=2u;
+ const u16 source_port=(u16)(53000u+(service_uptime_ticks()%1000u));
+ udp_received=false;
+ if(!udp_send_raw(local_ip,dns_server,source_port,53u,packet,offset,false)){
+  console_write_line("DNS: query transmission failed.");return false;
+ }
+ const u32 start=service_uptime_ticks();
+ while(service_uptime_ticks()-start<500u&&!udp_received)network_poll();
+ if(!udp_received||udp_source_ip!=dns_server||udp_source_port!=53u||udp_destination_port!=source_port){
+  udp_received=false;console_write_line("DNS: query timed out.");return false;
+ }
+ const u32 response_length=udp_last_length;
+ if(response_length<12u||read16(udp_last)!=identifier||(read16(udp_last+2)&0x8000u)==0u||
+    (read16(udp_last+2)&0x000Fu)!=0u){
+  udp_received=false;console_write_line("DNS: invalid response or name not found.");return false;
+ }
+ const u32 questions=read16(udp_last+4),answers=read16(udp_last+6);
+ u32 cursor=12u;
+ for(u32 i=0;i<questions;++i){
+  if(!dns_skip_name(udp_last,response_length,&cursor)||cursor+4u>response_length){
+   udp_received=false;console_write_line("DNS: malformed question section.");return false;
+  }
+  cursor+=4u;
+ }
+ for(u32 i=0;i<answers;++i){
+  if(!dns_skip_name(udp_last,response_length,&cursor)||cursor+10u>response_length){
+   udp_received=false;console_write_line("DNS: malformed answer section.");return false;
+  }
+  const u16 type=read16(udp_last+cursor),record_class=read16(udp_last+cursor+2u);
+  const u16 data_length=read16(udp_last+cursor+8u);cursor+=10u;
+  if(data_length>response_length-cursor){udp_received=false;console_write_line("DNS: truncated answer.");return false;}
+  if(type==1u&&record_class==1u&&data_length==4u){
+   *address=read32(udp_last+cursor);udp_received=false;return *address!=0u;
+  }
+  cursor+=data_length;
+ }
+ udp_received=false;console_write_line("DNS: no IPv4 A record found.");return false;
+}
+
 void show_udp(){
  if(!udp_received){console_write_line("UDP: no datagram received yet.");return;}
  console_write("UDP from ");print_ip(udp_source_ip);console_write(":");print_number(udp_source_port);console_write(" (");print_number(udp_last_length);console_write_line(" bytes)");
@@ -299,6 +386,14 @@ void network_command(char* arguments){
   local_ip=ip;netmask=mask;gateway=gw;console_write_line("IPv4 configuration applied (RAM only).");return;
  }
  if(equals(action,"dhcp")){dhcp_client();return;}
+ if(equals(action,"dns")){
+  const char* hostname=token(p);u32 address=0;
+  if(!hostname||!*hostname){console_write_line("Usage: net dns HOSTNAME");return;}
+  if(dns_query(hostname,&address)){
+   console_write("DNS: ");console_write(hostname);console_write(" -> ");print_ip(address);console_write_line("");
+  }
+  return;
+ }
  if(equals(action,"ping")){u32 ip=0;if(!parse_ip(token(p),&ip)){console_write_line("Usage: net ping IP");return;}ping(ip);return;}
  if(equals(action,"udp")){
   char* ip_text=token(p);char* port_text=token(p);char* payload=token(p);u32 ip=0;u16 port=0;
@@ -317,5 +412,5 @@ void network_command(char* arguments){
   if(equals(sub,"close")){tcp_close();return;}
   console_write_line("Usage: net tcp connect IP PORT | send TEXT | recv | close");return;
  }
- console_write_line("Usage: net info | dhcp | config IP MASK GATEWAY | ping IP | udp IP PORT TEXT | udp-recv | tcp ...");
+ console_write_line("Usage: net info | dhcp | dns HOSTNAME | config IP MASK GATEWAY | ping IP | udp IP PORT TEXT | udp-recv | tcp ...");
 }
