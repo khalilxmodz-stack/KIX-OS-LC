@@ -171,11 +171,20 @@ if not wait_for("Removed.", 4):
 
 if expect_hid:
     # Attach HID only after storage and FAT32 have passed their write/read checks.
-    result = monitor_command("device_add usb-hub,id=hid_hub,bus=uhci.0,port=2")
-    time.sleep(1.2)
+    # Add one device at a time and wait for its enumeration before changing topology again.
+    previous_hubs = count_marker("USB: hub detected, ports=")
+    monitor_command("device_add usb-hub,id=hid_hub,bus=uhci.0,port=2")
+    if not wait_for_new_marker("USB: hub detected, ports=", previous_hubs, 7):
+        raise SystemExit("QEMU USB HID test: downstream hub was not enumerated\\n" + log_text()[-7000:])
+    previous_keyboard = count_marker("USB HID: boot keyboard scheduled on UHCI.")
     monitor_command("device_add usb-kbd,id=usbkbd,bus=uhci.0,port=2.1")
+    if not wait_for_new_marker("USB HID: boot keyboard scheduled on UHCI.", previous_keyboard, 7):
+        raise SystemExit("QEMU USB HID test: boot keyboard was not scheduled\\n" + log_text()[-7000:])
+    previous_mouse = count_marker("USB HID: boot mouse scheduled on UHCI.")
     monitor_command("device_add usb-mouse,id=usbmouse,bus=uhci.0,port=2.2")
-    time.sleep(1.5)
+    if not wait_for_new_marker("USB HID: boot mouse scheduled on UHCI.", previous_mouse, 7):
+        raise SystemExit("QEMU USB HID test: boot mouse was not scheduled\\n" + log_text()[-7000:])
+    time.sleep(0.5)
     type_command("usb list")
     if not wait_for("USB HID device count: 2", 6):
         raise SystemExit("QEMU USB HID test: keyboard and mouse were not both enumerated after hot-plug\n" + log_text()[-7000:])
