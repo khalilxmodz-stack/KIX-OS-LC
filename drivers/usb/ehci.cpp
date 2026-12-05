@@ -324,7 +324,13 @@ bool run_queue(u32 count) {
         return false;
     }
     const u32 transfer_started=service_uptime_ticks();
+    u32 active_status=0,active_command=0,active_current=0,active_next=0,active_qh_token=0;
     for(u32 spin=0;spin<USB_TIMEOUT_SPINS;++spin) {
+        active_status=mmio_read(operational+EHCI_USBSTS);
+        active_command=mmio_read(operational+EHCI_USBCMD);
+        active_current=transfer_queue.current;
+        active_next=transfer_queue.next;
+        active_qh_token=transfer_queue.token;
         if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
         if(transfer_queue.token&0x7Cu)break;
         // Give the controller model/hardware enough real time to service the
@@ -341,6 +347,11 @@ bool run_queue(u32 count) {
     if(!stopped)console_write_line("USB EHCI: async schedule failed to stop after transfer.");
     if(!complete) {
         console_write_line("USB EHCI: qTD remained active or transfer halted.");
+        log_hex("USB EHCI: active USBSTS=",active_status);
+        log_hex("USB EHCI: active USBCMD=",active_command);
+        log_hex("USB EHCI: active QH current=",active_current);
+        log_hex("USB EHCI: active QH next=",active_next);
+        log_hex("USB EHCI: active QH token=",active_qh_token);
         log_hex("USB EHCI: QH current=",transfer_queue.current);
         log_hex("USB EHCI: QH next=",transfer_queue.next);
         log_hex("USB EHCI: QH token=",qh_token);
