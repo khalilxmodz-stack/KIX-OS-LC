@@ -114,22 +114,6 @@ u32 get32(const u8* p) {
 }
 u32 physical(const void* p) { return (u32)p; }
 
-bool wait_microframes(u32 count) {
-    if(!controller_ready)return false;
-    u32 previous=mmio_read(operational+EHCI_FRINDEX)&0x3FFFu;
-    u32 elapsed=0;
-    // EHCI FRINDEX advances every 125 us; leave enough host iterations for
-    // slow emulators while retaining a finite failure bound.
-    const u32 limit=count*200000u+10000000u;
-    for(u32 spin=0;spin<limit;++spin) {
-        const u32 current=mmio_read(operational+EHCI_FRINDEX)&0x3FFFu;
-        elapsed+=(current-previous)&0x3FFFu;
-        previous=current;
-        if(elapsed>=count)return true;
-        if(!(spin&0x3FFu))pause_cpu();
-    }
-    return false;
-}
 bool wait_ms(u32 milliseconds) {
     if(!milliseconds)return true;
     // PIT runs at 100 Hz in KIX OS. Use its monotonic tick count for reset
