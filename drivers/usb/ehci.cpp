@@ -300,7 +300,11 @@ bool set_async_schedule(bool enabled) {
 bool run_queue(u32 count) {
     if(!controller_ready||!count||count>3u)return false;
     // Stop the asynchronous engine before changing DMA-visible schedule state.
-    if(!set_async_schedule(false))return false;
+    if(!set_async_schedule(false)) {
+        console_write_line("USB EHCI: async schedule did not stop before transfer.");
+        log_hex("USB EHCI: USBSTS=",mmio_read(operational+EHCI_USBSTS));
+        return false;
+    }
     transfer_queue.current=0u;
     transfer_queue.next=physical(&transfer_descriptors[0]);
     transfer_queue.alternate=1u;
@@ -312,6 +316,8 @@ bool run_queue(u32 count) {
     bool complete=false;
     if(!set_async_schedule(true)) {
         async_queue.horizontal=physical(&async_queue)|0x02u;
+        console_write_line("USB EHCI: async schedule did not start.");
+        log_hex("USB EHCI: USBSTS=",mmio_read(operational+EHCI_USBSTS));
         return false;
     }
     for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
@@ -319,14 +325,28 @@ bool run_queue(u32 count) {
         if(transfer_queue.token&0x7Cu)break;
         if(!(spin&0x3FFu))pause_cpu();
     }
+    const u32 qh_token=transfer_queue.token;
+    const u32 last_token=transfer_descriptors[count-1u].token;
     const bool stopped=set_async_schedule(false);
     asm volatile("":::"memory");
     async_queue.horizontal=physical(&async_queue)|0x02u;
     transfer_queue.next=1u;
-    if(!stopped||!complete)return false;
-    const u32 token=transfer_descriptors[count-1u].token;
-    if((token&0x7Cu)||(transfer_queue.token&0x7Cu))return false;
-    return true;
+    if(!stopped)console_write_line("USB EHCI: async schedule failed to stop after transfer.");
+    if(!complete) {
+        console_write_line("USB EHCI: qTD remained active or transfer halted.");
+        log_hex("USB EHCI: QH token=",qh_token);
+        log_hex("USB EHCI: final qTD token=",last_token);
+        log_hex("USB EHCI: USBSTS=",mmio_read(operational+EHCI_USBSTS));
+        log_hex("USB EHCI: USBCMD=",mmio_read(operational+EHCI_USBCMD));
+        return false;
+    }
+    if((last_token&0x7Cu)||(qh_token&0x7Cu)) {
+        console_write_line("USB EHCI: qTD completed with an error.");
+        log_hex("USB EHCI: QH token=",qh_token);
+        log_hex("USB EHCI: final qTD token=",last_token);
+        return false;
+    }
+    return stopped;
 }
 
 bool control_transfer(const UsbDevice& device,const SetupPacket& setup,void* data,u32 length,bool input,u32* actual_out) {
