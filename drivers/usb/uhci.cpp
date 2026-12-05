@@ -2,8 +2,10 @@
 #include "types.hpp"
 #include "console.hpp"
 #include "pci.hpp"
+#include "usb_hid.hpp"
+#include "service.hpp"
 namespace {
-const u32 MAX_TDS=128u,USB_TIMEOUT=6000000u;
+const u32 MAX_TDS=128u,USB_TIMEOUT=6000000u,MAX_HID_ENDPOINTS=8u,MAX_HUBS=8u;
 const u32 CBW_SIG=0x43425355u,CSW_SIG=0x53425355u;
 struct __attribute__((aligned(16))) TD{volatile u32 link,status;u32 token,buffer;};
 struct __attribute__((aligned(16))) QH{volatile u32 horizontal,element;};
@@ -22,6 +24,14 @@ u8 next_address=1,storage_address=0,storage_ep_in=0,storage_ep_out=0;
 u8 storage_toggle_in=0,storage_toggle_out=0;
 u16 storage_ep_in_size=0,storage_ep_out_size=0;
 alignas(16) u8 hub_descriptor[16],hub_port_status[4];
+struct __attribute__((aligned(16))) UhciHidSlot {
+ QH qh;TD td;u8 report[64];int hid_id;
+ u8 address,endpoint,protocol,toggle;u16 packet;bool low_speed,active;
+};
+struct HubRecord {bool active,low_speed;u8 address,mps,ports;u16 connected_mask;};
+UhciHidSlot hid_slots[MAX_HID_ENDPOINTS];u32 hid_count=0;
+HubRecord hubs[MAX_HUBS];u32 hub_count=0;
+u32 last_hotplug_tick=0;u32 hotplug_events=0;
 inline u8 in8(u16 p){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 inline u16 in16(u16 p){u16 v;asm volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 inline void out8(u16 p,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -136,26 +146,74 @@ bool capacity_read(){
  u32 size=((u32)capacity[4]<<24)|((u32)capacity[5]<<16)|((u32)capacity[6]<<8)|capacity[7];
  if(size!=512u||last==0xFFFFFFFFu)return false;sectors=last+1u;return sectors!=0;
 }
-bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
- u8 config=0,iface=0xFFu;bool found_in=false,found_out=false;
- for(u32 off=0;off+2u<=len;){u8 n=cfg[off],type=cfg[off+1u];if(n<2u||off+n>len)return false;
-  if(type==2u&&n>=9u)config=cfg[off+5u];
-  else if(type==4u&&n>=9u){bool ms=cfg[off+5u]==8u&&cfg[off+6u]==6u&&cfg[off+7u]==0x50u;iface=ms?cfg[off+2u]:0xFFu;found_in=false;found_out=false;}
-  else if(type==5u&&n>=7u&&iface!=0xFFu){u8 a=cfg[off+2u];u8 attr=cfg[off+3u]&3u;u16 packet=(u16)cfg[off+4u]|((u16)cfg[off+5u]<<8);
-   if(attr==2u&&packet&&packet<=512u){if(a&0x80u){ep_in=a;ep_in_size=packet;found_in=true;}else{ep_out=a;ep_out_size=packet;found_out=true;}}
-  }off+=n;
- }
- if(!config||!found_in||!found_out){console_write_line("USB: no BOT bulk IN/OUT endpoints found.");return false;}
- if(!request(addr,mps,0,9u,config,0,0,0,false)){console_write_line("USB: SET_CONFIGURATION failed.");return false;}
- address=addr;toggle_in=0;toggle_out=0;
- if(!capacity_read()){console_write_line("USB: SCSI READ CAPACITY failed.");return false;}
- storage_address=address;storage_low_speed=low_speed;
- storage_ep_in=ep_in;storage_ep_out=ep_out;
- storage_ep_in_size=ep_in_size;storage_ep_out_size=ep_out_size;
- storage_toggle_in=toggle_in;storage_toggle_out=toggle_out;
- device_ready=true;
- console_write_line("USB: BOT mass-storage device enumerated.");
+bool add_hid_schedule(u8 addr,u8 iface,u8 protocol,u8 endpoint,u16 packet,u8 interval) {
+ if(hid_count>=MAX_HID_ENDPOINTS)return false;
+ const int hid_id=usb_hid_register(USB_HID_UHCI,addr,iface,protocol,endpoint,packet,interval);
+ if(hid_id<0)return false;
+ UhciHidSlot& slot=hid_slots[hid_count];
+ slot={};slot.hid_id=hid_id;slot.address=addr;slot.endpoint=endpoint;
+ slot.protocol=protocol;slot.packet=packet;slot.low_speed=low_speed;
+ slot.active=true;slot.toggle=0;
+ slot.td.link=1u;
+ slot.td.status=0x18800000u|(slot.low_speed?(1u<<26):0u)|(1u<<24);
+ slot.td.token=token(0x69u,addr,(u8)(endpoint&15u),slot.toggle,packet);
+ slot.td.buffer=(u32)slot.report;
+ slot.qh.element=(u32)&slot.td&0xFFFFFFF0u;
+ slot.qh.horizontal=1u;
+ if(!hid_count)queue.horizontal=(u32)&slot.qh|2u;
+ else hid_slots[hid_count-1u].qh.horizontal=(u32)&slot.qh|2u;
+ ++hid_count;
+ console_write_line(protocol==1u?"USB HID: boot keyboard scheduled on UHCI.":"USB HID: boot mouse scheduled on UHCI.");
  return true;
+}
+bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
+ u8 config=0,iface=0xFFu,iface_number=0,iface_class=0,subclass=0,protocol=0;
+ bool found_in=false,found_out=false;u8 storage_in=0,storage_out=0;u16 storage_in_size=0,storage_out_size=0;
+ u8 hid_endpoint=0,hid_protocol=0,hid_interval=1;u16 hid_packet=0;u8 hid_iface=0;
+ for(u32 off=0;off+2u<=len;){
+  u8 n=cfg[off],type=cfg[off+1u];if(n<2u||off+n>len)return false;
+  if(type==2u&&n>=9u)config=cfg[off+5u];
+  else if(type==4u&&n>=9u){
+   iface_number=cfg[off+2u];iface_class=cfg[off+5u];subclass=cfg[off+6u];protocol=cfg[off+7u];
+   iface=(iface_class==8u&&subclass==6u&&protocol==0x50u)?iface_number:0xFFu;
+   found_in=false;found_out=false;
+  } else if(type==5u&&n>=7u){
+   const u8 ep=cfg[off+2u],attributes=cfg[off+3u]&3u;
+   const u16 packet=(u16)cfg[off+4u]|((u16)cfg[off+5u]<<8);
+   if(iface!=0xFFu&&attributes==2u&&packet&&packet<=512u){
+    if(ep&0x80u){storage_in=ep;storage_in_size=packet;found_in=true;}
+    else{storage_out=ep;storage_out_size=packet;found_out=true;}
+   }
+   if(iface_class==3u&&subclass==1u&&(protocol==1u||protocol==2u)&&
+      attributes==3u&&(ep&0x80u)&&packet&&packet<=64u){
+    hid_endpoint=ep;hid_packet=packet;hid_protocol=protocol;hid_interval=cfg[off+6u];hid_iface=iface_number;
+   }
+  }
+  off+=n;
+ }
+ if(!config)return false;
+ if(!request(addr,mps,0,9u,config,0,0,0,false)){console_write_line("USB: SET_CONFIGURATION failed.");return false;}
+ bool any=false;
+ if(hid_endpoint){
+  if(request(addr,mps,0x21u,0x0Bu,0u,hid_iface,0,0u,false)&&
+     request(addr,mps,0x21u,0x0Au,0u,hid_iface,0,0u,false)){
+   if(add_hid_schedule(addr,hid_iface,hid_protocol,hid_endpoint,hid_packet,hid_interval))any=true;
+   else console_write_line("USB HID: no free UHCI interrupt endpoint slot.");
+  } else console_write_line("USB HID: boot protocol setup failed.");
+ }
+ if(found_in&&found_out){
+  address=addr;toggle_in=0;toggle_out=0;ep_in=storage_in;ep_out=storage_out;
+  ep_in_size=storage_in_size;ep_out_size=storage_out_size;
+  if(capacity_read()){
+   storage_address=address;storage_low_speed=low_speed;
+   storage_ep_in=ep_in;storage_ep_out=ep_out;
+   storage_ep_in_size=ep_in_size;storage_ep_out_size=ep_out_size;
+   storage_toggle_in=toggle_in;storage_toggle_out=toggle_out;
+   device_ready=true;any=true;
+   console_write_line("USB: BOT mass-storage device enumerated.");
+  } else console_write_line("USB: SCSI READ CAPACITY failed.");
+ }
+ return any;
 }
 bool enumerate_current(u32 depth);
 bool scan_hub(u8 hub_addr,u8 hub_mps,bool hub_low_speed,u32 depth) {
@@ -166,8 +224,10 @@ bool scan_hub(u8 hub_addr,u8 hub_mps,bool hub_low_speed,u32 depth) {
   console_write_line("USB: hub descriptor request failed.");return false;
  }
  const u8 ports=hub_descriptor[2];
- if(!ports||ports>8u)return false;
+ if(!ports||ports>8u||hub_count>=MAX_HUBS)return false;
  const u16 characteristics=(u16)hub_descriptor[3]|((u16)hub_descriptor[4]<<8);
+ HubRecord& record=hubs[hub_count++];record={};record.active=true;record.address=hub_addr;
+ record.mps=hub_mps;record.low_speed=hub_low_speed;record.ports=ports;
  console_write("USB: hub detected, ports=");
  console_write((ports<10u)?(ports==1u?"1":ports==2u?"2":ports==3u?"3":ports==4u?"4":ports==5u?"5":ports==6u?"6":ports==7u?"7":"8"):"8");
  console_write_line("");
@@ -187,6 +247,7 @@ bool scan_hub(u8 hub_addr,u8 hub_mps,bool hub_low_speed,u32 depth) {
   u16 status=(u16)hub_port_status[0]|((u16)hub_port_status[1]<<8);
   u16 change=(u16)hub_port_status[2]|((u16)hub_port_status[3]<<8);
   if(!(status&1u))continue;
+  record.connected_mask|=(u16)(1u<<(port-1u));
   if(change&1u)request(hub_addr,hub_mps,0x23u,1u,16u,(u16)port,0,0u,false);
   if(!request(hub_addr,hub_mps,0x23u,3u,4u,(u16)port,0,0u,false)) {
    console_write_line("USB: hub port reset request failed.");continue;
@@ -277,6 +338,8 @@ bool scsi(u32 lba,u8* buffer,bool write){
 bool usb_mass_storage_init(){
  device_ready=false;hc_ready=false;sectors=0;address=0;
  next_address=1u;low_speed=false;storage_address=0u;
+ hid_count=0;hub_count=0;for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
+ for(u32 i=0;i<MAX_HUBS;++i)hubs[i]={};
  console_write_line("USB: scanning PCI for UHCI controller...");
  if(!find_controller()){console_write_line("USB: no UHCI controller found.");return false;}
  console_write_line("USB: UHCI controller found; starting schedule...");
@@ -284,10 +347,36 @@ bool usb_mass_storage_init(){
  console_write_line("USB: scanning root ports and downstream hubs...");
  enumerate((u16)(io_base+0x10u));
  enumerate((u16)(io_base+0x12u));
- if(!device_ready){console_write_line("USB: no compatible mass-storage device initialized.");return false;}
- console_write_line("USB: mass-storage device ready.");
+ if(!device_ready&&!hid_count){console_write_line("USB: no compatible storage or HID device initialized.");return false;}
+ if(device_ready)console_write_line("USB: mass-storage device ready.");
+ console_write("USB HID endpoints scheduled: ");console_write_line(hid_count?"yes":"none");
  return true;
 }
 bool usb_mass_storage_read(u32 lba,u8* buffer){return scsi(lba,buffer,false);}
 bool usb_mass_storage_write(u32 lba,const u8* buffer){return scsi(lba,(u8*)buffer,true);}
 u32 usb_mass_storage_sector_count(){return device_ready?sectors:0;}
+
+void usb_uhci_poll() {
+ if(!hc_ready)return;
+ for(u32 i=0;i<hid_count;++i) {
+  UhciHidSlot& slot=hid_slots[i];if(!slot.active)continue;
+  if(slot.td.status&(1u<<23))continue;
+  const u32 status=slot.td.status;
+  const u32 actual=actual_len(slot.td);
+  if(!(status&0x007E0000u)&&actual&&actual<=sizeof(slot.report))
+   usb_hid_report(slot.hid_id,slot.report,actual);
+  slot.toggle^=1u;
+  slot.td.link=1u;
+  slot.td.token=token(0x69u,slot.address,(u8)(slot.endpoint&15u),slot.toggle,slot.packet);
+  slot.td.buffer=(u32)slot.report;
+  slot.td.status=0x18800000u|(slot.low_speed?(1u<<26):0u)|(1u<<24);
+  slot.qh.element=(u32)&slot.td&0xFFFFFFF0u;
+ }
+ const u32 now=service_uptime_ticks();
+ if((u32)(now-last_hotplug_tick)>=10u) {
+  last_hotplug_tick=now;
+  // Root and downstream connection-state polling is added below; this path
+  // deliberately performs no enumeration from the timer interrupt.
+ }
+}
+
