@@ -7,6 +7,8 @@ public:
     }
 };
 extern "C" void _start(const KixProgramAPI* api) {
+    api->sleep(2u);
+    api->yield();
     Message message;
     message.show(api);
 }
