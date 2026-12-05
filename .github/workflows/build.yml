@@ -59,12 +59,39 @@ jobs:
           trap cleanup EXIT
           timeout 90s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log
 
-      - name: Upload QEMU debug log
+      - name: QEMU Intel e1000 network smoke test
+        run: |
+          rm -f qemu-e1000-monitor.sock qemu-e1000-debug.log
+          qemu-system-i386 \
+            -machine pc -m 128M \
+            -cdrom build/kix-os.iso \
+            -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
+            -device piix3-usb-uhci,id=uhci \
+            -device usb-storage,drive=usbdrive \
+            -netdev user,id=kixnet \
+            -device e1000,netdev=kixnet \
+            -display none -serial none \
+            -monitor unix:qemu-e1000-monitor.sock,server,nowait \
+            -debugcon file:qemu-e1000-debug.log \
+            -global isa-debugcon.iobase=0xe9 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 90s python3 scripts/qemu_smoke.py qemu-e1000-monitor.sock qemu-e1000-debug.log
+          trap - EXIT
+          cleanup
+
+      - name: Upload QEMU debug logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.10-qemu-debug
-          path: qemu-debug.log
+          name: kix-os-0.11-qemu-debug
+          path: |
+            qemu-debug.log
+            qemu-e1000-debug.log
           if-no-files-found: ignore
 
       - name: Upload build artifacts
