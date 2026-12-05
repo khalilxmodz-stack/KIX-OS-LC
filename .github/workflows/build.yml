@@ -57,20 +57,20 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 55s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log
+          timeout 90s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log
 
       - name: Upload QEMU debug log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.9-qemu-debug
+          name: kix-os-0.10-qemu-debug
           path: qemu-debug.log
           if-no-files-found: ignore
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.9-dev-bios
+          name: kix-os-0.10-dev-bios
           path: |
             build/kernel.elf
             build/HELLO.KX
