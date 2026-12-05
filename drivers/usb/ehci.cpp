@@ -93,6 +93,20 @@ inline void pause_cpu() { asm volatile("pause"); }
 void clear_memory(void* ptr,u32 size) {
     u8* p=(u8*)ptr;for(u32 i=0;i<size;++i)p[i]=0;
 }
+void log_hex(const char* label,u32 value) {
+    static const char digits[]="0123456789ABCDEF";
+    char out[11]={'0','x','0','0','0','0','0','0','0','0',0};
+    for(u32 i=0;i<8u;++i)out[2u+i]=digits[(value>>(28u-i*4u))&15u];
+    console_write(label);console_write(out);console_write_line("");
+}
+void log_port(u32 port,u32 status) {
+    char number[4]={'0','0','0',0};u32 n=port+1u;
+    number[2]=(char)('0'+(n%10u));n/=10u;
+    number[1]=(char)('0'+(n%10u));n/=10u;
+    number[0]=(char)('0'+(n%10u));
+    console_write("USB EHCI: root port ");console_write(number);console_write(" PORTSC=");
+    log_hex("",status);
+}
 u16 get16(const u8* p) { return (u16)p[0]|((u16)p[1]<<8); }
 u32 get32(const u8* p) {
     return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);
@@ -217,7 +231,10 @@ bool start_controller(u32 hcsparams) {
     }
     if(!running) { controller_ready=false;return false; }
     port_count=hcsparams&0x0Fu;
+    log_hex("USB EHCI: HCSPARAMS=",hcsparams);
+    log_hex("USB EHCI: HCCPARAMS=",*(volatile u32*)((u32)registers+EHCI_HCCPARAMS));
     if(!port_count||port_count>15u) { controller_ready=false;return false; }
+    log_hex("USB EHCI: root port count=",port_count);
     if(hcsparams&(1u<<4)) {
         for(u32 p=0;p<port_count;++p) {
             const u32 offset=EHCI_PORTSC+p*4u;
@@ -523,6 +540,7 @@ bool scan_root_ports() {
     for(u32 port=0;port<port_count;++port) {
         const u32 offset=operational+EHCI_PORTSC+port*4u;
         u32 value=mmio_read(offset);
+        log_port(port,value);
         if(!(value&PORT_CONNECT))continue;
         value=(value&~(PORT_RESET|PORT_OWNER))|PORT_POWER|(value&PORT_CHANGE);
         mmio_write(offset,value);
@@ -536,9 +554,11 @@ bool scan_root_ports() {
         mmio_write(offset,value);
         if(!wait_ms(10u))continue;
         value=mmio_read(offset);
+        log_port(port,value);
         if(!(value&PORT_CONNECT))continue;
         if(!(value&PORT_ENABLE)) {
             // EHCI hands full/low-speed root-port devices to a companion UHCI/OHCI.
+            log_port(port,value|PORT_OWNER);
             mmio_write(offset,(value|PORT_OWNER|PORT_CHANGE)&~PORT_RESET);
             continue;
         }
