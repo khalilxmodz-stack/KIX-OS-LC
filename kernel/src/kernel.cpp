@@ -10,24 +10,34 @@
 #include "network.hpp"
 static const u32 MULTIBOOT_BOOTLOADER_MAGIC=0x2BADB002u;
 extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
- console_init();console_write_line("KIX OS 0.12-dev");
+ console_init();
+ memory_init(multiboot_info);
+ arch_init();
+ if(!paging_init()){
+  console_write_line("Paging: initialization failed.");
+  for(;;)asm volatile("cli; hlt");
+ }
+ console_enable_framebuffer(multiboot_info);
+ console_write_line("KIX OS 0.13-dev");
  console_write_line("Lightweight, terminal-first x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");
  else console_write_line("Boot protocol: Multiboot 1 verified.");
- memory_init(multiboot_info);console_write_line("Physical memory manager: initialized.");
- arch_init();console_write_line("GDT/TSS/IDT: initialized; Ring 3 selectors ready.");
- if(paging_init())console_write_line("Paging: enabled; kernel identity map is supervisor-only.");
- else{console_write_line("Paging: initialization failed.");for(;;)asm volatile("cli; hlt");}
+ console_write_line("Physical memory manager: initialized.");
+ console_write_line("GDT/TSS/IDT: initialized; Ring 3 selectors ready.");
+ console_write_line("Paging: enabled; supervisor-only kernel mappings active.");
  process_manager_init();service_manager_init();
  console_write_line("Process manager: ready (8 slots, round-robin, Ring 3).");
  console_write_line("Service manager: ready (callback-based services).");
  console_write_line("Timer: PIT at approximately 100 Hz.");
  arch_enable_interrupts();
  network_init();
- console_write_line("Console: VGA text mode");console_write_line("Keyboard: PS/2 polling");
+ console_write_line("Console: framebuffer GUI with VGA text fallback");
+ console_write_line("Keyboard: PS/2 polling and supported USB HID devices");
  if(filesystem_init()){console_write("FAT32: mounted via ");console_write_line(filesystem_device_name());}
  else{console_write_line("FAT32: no supported USB UHCI or ATA volume found.");console_write_line("Check USB controller type and FAT32 disk image.");}
- console_write_line("Type 'help' to begin.");console_write_line("");shell_run();
+ console_write_line("Terminal is the primary KIX OS interface.");
+ console_write_line("Type 'help' to begin.");console_write_line("");
+ shell_run();
  for(;;)asm volatile("cli; hlt");
 }
