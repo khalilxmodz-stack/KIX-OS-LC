@@ -81,7 +81,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 90s python3 scripts/qemu_smoke.py qemu-ehci-monitor.sock qemu-ehci-debug.log
+          timeout 90s python3 scripts/qemu_smoke.py qemu-ehci-monitor.sock qemu-ehci-debug.log --usb-only
 
       - name: QEMU Intel e1000 network smoke test
         run: |
