@@ -54,6 +54,30 @@ namespace {
         frame_bitmap[frame / 32u] &= ~(1u << (frame % 32u));
     }
 
+    void reserve_range(u64 start, u64 length) {
+        if (length == 0) {
+            return;
+        }
+
+        u64 end = start + length;
+        if (end < start || end > 0x80000000ull) {
+            end = 0x80000000ull;
+        }
+
+        start &= ~((u64)PAGE_SIZE - 1u);
+        end = (end + PAGE_SIZE - 1u) & ~((u64)PAGE_SIZE - 1u);
+
+        for (u64 address = start; address < end; address += PAGE_SIZE) {
+            const u32 frame = (u32)(address >> 12);
+            if (frame >= FIRST_FRAME && frame < MAX_FRAMES && frame_is_free(frame)) {
+                frame_mark_used(frame);
+                if (free_frames != 0) {
+                    --free_frames;
+                }
+            }
+        }
+    }
+
     void add_usable_range(u64 start, u64 length) {
         u64 end = start + length;
         if (end < start) {
@@ -109,8 +133,52 @@ namespace {
 
                     offset += entry->size + 4u;
                 }
+
+                // Keep Multiboot metadata out of the free-page pool.
+                reserve_range(info_address, sizeof(MultibootInfo));
+                reserve_range(info->mmap_address, info->mmap_length);
+
+                if ((info->flags & (1u << 3)) != 0 &&
+                    info->modules_count != 0 && info->modules_address != 0) {
+                    struct __attribute__((packed)) ModuleEntry {
+                        u32 start;
+                        u32 end;
+                        u32 string;
+                        u32 reserved;
+                    };
+
+                    reserve_range(info->modules_address,
+                                  (u64)info->modules_count * sizeof(ModuleEntry));
+
+                    const ModuleEntry* modules =
+                        (const ModuleEntry*)info->modules_address;
+                    for (u32 i = 0; i < info->modules_count; ++i) {
+                        if (modules[i].end >= modules[i].start) {
+                            reserve_range(modules[i].start,
+                                          modules[i].end - modules[i].start);
+                        }
+                        if (modules[i].string != 0) {
+                            const char* text = (const char*)modules[i].string;
+                            u32 length = 0;
+                            while (length < 4096u && text[length] != '\\0') {
+                                ++length;
+                            }
+                            reserve_range(modules[i].string, length + 1u);
+                        }
+                    }
+                }
+
+                if ((info->flags & (1u << 2)) != 0 && info->command_line != 0) {
+                    const char* text = (const char*)info->command_line;
+                    u32 length = 0;
+                    while (length < 4096u && text[length] != '\\0') {
+                        ++length;
+                    }
+                    reserve_range(info->command_line, length + 1u);
+                }
             } else if ((info->flags & 1u) != 0) {
                 add_usable_range(0x00100000ull, (u64)info->mem_upper * 1024ull);
+                reserve_range(info_address, sizeof(MultibootInfo));
             }
         }
 
