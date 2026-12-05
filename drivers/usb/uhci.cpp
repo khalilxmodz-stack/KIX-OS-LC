@@ -3,7 +3,6 @@
 #include "console.hpp"
 #include "pci.hpp"
 namespace {
-const u16 PCI_ADDRESS=0x0CF8,PCI_DATA=0x0CFC;
 const u32 MAX_TDS=128u,USB_TIMEOUT=6000000u;
 const u32 CBW_SIG=0x43425355u,CSW_SIG=0x53425355u;
 struct __attribute__((aligned(16))) TD{volatile u32 link,status;u32 token,buffer;};
@@ -20,7 +19,6 @@ u8 address=0,ep_in=0,ep_out=0,toggle_in=0,toggle_out=0;
 u32 sectors=0,tag_counter=1;bool hc_ready=false,device_ready=false;
 inline u8 in8(u16 p){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 inline u16 in16(u16 p){u16 v;asm volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
-inline u32 in32(u16 p){u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 inline void out8(u16 p,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
 inline void out16(u16 p,u16 v){asm volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 inline void out32(u16 p,u32 v){asm volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -39,8 +37,6 @@ bool wait_frames(u32 count){
  }
  return false;
 }
-u32 pci_read(u8 b,u8 s,u8 f,u8 o){out32(PCI_ADDRESS,0x80000000u|((u32)b<<16)|((u32)s<<11)|((u32)f<<8)|((u32)o&0xFCu));return in32(PCI_DATA);}
-void pci_write16(u8 b,u8 s,u8 f,u8 o,u16 v){out32(PCI_ADDRESS,0x80000000u|((u32)b<<16)|((u32)s<<11)|((u32)f<<8)|((u32)o&0xFCu));out16((u16)(PCI_DATA+(o&2u)),v);}
 bool find_controller(){
  for(u32 i=0;i<pci_device_count();++i){
   PciDevice device;if(!pci_device_at(i,&device))continue;
