@@ -12,4 +12,5 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame);
 TrapFrame* process_syscall(TrapFrame* frame);
 TrapFrame* process_fault(TrapFrame* frame);
 u32 process_current_id();
+void process_timer_tick();
 #endif
