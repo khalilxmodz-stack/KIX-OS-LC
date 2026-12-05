@@ -23,6 +23,8 @@ for source in console keyboard commands shell kernel memory program arch paging 
     "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/$source.cpp" -o "$BUILD_DIR/$source.o"
 done
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/net/rtl8139.cpp" -o "$BUILD_DIR/rtl8139.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/net/e1000.cpp" -o "$BUILD_DIR/e1000.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/net/ethernet.cpp" -o "$BUILD_DIR/ethernet.o"
 "$CXX" "${COMMON_FLAGS[@]}" -Wno-misleading-indentation -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/ata/ata.cpp" -o "$BUILD_DIR/ata.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/filesystem/fat32.cpp" -o "$BUILD_DIR/fat32.o"
@@ -37,7 +39,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" \
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/process.o" \
     "$BUILD_DIR/service.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/network.o" \
-    "$BUILD_DIR/rtl8139.o" "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
+    "$BUILD_DIR/rtl8139.o" "$BUILD_DIR/e1000.o" "$BUILD_DIR/ethernet.o" "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
     "$BUILD_DIR/nano.o" "$BUILD_DIR/uhci.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
