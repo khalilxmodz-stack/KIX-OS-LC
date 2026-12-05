@@ -23,3 +23,5 @@ void service_list(){
 }
 void service_timer_tick(){Service* s=find_service("uptime");if(s&&s->running)++uptime_ticks;}
 u32 service_uptime_seconds(){return uptime_ticks/100u;}
+
+u32 service_uptime_ticks(){return uptime_ticks;}
