@@ -349,7 +349,7 @@ bool hub_topology_changed() {
 void rescan_uhci_topology() {
  if(hotplug_rescanning||!hc_ready)return;
  hotplug_rescanning=true;
- const u32 old_hid=hid_count;
+ const u32 old_hid=hid_count,old_hubs=hub_count;
  const bool old_storage=device_ready;
  usb_hid_unregister_controller(USB_HID_UHCI);
  queue.horizontal=1u;queue.element=1u;
@@ -360,7 +360,7 @@ void rescan_uhci_topology() {
  enumerate((u16)(io_base+0x10u));
  enumerate((u16)(io_base+0x12u));
  root_connect_mask=get_root_connection_mask();
- const bool attached=(hid_count>old_hid)||(device_ready&&!old_storage);
+ const bool attached=(hid_count>old_hid)||(hub_count>old_hubs)||(device_ready&&!old_storage);
  usb_hid_hotplug_notice(USB_HID_UHCI,attached);
  hotplug_rescanning=false;
 }
