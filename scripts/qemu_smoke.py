@@ -152,7 +152,7 @@ type_command("kmod load HELLO.KO")
 if not wait_for("HELLO MODULE: loaded inside KIX kernel Ring 0.", 5):
     raise SystemExit("QEMU smoke test: ELF32 Ring 0 module did not load\n" + log_text()[-7000:])
 type_command("kmod list")
-if not wait_for("HELLO.KO  RING 0  base=0x", 4):
+if not wait_for("hello.ko  RING 0  base=0x", 4):
     raise SystemExit("QEMU smoke test: loaded kernel module was not listed\n" + log_text()[-7000:])
 type_command("kmod unload HELLO.KO")
 if not wait_for("HELLO MODULE: clean shutdown.", 5):
