@@ -135,18 +135,33 @@ void console_init(){
  console_clear();
 }
 bool console_enable_framebuffer(u32 multiboot_info_address){
- if(!multiboot_info_address||!paging_is_enabled())return false;
+ if(!multiboot_info_address||!paging_is_enabled()){
+  console_write_line("GUI: paging or Multiboot info unavailable; using VGA fallback.");
+  return false;
+ }
  const u8* info=(const u8*)multiboot_info_address;
  const u32 flags=read_le32(info);
- if(!(flags&(1u<<12)))return false;
+ if(!(flags&(1u<<12))){
+  console_write_line("GUI: bootloader supplied no framebuffer; using VGA fallback.");
+  return false;
+ }
  const u32 fb_low=read_le32(info+88u),fb_high=read_le32(info+92u);
  const u32 pitch=read_le32(info+96u),width=read_le32(info+100u),height=read_le32(info+104u);
  const u8 bpp=info[108u],type=info[109u];
- if(fb_high||!fb_low||!width||!height||bpp!=32u||type!=1u||pitch<width*4u||(pitch&3u))return false;
+ if(fb_high||!fb_low||!width||!height||bpp!=32u||type!=1u||pitch<width*4u||(pitch&3u)){
+  console_write_line("GUI: unsupported framebuffer format; using VGA fallback.");
+  return false;
+ }
  const u64 bytes=(u64)pitch*height;
- if(!bytes||bytes>0x00400000ull)return false;
+ if(!bytes||bytes>0x00400000ull){
+  console_write_line("GUI: framebuffer is larger than the safe mapping window.");
+  return false;
+ }
  u32 mapped=0;
- if(!paging_map_mmio(fb_low,(u32)bytes,&mapped))return false;
+ if(!paging_map_mmio(fb_low,(u32)bytes,&mapped)){
+  console_write_line("GUI: framebuffer mapping failed; using VGA fallback.");
+  return false;
+ }
  framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;
  red_position=info[110u];red_size=info[111u];green_position=info[112u];green_size=info[113u];blue_position=info[114u];blue_size=info[115u];
  if(red_size==0u||green_size==0u||blue_size==0u||red_position+red_size>32u||green_position+green_size>32u||blue_position+blue_size>32u){framebuffer=0;return false;}
