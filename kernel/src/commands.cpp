@@ -1,6 +1,7 @@
 #include "console.hpp"
 #include "keyboard.hpp"
 #include "shell.hpp"
+#include "types.hpp"
 
 namespace {
     bool text_equals(const char* left, const char* right) {
