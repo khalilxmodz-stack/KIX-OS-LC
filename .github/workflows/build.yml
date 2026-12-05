@@ -59,6 +59,30 @@ jobs:
           trap cleanup EXIT
           timeout 90s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log
 
+
+      - name: QEMU EHCI USB 2.0 storage smoke test
+        run: |
+          rm -f qemu-ehci-monitor.sock qemu-ehci-debug.log
+          qemu-system-i386 \
+            -machine pc -m 128M \
+            -cdrom build/kix-os.iso \
+            -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
+            -device usb-ehci,id=ehci \
+            -device usb-storage,bus=ehci.0,drive=usbdrive \
+            -netdev user,id=kixnet \
+            -device rtl8139,netdev=kixnet \
+            -display none -serial none \
+            -monitor unix:qemu-ehci-monitor.sock,server,nowait \
+            -debugcon file:qemu-ehci-debug.log \
+            -global isa-debugcon.iobase=0xe9 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 90s python3 scripts/qemu_smoke.py qemu-ehci-monitor.sock qemu-ehci-debug.log
+
       - name: QEMU Intel e1000 network smoke test
         run: |
           rm -f qemu-e1000-monitor.sock qemu-e1000-debug.log
@@ -92,6 +116,7 @@ jobs:
           path: |
             qemu-debug.log
             qemu-e1000-debug.log
+            qemu-ehci-debug.log
           if-no-files-found: ignore
 
       - name: Upload build artifacts
