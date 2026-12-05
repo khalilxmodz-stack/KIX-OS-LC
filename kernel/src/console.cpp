@@ -62,6 +62,7 @@ void console_clear() {
 }
 
 void console_put_char(char value) {
+    outb(0x00E9u, (u8)value);
     if (value == '\n') {
         cursor_x = 0;
         ++cursor_y;

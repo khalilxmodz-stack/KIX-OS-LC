@@ -27,19 +27,44 @@ jobs:
             xorriso \
             dosfstools \
             mtools \
-            parted
+            parted \
+            qemu-system-x86
 
       - name: Build kernel, ISO, and FAT32 USB image
         run: |
           chmod +x scripts/build.sh
           sudo scripts/build.sh
 
+      - name: QEMU USB and native-program smoke test
+        run: |
+          mkdir -p build
+          qemu-system-i386 \
+            -machine pc -m 128M \
+            -cdrom build/kix-os.iso \
+            -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
+            -device piix3-usb-uhci,id=uhci \
+            -device usb-storage,drive=usbdrive \
+            -display none -serial none \
+            -monitor unix:build/qemu-monitor.sock,server,nowait \
+            -debugcon file:build/qemu-debug.log \
+            -global isa-debugcon.iobase=0xe9 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 55s python3 scripts/qemu_smoke.py build/qemu-monitor.sock build/qemu-debug.log
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.2-dev-bios
+          name: kix-os-0.5-dev-bios
           path: |
             build/kernel.elf
+            build/HELLO.KX
+            build/HELLOCPP.KX
+            build/qemu-debug.log
             build/kix-os.iso
             build/kix-os-usb.img
           if-no-files-found: error

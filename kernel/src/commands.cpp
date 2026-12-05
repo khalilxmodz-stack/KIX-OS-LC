@@ -3,6 +3,7 @@
 #include "filesystem.hpp"
 #include "keyboard.hpp"
 #include "memory.hpp"
+#include "program.hpp"
 #include "shell.hpp"
 #include "types.hpp"
 
@@ -49,10 +50,12 @@ namespace {
         console_write_line("  cat NAME          Print a text file");
         console_write_line("  rm NAME           Remove a file or empty directory");
         console_write_line("  nano NAME         Edit a text file");
+        console_write_line("  run NAME.KX       Run a native KIX program");
         console_write_line("  reboot            Restart the computer");
         console_write_line("  halt              Halt the CPU");
         console_write_line("");
-        console_write_line("FAT32 currently uses ATA PIO disks; USB mass storage is pending.");
+        console_write_line("Storage: USB UHCI BOT or ATA PIO with FAT32.");
+        console_write_line("Warning: KX32 programs run in ring 0 without isolation.");
     }
 
     void reboot_system() {
@@ -83,8 +86,13 @@ namespace {
         console_write("Used pages:         ");
         write_number(memory_used_pages());
         console_write_line("");
-        console_write("Page size:          4096 bytes");
-        console_write_line("Heap:               demand-allocated");
+        console_write("Heap reserved bytes: ");
+        write_number(memory_heap_reserved_bytes());
+        console_write_line("");
+        console_write("Heap used bytes:     ");
+        write_number(memory_heap_used_bytes());
+        console_write_line("");
+        console_write_line("Page size:          4096 bytes");
     }
 
     void print_file(const char* path) {
@@ -129,12 +137,13 @@ void shell_execute(char* command_line) {
         console_write_line("C++ kernel, physical memory manager and FAT32 filesystem.");
         console_write_line("Made by khalilxmodz.");
     } else if (text_equals(command_line, "version")) {
-        console_write_line("KIX OS 0.2-dev (memory, ATA and FAT32)");
+        console_write_line("KIX OS 0.5-dev (USB, FAT32, memory, KX32)");
     } else if (text_equals(command_line, "echo")) {
         console_write_line(arguments);
     } else if (text_equals(command_line, "cpu")) {
         console_write_line("Kernel target: x86 protected mode, 32-bit.");
-        console_write_line("Storage driver: polling ATA PIO (LBA28).");
+        console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");
+        console_write_line("Program format: KX32 native code, ring 0.");
     } else if (text_equals(command_line, "mem")) {
         print_memory();
     } else if (text_equals(command_line, "ls")) {
@@ -188,6 +197,12 @@ void shell_execute(char* command_line) {
             console_write_line("nano: no FAT32 volume mounted.");
         } else {
             editor_run(arguments);
+        }
+    } else if (text_equals(command_line, "run")) {
+        if (*arguments == '\0') {
+            console_write_line("run: filename required (example: HELLO.KX).");
+        } else {
+            program_run(arguments);
         }
     } else if (text_equals(command_line, "reboot")) {
         reboot_system();

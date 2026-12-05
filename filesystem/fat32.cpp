@@ -7,7 +7,8 @@ namespace {
     const u32 FAT_EOC = 0x0FFFFFFFu;
     const u32 FAT_MASK = 0x0FFFFFFFu;
     const u32 MAX_PATH = 128u;
-    const u32 MAX_CHAIN_STEPS = 1000000u;
+    bool fat_mirroring = true;
+    u32 active_fat_index = 0;
 
     bool mounted = false;
     u32 fat_start = 0;
@@ -48,7 +49,7 @@ namespace {
         data[offset + 3u] = (u8)(value >> 24);
     }
 
-    bool mount_boot_sector(u32 start, const u8* boot) {
+    bool mount_boot_sector(u32 start, u32 partition_size, const u8* boot) {
         if (boot[510] != 0x55u || boot[511] != 0xAAu) {
             return false;
         }
@@ -61,6 +62,7 @@ namespace {
             ? (u32)read16(boot, 19u) : read32(boot, 32u);
         const u32 fat_size = read32(boot, 36u);
         const u32 root = read32(boot, 44u) & FAT_MASK;
+        const u16 extended_flags = read16(boot, 40u);
 
         if (bytes_per_sector != SECTOR_SIZE || spc == 0 ||
             (spc & (spc - 1u)) != 0 || spc > 128u ||
@@ -69,20 +71,28 @@ namespace {
             return false;
         }
 
-        const u32 first_data_offset = (u32)reserved + (u32)fats * fat_size;
-        if (first_data_offset >= total) {
+        const u64 first_data_wide = (u64)reserved + (u64)fats * fat_size;
+        if (first_data_wide >= total || first_data_wide > 0xFFFFFFFFull) {
             return false;
         }
-
+        const u32 first_data_offset = (u32)first_data_wide;
         const u32 clusters = (total - first_data_offset) / spc;
-        if (clusters < 32u || root >= clusters + 2u) {
+        const u64 fat_entries = ((u64)fat_size * SECTOR_SIZE) / 4u;
+        if (clusters < 32u || clusters > 0x0FFFFFF5u || root >= clusters + 2u ||
+            fat_entries < (u64)clusters + 2u ||
+            (partition_size != 0 && total > partition_size)) {
+            return false;
+        }
+        if (start >= block_sector_count() ||
+            total > block_sector_count() - start) {
             return false;
         }
 
-        if (start >= block_sector_count() || total > block_sector_count() - start) {
+        fat_mirroring = (extended_flags & 0x0080u) == 0;
+        active_fat_index = extended_flags & 0x000Fu;
+        if (!fat_mirroring && active_fat_index >= fats) {
             return false;
         }
-
         fat_start = start + reserved;
         fat_sectors = fat_size;
         data_start = start + first_data_offset;
@@ -110,10 +120,11 @@ namespace {
         }
 
         const u32 byte_offset = cluster * 4u;
-        const u32 lba = fat_start + byte_offset / SECTOR_SIZE;
+        const u32 selected_fat = fat_start + (fat_mirroring ? 0u : active_fat_index * fat_sectors);
+        const u32 lba = selected_fat + byte_offset / SECTOR_SIZE;
         u8 sector[SECTOR_SIZE];
 
-        if (lba >= fat_start + fat_sectors || !block_read(lba, sector)) {
+        if (lba >= selected_fat + fat_sectors || !block_read(lba, sector)) {
             return FAT_EOC;
         }
 
@@ -131,9 +142,11 @@ namespace {
             return false;
         }
 
-        for (u32 copy = 0; copy < fat_count; ++copy) {
+        const u32 copies = fat_mirroring ? fat_count : 1u;
+        for (u32 copy = 0; copy < copies; ++copy) {
             u8 sector[SECTOR_SIZE];
-            const u32 lba = fat_start + copy * fat_sectors + sector_offset;
+            const u32 fat_index = fat_mirroring ? copy : active_fat_index;
+            const u32 lba = fat_start + fat_index * fat_sectors + sector_offset;
             if (!block_read(lba, sector)) {
                 return false;
             }
@@ -195,7 +208,7 @@ namespace {
 
     void free_chain(u32 first) {
         u32 cluster = first;
-        for (u32 count = 0; count < MAX_CHAIN_STEPS; ++count) {
+        for (u32 count = 0; count < (cluster_count + 1u); ++count) {
             if (cluster < 2u || cluster >= cluster_count + 2u) {
                 return;
             }
@@ -292,7 +305,7 @@ namespace {
     bool find_entry(u32 directory, const u8 name[11], FoundEntry* found) {
         u32 cluster = directory;
 
-        for (u32 chain = 0; chain < MAX_CHAIN_STEPS; ++chain) {
+        for (u32 chain = 0; chain < (cluster_count + 1u); ++chain) {
             if (cluster < 2u || cluster >= cluster_count + 2u) {
                 return false;
             }
@@ -346,7 +359,7 @@ namespace {
         u32 cluster = directory;
         u32 last_cluster = directory;
 
-        for (u32 chain = 0; chain < MAX_CHAIN_STEPS; ++chain) {
+        for (u32 chain = 0; chain < (cluster_count + 1u); ++chain) {
             if (cluster < 2u || cluster >= cluster_count + 2u) {
                 return false;
             }
@@ -526,7 +539,7 @@ namespace {
 
     bool directory_empty(u32 directory) {
         u32 cluster = directory;
-        for (u32 chain = 0; chain < MAX_CHAIN_STEPS; ++chain) {
+        for (u32 chain = 0; chain < (cluster_count + 1u); ++chain) {
             for (u32 s = 0; s < sectors_per_cluster; ++s) {
                 u8 sector[SECTOR_SIZE];
                 if (!read_cluster_sector(cluster, s, sector)) {
@@ -621,19 +634,27 @@ bool filesystem_init() {
     }
 
     if (sector[510] == 0x55u && sector[511] == 0xAAu) {
+        u8 mbr[SECTOR_SIZE];
+        for (u32 b = 0; b < SECTOR_SIZE; ++b) mbr[b] = sector[b];
         for (u32 i = 0; i < 4u; ++i) {
             const u32 offset = 446u + i * 16u;
-            const u8 type = sector[offset + 4u];
-            const u32 start = read32(sector, offset + 8u);
-
-            if (is_fat32_partition(type) && start != 0 &&
-                block_read(start, sector) && mount_boot_sector(start, sector)) {
+            const u8 type = mbr[offset + 4u];
+            const u32 start = read32(mbr, offset + 8u);
+            const u32 partition_size = read32(mbr, offset + 12u);
+            if (!is_fat32_partition(type) || start == 0 ||
+                partition_size == 0 || start >= block_sector_count() ||
+                partition_size > block_sector_count() - start) {
+                continue;
+            }
+            if (block_read(start, sector) &&
+                mount_boot_sector(start, partition_size, sector)) {
                 return true;
             }
         }
+        for (u32 b = 0; b < SECTOR_SIZE; ++b) sector[b] = mbr[b];
     }
 
-    if (mount_boot_sector(0, sector)) {
+    if (mount_boot_sector(0, block_sector_count(), sector)) {
         return true;
     }
 
@@ -657,7 +678,7 @@ void filesystem_list(const char* path) {
     }
 
     u32 cluster = directory;
-    for (u32 chain = 0; chain < MAX_CHAIN_STEPS; ++chain) {
+    for (u32 chain = 0; chain < (cluster_count + 1u); ++chain) {
         for (u32 s = 0; s < sectors_per_cluster; ++s) {
             u8 sector[SECTOR_SIZE];
             if (!read_cluster_sector(cluster, s, sector)) {
@@ -823,6 +844,20 @@ bool filesystem_file_exists(const char* path) {
     return resolve_parent(path, &parent, name) && find_entry(parent, name, &found);
 }
 
+bool filesystem_file_size(const char* path, u32* size) {
+    if (!mounted || size == 0) return false;
+    u32 parent = 0;
+    u8 name[11];
+    FoundEntry found;
+    if (!resolve_parent(path, &parent, name) ||
+        !find_entry(parent, name, &found) ||
+        (found.bytes[11] & 0x10u) != 0) {
+        return false;
+    }
+    *size = read32(found.bytes, 28u);
+    return true;
+}
+
 bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* bytes_read) {
     if (!mounted || output == 0 || capacity == 0) {
         return false;
@@ -843,9 +878,11 @@ bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* byt
     }
 
     u32 copied = 0;
+    u32 traversed = 0;
     u32 cluster = entry_cluster(found.bytes);
 
     while (copied < size) {
+        if (++traversed > cluster_count) return false;
         if (cluster < 2u || cluster >= cluster_count + 2u) {
             return false;
         }
@@ -894,13 +931,11 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     }
 
     const u32 old_cluster = exists ? entry_cluster(found.bytes) : 0;
-    if (old_cluster >= 2u) {
-        free_chain(old_cluster);
-    }
 
     const u32 bytes_per_cluster = sectors_per_cluster * SECTOR_SIZE;
+    if ((u64)length > (u64)cluster_count * bytes_per_cluster) return false;
     const u32 needed_clusters = length == 0 ? 0u :
-        (length + bytes_per_cluster - 1u) / bytes_per_cluster;
+        (u32)(((u64)length + bytes_per_cluster - 1u) / bytes_per_cluster);
 
     u32 first_cluster = 0;
     u32 previous_cluster = 0;
@@ -964,8 +999,10 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
         write16(sector, refreshed.offset + 26u, (u16)first_cluster);
         write32(sector, refreshed.offset + 28u, length);
         if (!block_write(refreshed.sector_lba, sector)) {
+            if (first_cluster >= 2u) free_chain(first_cluster);
             return false;
         }
+        if (old_cluster >= 2u) free_chain(old_cluster);
         return true;
     }
 

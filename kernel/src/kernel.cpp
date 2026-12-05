@@ -8,7 +8,7 @@ static const u32 MULTIBOOT_BOOTLOADER_MAGIC = 0x2BADB002u;
 
 extern "C" void kernel_main(u32 boot_magic, u32 multiboot_info) {
     console_init();
-    console_write_line("KIX OS 0.2-dev");
+    console_write_line("KIX OS 0.5-dev");
     console_write_line("Custom x86 kernel");
     console_write_line("------------------------------");
 
@@ -44,8 +44,8 @@ extern "C" void kernel_main(u32 boot_magic, u32 multiboot_info) {
         console_write("FAT32: mounted via ");
         console_write_line(filesystem_device_name());
     } else {
-        console_write_line("FAT32: no supported ATA volume found.");
-        console_write_line("Note: USB mass-storage driver is not available yet.");
+        console_write_line("FAT32: no supported USB UHCI or ATA volume found.");
+        console_write_line("Check USB controller type and FAT32 disk image.");
     }
 
     console_write_line("Type 'help' to begin.");

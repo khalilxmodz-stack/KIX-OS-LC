@@ -1,5 +1,10 @@
 #include "block.hpp"
 
+bool usb_mass_storage_init();
+bool usb_mass_storage_read(u32 lba, u8* buffer);
+bool usb_mass_storage_write(u32 lba, const u8* buffer);
+u32 usb_mass_storage_sector_count();
+
 namespace {
     const u16 PRIMARY_BASE = 0x1F0;
     const u16 SECONDARY_BASE = 0x170;
@@ -17,6 +22,7 @@ namespace {
 
     AtaDevice devices[4];
     int active_device = -1;
+    bool using_usb = false;
 
     inline u8 inb(u16 port) {
         u8 value;
@@ -117,78 +123,64 @@ namespace {
 }
 
 bool block_init() {
+    active_device = -1;
+    using_usb = false;
+    if (usb_mass_storage_init()) {
+        using_usb = true;
+        return true;
+    }
     devices[0] = {PRIMARY_BASE, PRIMARY_CONTROL, 0, 0, false};
     devices[1] = {PRIMARY_BASE, PRIMARY_CONTROL, 1, 0, false};
     devices[2] = {SECONDARY_BASE, SECONDARY_CONTROL, 0, 0, false};
     devices[3] = {SECONDARY_BASE, SECONDARY_CONTROL, 1, 0, false};
-    active_device = -1;
-
     for (int i = 0; i < 4; ++i) {
         if (identify(devices[i])) {
             active_device = i;
             return true;
         }
     }
-
     return false;
 }
 
 bool block_read(u32 lba, u8* buffer) {
-    if (active_device < 0 || buffer == 0) {
-        return false;
-    }
-
+    if (buffer == 0) return false;
+    if (using_usb) return usb_mass_storage_read(lba, buffer);
+    if (active_device < 0) return false;
     AtaDevice& device = devices[active_device];
-    if (!select_lba28(device, lba)) {
-        return false;
-    }
-
+    if (!select_lba28(device, lba)) return false;
     outb((u16)(device.base + 7u), 0x20);
-    if (!wait_not_busy(device, true)) {
-        return false;
-    }
-
+    if (!wait_not_busy(device, true)) return false;
     for (u32 i = 0; i < 256u; ++i) {
         const u16 value = inw(device.base);
         buffer[i * 2u] = (u8)(value & 0xFFu);
         buffer[i * 2u + 1u] = (u8)(value >> 8);
     }
-
     return wait_not_busy(device, false);
 }
 
 bool block_write(u32 lba, const u8* buffer) {
-    if (active_device < 0 || buffer == 0) {
-        return false;
-    }
-
+    if (buffer == 0) return false;
+    if (using_usb) return usb_mass_storage_write(lba, buffer);
+    if (active_device < 0) return false;
     AtaDevice& device = devices[active_device];
-    if (!select_lba28(device, lba)) {
-        return false;
-    }
-
+    if (!select_lba28(device, lba)) return false;
     outb((u16)(device.base + 7u), 0x30);
-    if (!wait_not_busy(device, true)) {
-        return false;
-    }
-
+    if (!wait_not_busy(device, true)) return false;
     for (u32 i = 0; i < 256u; ++i) {
-        const u16 value = (u16)buffer[i * 2u] |
-                          ((u16)buffer[i * 2u + 1u] << 8);
+        const u16 value = (u16)buffer[i * 2u] | ((u16)buffer[i * 2u + 1u] << 8);
         outw(device.base, value);
     }
-
     outb((u16)(device.base + 7u), 0xE7);
     return wait_not_busy(device, false);
 }
 
 u32 block_sector_count() {
+    if (using_usb) return usb_mass_storage_sector_count();
     return active_device < 0 ? 0 : devices[active_device].sectors;
 }
 
 const char* block_device_name() {
-    if (active_device < 0) {
-        return "none";
-    }
+    if (using_usb) return "USB UHCI BOT";
+    if (active_device < 0) return "none";
     return "ATA PIO";
 }

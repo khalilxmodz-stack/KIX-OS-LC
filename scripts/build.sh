@@ -39,6 +39,7 @@ COMMON_FLAGS=(
     -mno-mmx
     -msoft-float
     -Ikernel/include
+    -Iinclude
 )
 
 echo "[1/6] Assembling the Multiboot entry..."
@@ -54,8 +55,14 @@ echo "[2/6] Compiling the freestanding C++ kernel..."
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/ata/ata.cpp" -o "$BUILD_DIR/ata.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/filesystem/fat32.cpp" -o "$BUILD_DIR/fat32.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/editor/nano.cpp" -o "$BUILD_DIR/nano.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/program.cpp" -o "$BUILD_DIR/program.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
 
-echo "[3/6] Linking and validating the kernel..."
+echo "[3/6] Building sample KIX C and C++ programs..."
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello.c" "$BUILD_DIR/HELLO.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello_cpp.cpp" "$BUILD_DIR/HELLOCPP.KX"
+
+echo "[4/6] Linking and validating the kernel..."
 "$LD" -m elf_i386 -T "$ROOT_DIR/linker.ld" -nostdlib -o "$BUILD_DIR/kernel.elf" \
     "$BUILD_DIR/boot.o" \
     "$BUILD_DIR/kernel.o" \
@@ -66,16 +73,18 @@ echo "[3/6] Linking and validating the kernel..."
     "$BUILD_DIR/memory.o" \
     "$BUILD_DIR/ata.o" \
     "$BUILD_DIR/fat32.o" \
-    "$BUILD_DIR/nano.o"
+    "$BUILD_DIR/nano.o" \
+    "$BUILD_DIR/program.o" \
+    "$BUILD_DIR/uhci.o"
 
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
 cp "$ROOT_DIR/boot/grub/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
 
-echo "[4/6] Creating the bootable BIOS ISO..."
+echo "[5/6] Creating the bootable BIOS ISO..."
 grub-mkrescue -o "$BUILD_DIR/kix-os.iso" "$ISO_ROOT" >/dev/null 2>&1
 
-echo "[5/6] Creating a separate MBR/FAT32 USB disk image..."
+echo "[6/6] Creating a separate MBR/FAT32 USB disk image..."
 truncate -s 512M "$USB_IMAGE"
 parted -s "$USB_IMAGE" mklabel msdos
 parted -s "$USB_IMAGE" mkpart primary fat32 1MiB 100%
@@ -105,6 +114,8 @@ mount "$PART_DEVICE" "$MOUNT_DIR"
 mkdir -p "$MOUNT_DIR/boot/grub"
 cp "$BUILD_DIR/kernel.elf" "$MOUNT_DIR/boot/kernel.elf"
 cp "$ROOT_DIR/boot/grub/grub.cfg" "$MOUNT_DIR/boot/grub/grub.cfg"
+cp "$BUILD_DIR/HELLO.KX" "$MOUNT_DIR/HELLO.KX"
+cp "$BUILD_DIR/HELLOCPP.KX" "$MOUNT_DIR/HELLOCPP.KX"
 
 grub-install --target=i386-pc \
     --boot-directory="$MOUNT_DIR/boot" \
@@ -119,5 +130,7 @@ trap - EXIT
 
 echo "Build complete:"
 echo "  $BUILD_DIR/kernel.elf"
+echo "  $BUILD_DIR/HELLO.KX"
+echo "  $BUILD_DIR/HELLOCPP.KX"
 echo "  $BUILD_DIR/kix-os.iso"
 echo "  $USB_IMAGE"
