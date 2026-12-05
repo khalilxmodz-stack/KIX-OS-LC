@@ -37,6 +37,9 @@ for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready"):
 if "FAT32: mounted via USB " not in log_text():
     raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\n" + log_text()[-5000:])
 
+if "GUI: VBE RGB" not in log_text():
+    raise SystemExit("QEMU smoke test: VBE terminal GUI did not activate\n" + log_text()[-5000:])
+
 if expect_companion:
     for marker in (
         "USB EHCI: scanning PCI for USB 2.0 controllers...",
@@ -148,28 +151,34 @@ if not wait_for("Removed.", 4):
     raise SystemExit("QEMU smoke test: FAT32 file removal/write failed\n" + log_text()[-5000:])
 
 if expect_hid:
+    # Attach HID only after storage and FAT32 have passed their write/read checks.
+    result = monitor_command("device_add usb-hub,id=hid_hub,bus=uhci.0,port=2")
+    time.sleep(1.2)
+    monitor_command("device_add usb-kbd,id=usbkbd,bus=uhci.0,port=2.1")
+    monitor_command("device_add usb-mouse,id=usbmouse,bus=uhci.0,port=2.2")
+    time.sleep(1.5)
     type_command("usb list")
-    if not wait_for("USB HID device count: 2", 5):
-        raise SystemExit("QEMU USB HID test: keyboard and mouse were not both enumerated\n" + log_text()[-5000:])
+    if not wait_for("USB HID device count: 2", 6):
+        raise SystemExit("QEMU USB HID test: keyboard and mouse were not both enumerated after hot-plug\n" + log_text()[-7000:])
+    if "Keyboard controller=UHCI" not in log_text() or "Mouse controller=UHCI" not in log_text():
+        raise SystemExit("QEMU USB HID test: expected boot keyboard and mouse were not listed\n" + log_text()[-7000:])
     type_command("usb stats")
     if not wait_for("USB HID reports: Keyboard=", 5):
         raise SystemExit("QEMU USB HID test: report statistics were unavailable\n" + log_text()[-5000:])
     if not any(re.search(r"USB HID reports: Keyboard=[1-9]", line) for line in log_text().splitlines()):
-        raise SystemExit("QEMU USB HID test: no keyboard interrupt reports were received\n" + log_text()[-5000:])
+        raise SystemExit("QEMU USB HID test: no keyboard interrupt reports were received\n" + log_text()[-7000:])
     if expect_hid_hotplug:
-        # Remove and re-add the keyboard while the shell waits for input.
+        prior_disconnected = count_marker("USB hot-plug: UHCI device disconnected")
         monitor_command("device_del usbkbd")
-        time.sleep(1.5)
+        if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", prior_disconnected, 5):
+            raise SystemExit("QEMU USB HID test: keyboard removal was not detected\n" + log_text()[-7000:])
+        prior_count = count_marker("USB HID device count: 2")
         monitor_command("device_add usb-kbd,id=usbkbd2,bus=uhci.0,port=2.1")
-        time.sleep(1.5)
-        if "USB hot-plug: UHCI device disconnected" not in log_text():
-            raise SystemExit("QEMU USB HID test: keyboard removal was not detected\n" + log_text()[-5000:])
-        if "USB hot-plug: UHCI device connected" not in log_text():
-            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\n" + log_text()[-5000:])
-        prior = count_marker("USB HID device count: 2")
         type_command("usb list")
-        if not wait_for_new_marker("USB HID device count: 2", prior, 5):
-            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\n" + log_text()[-5000:])
+        if not wait_for_new_marker("USB HID device count: 2", prior_count, 7):
+            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\n" + log_text()[-7000:])
+        if not wait_for("USB hot-plug: UHCI device connected", 5):
+            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\n" + log_text()[-7000:])
 
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
