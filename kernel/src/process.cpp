@@ -9,10 +9,10 @@ const u32 MAX_PROCESSES=8u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4
 const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
 const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
-enum ProcessState{PROCESS_FREE=0,PROCESS_READY=1,PROCESS_RUNNING=2,PROCESS_DEAD=3};
+enum ProcessState{PROCESS_FREE=0,PROCESS_READY=1,PROCESS_RUNNING=2,PROCESS_BLOCKED=3,PROCESS_DEAD=4};
 struct HeapAllocation{u32 base,pages;bool used;};
 struct Process{
- bool used;u32 pid;ProcessState state;char name[24];u32 exit_code;AddressSpace space;
+ bool used;u32 pid,parent_pid;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
  u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
  TrapFrame* frame;u32 heap_next;HeapAllocation heap[MAX_HEAP_ALLOCS];
 };
@@ -32,7 +32,7 @@ void emit_stub(u8* page,u32 offset,u32 number){
 void build_user_api(Process& p){
  u8* page=(u8*)p.api_page;zero_bytes(page,PAGE_SIZE);
  emit_stub(page,0x000u,2u);emit_stub(page,0x020u,3u);
- emit_stub(page,0x040u,5u);emit_stub(page,0x060u,6u);
+ emit_stub(page,0x040u,5u);emit_stub(page,0x060u,6u);emit_stub(page,0x0A0u,4u);emit_stub(page,0x0C0u,7u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
  KixProgramAPI* api=(KixProgramAPI*)(page+0x100u);
@@ -40,6 +40,8 @@ void build_user_api(Process& p){
  api->puts=reinterpret_cast<void(*)(const char*)>(USER_API_PAGE+0x020u);
  api->alloc=reinterpret_cast<void*(*)(unsigned int)>(USER_API_PAGE+0x040u);
  api->free=reinterpret_cast<void(*)(void*)>(USER_API_PAGE+0x060u);
+ api->yield=reinterpret_cast<void(*)(void)>(USER_API_PAGE+0x0A0u);
+ api->sleep=reinterpret_cast<void(*)(unsigned int)>(USER_API_PAGE+0x0C0u);
 }
 void destroy_process(Process& p){
  for(u32 i=0;i<p.code_count;++i)if(p.code_frames[i])pmm_free_pages(p.code_frames[i],1);
@@ -117,7 +119,7 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  u32 slot=MAX_PROCESSES;for(u32 i=0;i<MAX_PROCESSES;++i)if(!processes[i].used){slot=i;break;}
  if(slot==MAX_PROCESSES)return 0;
  Process& p=processes[slot];zero_bytes(&p,sizeof(Process));p.used=true;p.pid=next_pid++;if(!next_pid)next_pid=1;
- p.state=PROCESS_DEAD;copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
+ p.state=PROCESS_DEAD;p.parent_pid=(current_index>=0)?processes[(u32)current_index].pid:0;copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
  if(!paging_create_address_space(&p.space)){destroy_process(p);return 0;}
  p.code_count=(memory_size+PAGE_SIZE-1u)/PAGE_SIZE;
  for(u32 i=0;i<p.code_count;++i){
@@ -181,6 +183,12 @@ TrapFrame* process_syscall(TrapFrame* frame){
   case 4u:return process_schedule_from_interrupt(frame);
   case 5u:frame->eax=user_alloc(p,frame->ebx);return frame;
   case 6u:frame->eax=user_free(p,frame->ebx)?0u:0xFFFFFFFFu;return frame;
+  case 7u:{
+   const u32 ticks=frame->ebx;
+   if(!ticks){frame->eax=0;return process_schedule_from_interrupt(frame);}
+   p.frame=frame;p.sleep_ticks=ticks;p.state=PROCESS_BLOCKED;
+   frame->eax=0;return process_schedule_from_interrupt(frame);
+  }
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
 }
@@ -196,9 +204,15 @@ void process_list(){
   console_put_char(' ');u32 v=p.pid;char digits[11];u32 n=0;
   do{digits[n++]=(char)('0'+v%10u);v/=10u;}while(v&&n<10u);
   while(n)console_put_char(digits[--n]);console_write("  ");
-  if(p.state==PROCESS_READY)console_write("READY    ");else if(p.state==PROCESS_RUNNING)console_write("RUNNING  ");else console_write("EXITED   ");
+  if(p.state==PROCESS_READY)console_write("READY    ");else if(p.state==PROCESS_RUNNING)console_write("RUNNING  ");else if(p.state==PROCESS_BLOCKED)console_write("BLOCKED  ");else console_write("EXITED   ");
   console_write_line(p.name);
  }
 }
 void process_reap(){if(current_index>=0)return;for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].state==PROCESS_DEAD)destroy_process(processes[i]);}
+void process_timer_tick(){
+ for(u32 i=0;i<MAX_PROCESSES;++i){
+  Process& p=processes[i];if(!p.used||p.state!=PROCESS_BLOCKED||!p.sleep_ticks)continue;
+  --p.sleep_ticks;if(!p.sleep_ticks)p.state=PROCESS_READY;
+ }
+}
 u32 process_current_id(){return current_index>=0?processes[(u32)current_index].pid:0;}
