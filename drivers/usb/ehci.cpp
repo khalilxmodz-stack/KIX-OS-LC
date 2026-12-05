@@ -194,6 +194,11 @@ bool start_controller(u32 hcsparams) {
     async_queue.horizontal=physical(&async_queue)|0x02u;
     async_queue.endpoint_characteristics=(1u<<15)|(2u<<12)|(1u<<14)|(64u<<16)|(4u<<28);
     async_queue.endpoint_capabilities=1u<<30;
+    // The asynchronous reclamation head must have a terminated overlay while idle.
+    // A zero qTD pointer is interpreted as physical address 0 and causes EHCI HSE.
+    async_queue.next=1u;
+    async_queue.alternate=1u;
+    async_queue.token=0u;
     mmio_write(operational+EHCI_ASYNCLISTADDR,physical(&async_queue));
     mmio_write(operational+EHCI_CONFIGFLAG,1u);
     controller_ready=true;
