@@ -98,6 +98,17 @@ type_command("service start uptime")
 if not wait_for("Service started.", 4):
     raise SystemExit("QEMU smoke test: service start command failed\n" + log_text()[-5000:])
 
+# Exercise USB block writes and read-back through FAT32 on either UHCI or EHCI.
+type_command("touch usbtest.txt")
+if not wait_for("File ready.", 4):
+    raise SystemExit("QEMU smoke test: FAT32 file creation/write failed\n" + log_text()[-5000:])
+type_command("ls")
+if not wait_for("USBTEST.TXT", 4):
+    raise SystemExit("QEMU smoke test: created file was not readable from FAT32\n" + log_text()[-5000:])
+type_command("rm usbtest.txt")
+if not wait_for("Removed.", 4):
+    raise SystemExit("QEMU smoke test: FAT32 file removal/write failed\n" + log_text()[-5000:])
+
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
     if "Ethernet adapter: " not in log_text():
