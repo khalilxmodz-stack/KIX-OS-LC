@@ -36,7 +36,7 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 - Separate process page directories with user-accessible code, heap, API and stack mappings
 - Ring 3 program entry and int 0x80 system calls
 - User API trampolines for putc, puts, alloc and free
-- Process table with up to 8 slots, ready/running/exited states, spawn, kill and reap
+- Process table with up to 16 slots, ready/running/exited states, spawn, kill and reap
 - Service registry with start/stop callbacks and a built-in uptime service
 - Physical page allocator and kernel heap
 - USB 1.1 UHCI and USB 2.0 EHCI mass-storage BOT, hub enumeration, ATA PIO LBA28, FAT32 and Nano-style editor
@@ -65,7 +65,7 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 - Commands: net info, net drivers, net poll, net config IP MASK GATEWAY and net ping IP.
 - QEMU CI attaches both emulated RTL8139 and Intel e1000 adapters and verifies network startup and transport traffic on each backend.
 
-The IPv4 address, mask and gateway are configured manually and are not persistent across reboot. Networking is an initial wired-Ethernet implementation, not a complete Internet stack.
+The IPv4 address, mask, gateway and DNS server can be obtained from DHCP or configured manually; static settings are not persistent across reboot. Networking is an initial wired-Ethernet implementation, not a complete Internet stack.
 
 ## KIX OS 0.10-dev — Process contexts, transport networking and drivers
 
@@ -174,13 +174,13 @@ This is an actively developed hobby operating system, not a production-secure ge
 - The physical allocator currently manages only the first 1 GiB to keep kernel frame access simple and fast.
 - The KX32 loader supports a small flat executable format, not ELF dynamic linking, shared libraries or a hosted C/C++ runtime.
 - The C/C++ compiler helper still runs on the build host. A self-hosted compiler is a future milestone.
-- The process table is limited to 8 entries and each process image is limited to 4 MiB.
+- The process table currently has 16 fixed slots and each process image is limited to 4 MiB.
 - User heap allocation is page-granular and limited to a 4 MiB virtual arena per process.
 - Services are lifecycle callbacks, not yet independent daemon processes.
 - USB supports UHCI 1.1 and EHCI 2.0 for boot-time mass-storage discovery and BOT. Control and bulk transfers support storage; boot-protocol HID keyboards and mice plus interrupt-IN polling and periodic hot-plug detection have been added but remain under validation. Generic HID report descriptors, isochronous transfers, UAS, OHCI, xHCI, USB network adapters and a complete plug-and-play event model are not implemented. EHCI supports 32-bit BAR0 MMIO and 32-bit DMA addresses only. The hub walkers are bounded to four levels and one mass-storage device is exposed through the block layer. QEMU direct-EHCI storage and UHCI hub storage are tested; physical hardware and high-speed-hub transaction-translator combinations still require validation.
 - ATA is polling PIO with LBA28; DMA and LBA48 are not implemented.
 - FAT32 uses 8.3 short names; VFAT long filenames, Unicode names and journaling are not implemented.
-- Networking currently supports RTL8139-family and Intel PRO/1000 82540EM-compatible wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. The e1000 driver uses a 32-bit BAR0 mapping; 64-bit BARs and real-hardware validation are not yet supported. DNS client queries, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
+- Networking currently supports RTL8139-family and Intel PRO/1000 82540EM-compatible wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. The e1000 driver uses a 32-bit BAR0 mapping; 64-bit BARs and real-hardware validation are not yet supported. DNS A-record queries over UDP are implemented using the DNS address supplied by DHCP. IPv6, Wi-Fi and USB network adapters remain unsupported. The NIC is polled rather than interrupt-driven.
 - PCI discovery is implemented, but there is not yet a complete plug-and-play driver model for every existing hardware driver.
 - The current framebuffer terminal GUI is an early software-rendered interface. OpenGL, Vulkan and Java/JVM remain future optional projects and are not implemented in this development build.
 
