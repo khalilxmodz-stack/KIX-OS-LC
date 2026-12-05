@@ -103,6 +103,16 @@ type_command("mem")
 if not wait_for("Total managed pages:", 4) or not wait_for("Heap reserved bytes:", 4):
     raise SystemExit("QEMU smoke test: physical memory and heap diagnostics failed\\n" + log_text()[-6000:])
 
+type_command("vmtest")
+if not wait_for("Paging self-test: PASS", 6):
+    raise SystemExit("QEMU smoke test: paging and process-isolation self-test failed\\n" + log_text()[-7000:])
+
+type_command("drivers")
+if not wait_for("ATA/USB block storage", 4):
+    raise SystemExit("QEMU smoke test: unified driver registry did not report block storage\\n" + log_text()[-7000:])
+if not usb_only and (not wait_for("Ethernet network adapter", 4) or not wait_for("ACTIVE", 4)):
+    raise SystemExit("QEMU smoke test: unified driver registry did not report the active Ethernet driver\\n" + log_text()[-7000:])
+
 type_command("run hello.kx")
 if not wait_for("Hello from a native KIX C program!"):
     raise SystemExit("QEMU smoke test: Ring 3 C program did not run\n" + log_text()[-5000:])

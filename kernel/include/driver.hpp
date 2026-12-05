@@ -1,9 +1,15 @@
 #ifndef KIX_DRIVER_HPP
 #define KIX_DRIVER_HPP
 #include "types.hpp"
+typedef bool (*DriverProbeFunction)();
 typedef bool (*DriverStartFunction)();
+typedef bool (*DriverStopFunction)();
 void driver_manager_init();
 bool driver_register(const char* name, const char* category, DriverStartFunction start);
+bool driver_register_ex(const char* name, const char* category, DriverProbeFunction probe,
+                        DriverStartFunction start, DriverStopFunction stop);
+bool driver_start(const char* name);
+bool driver_stop(const char* name);
 void driver_start_all();
 void driver_list();
 #endif

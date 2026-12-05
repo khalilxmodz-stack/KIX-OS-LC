@@ -20,4 +20,5 @@ bool paging_user_access(u32 directory, u32 virtual_address);
 bool paging_user_range(u32 directory, u32 virtual_address, u32 length);
 bool paging_copy_from_user(u32 directory, void* destination, u32 source, u32 length);
 bool paging_copy_to_user(u32 directory, u32 destination, const void* source, u32 length);
+bool paging_self_test();
 #endif

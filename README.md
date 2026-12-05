@@ -124,6 +124,16 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 
 **Current GUI boundary:** this is a small framebuffer terminal shell, not a complete graphics stack. No mouse-driven window manager, compositing API, OpenGL/Vulkan driver or font shaping system is implemented yet. The VGA fallback remains available when VBE framebuffer information is not supplied.
 
+## KIX OS 0.14-dev — Kernel hardening and unified device lifecycle
+
+  * The physical memory manager exposes checked page-ownership queries for kernel subsystems.
+  * Ring 3 page mapping accepts only page-aligned physical frames currently owned by the PMM, preventing accidental exposure of arbitrary kernel or reserved frames.
+  * Empty user page tables are detached, TLB-synchronized when active, and returned to the physical allocator as soon as their last mapping is removed.
+  * Address-space and page-table walks validate allocator ownership and the expected user PDE before dereferencing paging structures.
+  * The `vmtest` command exercises read-only code-style mappings, writable data mappings, cross-page user copies, unmapped-range rejection, and page-table reclamation.
+  * The common driver registry now has explicit probe/start/stop callbacks and lifecycle states: REGISTERED, PROBING, STARTING, ACTIVE, STOPPING, FAILED and NO DEVICE.
+  * Driver start/retry/stop commands expose lifecycle control. Existing storage and Ethernet registrations remain source-compatible; stop is unavailable unless a driver supplies a safe stop callback.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3

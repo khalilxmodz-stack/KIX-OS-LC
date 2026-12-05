@@ -9,6 +9,8 @@ u32 memory_used_pages();
 u32 memory_heap_reserved_bytes();
 u32 memory_heap_used_bytes();
 u32 pmm_alloc_pages(u32 count);
+bool pmm_page_is_allocated(u32 address);
+bool pmm_range_is_allocated(u32 address, u32 count);
 void pmm_free_pages(u32 address, u32 count);
 void* kmalloc(u32 size);
 void kfree(void* pointer);

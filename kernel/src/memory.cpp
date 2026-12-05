@@ -108,6 +108,20 @@ u32 pmm_alloc_pages(u32 count){
  if(next_search_frame>=allocatable)next_search_frame=FIRST_FRAME;
  return start*PAGE_SIZE;
 }
+bool pmm_page_is_allocated(u32 address){
+ if((address&(PAGE_SIZE-1u))||address>=KERNEL_DIRECT_MAP_LIMIT)return false;
+ const u32 frame=address/PAGE_SIZE;
+ return frame>=FIRST_FRAME&&bit_is_set(usable_bitmap,frame)&&
+        bit_is_set(used_bitmap,frame)&&bit_is_set(allocated_bitmap,frame);
+}
+bool pmm_range_is_allocated(u32 address,u32 count){
+ if((address&(PAGE_SIZE-1u))||!count)return false;
+ const u32 first=address/PAGE_SIZE;
+ const u32 limit=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);
+ if(first<FIRST_FRAME||first>=limit||count>limit-first)return false;
+ for(u32 i=0;i<count;++i)if(!pmm_page_is_allocated((first+i)*PAGE_SIZE))return false;
+ return true;
+}
 void pmm_free_pages(u32 address,u32 count){
  if((address&(PAGE_SIZE-1u))||!count)return;u32 first=address/PAGE_SIZE;if(first<FIRST_FRAME||first>=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE)||count>(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE)-first)return;
  for(u32 i=0;i<count;++i)if(!bit_is_set(usable_bitmap,first+i)||!bit_is_set(allocated_bitmap,first+i))return;

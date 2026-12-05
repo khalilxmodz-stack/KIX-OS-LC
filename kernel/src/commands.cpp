@@ -9,6 +9,7 @@
 #include "pci.hpp"
 #include "usb_hid.hpp"
 #include "kmod.hpp"
+#include "paging.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -44,7 +45,8 @@ void print_help(){
  console_write_line("  net tcp connect IP PORT / send TEXT / recv / close");
  console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
  console_write_line("  pci               List discovered PCI hardware");
- console_write_line("  net drivers       List registered hardware drivers");console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
+ console_write_line("  drivers           List registered hardware drivers");
+ console_write_line("  driver start NAME / driver retry NAME / driver stop NAME");console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
 void reboot_system(){console_write_line("Restarting...");for(u32 i=0;i<100000u;++i)asm volatile("pause");asm volatile("outb %0, %1"::"a"((unsigned char)0xFE),"Nd"((unsigned short)0x64));for(;;)asm volatile("cli; hlt");}
 void halt_system(){console_write_line("CPU halted.");for(;;)asm volatile("cli; hlt");}
@@ -69,6 +71,19 @@ void command_kmod(char* args){
  else if(text_equals(action,"unload")){if(!*args)console_write_line("Usage: kmod unload NAME");else kmod_unload(args);}
  else console_write_line("Usage: kmod list | load FILE | unload NAME");
 }
+void command_driver(char* args){
+ char* action=args;while(*args&&*args!=' ')++args;
+ if(*args==' '){*args++='\0';while(*args==' ')++args;}else args=(char*)"";
+ if(text_equals(action,"start")||text_equals(action,"retry")){
+  if(!*args){console_write_line("Usage: driver start NAME | driver retry NAME");return;}
+  if(driver_start(args))console_write_line("Driver is active.");
+  else console_write_line("Driver probe/start failed; inspect 'drivers' for its state.");
+ }else if(text_equals(action,"stop")){
+  if(!*args){console_write_line("Usage: driver stop NAME");return;}
+  if(driver_stop(args))console_write_line("Driver stopped.");
+  else console_write_line("Driver cannot be stopped (inactive or no safe stop callback).");
+ }else console_write_line("Usage: driver start NAME | driver retry NAME | driver stop NAME");
+}
 void command_service(char* args){
  char* action=args;while(*args&&*args!=' ')++args;
  if(*args==' '){*args++='\0';while(*args==' ')++args;}else args=(char*)"";
@@ -84,10 +99,11 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.13-dev (Ring 0 modules, framebuffer terminal, USB 2.0, FAT32, IPv4)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.14-dev (VM hardening, process isolation, unified drivers, Ring 0 modules)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
+ else if(text_equals(line,"vmtest"))console_write_line(paging_self_test()?"Paging self-test: PASS":"Paging self-test: FAIL");
  else if(text_equals(line,"ls")){if(!filesystem_ready())console_write_line("ls: no FAT32 volume mounted.");else filesystem_list(args);}
  else if(text_equals(line,"cd")){if(!filesystem_ready())console_write_line("cd: no FAT32 volume mounted.");else if(!filesystem_change_directory(args))console_write_line("cd: directory not found.");}
  else if(text_equals(line,"pwd"))console_write_line(filesystem_current_path());
@@ -106,6 +122,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
  else if(text_equals(line,"net"))network_command(args);
  else if(text_equals(line,"drivers"))driver_list();
+ else if(text_equals(line,"driver"))command_driver(args);
  else if(text_equals(line,"usb")) {
   if(text_equals(args,"list")||!*args)usb_hid_list();
   else if(text_equals(args,"stats"))usb_hid_stats();
