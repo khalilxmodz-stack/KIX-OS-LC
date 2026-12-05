@@ -103,6 +103,8 @@ void show_network(){
  if(!local_ip)console_write_line("IPv4: not configured (use net dhcp or net config)");
  else{console_write("IPv4: ");print_ip(local_ip);console_write_line("");console_write("Mask: ");print_ip(netmask);console_write_line("");console_write("Gateway: ");print_ip(gateway);console_write_line("");if(dns_server){console_write("DNS: ");print_ip(dns_server);console_write_line("");}}
  console_write("TCP: ");console_write_line(tcp_socket.state==4u?"ESTABLISHED":tcp_socket.state==1u?"SYN-SENT":tcp_socket.state==5u?"CLOSE-WAIT":tcp_socket.state==6u?"CLOSED/FIN":"IDLE");
+ console_write("NIC RX packets/errors: ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_rx_errors());console_write_line("");
+ console_write("NIC TX packets/errors: ");print_number(rtl8139_tx_packets());console_put_char('/');print_number(rtl8139_tx_errors());console_write_line("");
 }
 void send_ipv4_echo(u32 target,const u8* target_mac,u16 sequence){
  u8 f[14u+20u+40u];for(u32 i=0;i<sizeof(f);++i)f[i]=0;
@@ -163,7 +165,7 @@ bool dhcp_client(){
  if(!dhcp_send(1u)){console_write_line("DHCP: DISCOVER transmit failed.");return false;}
  console_write_line("DHCP: DISCOVER sent.");u32 start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_offer)network_poll();
- if(!dhcp_offer){console_write_line("DHCP: no offer received (timeout).");return false;}
+ if(!dhcp_offer){console_write("DHCP: no offer; NIC RX/TX packets ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_tx_packets());console_write_line("");return false;}
  if(!dhcp_send(3u)){console_write_line("DHCP: REQUEST transmit failed.");return false;}
  console_write_line("DHCP: REQUEST sent.");start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_ack)network_poll();
