@@ -135,6 +135,7 @@ void render_cell(u32 column,u32 row){
   VGA_MEMORY[row*VGA_WIDTH+column]=make_cell(cell.character,cell.color);
  }
 }
+void render_cursor();
 void render_body(){
  for(u32 row=0;row<terminal_rows;++row)for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
  render_cursor();
@@ -251,7 +252,7 @@ void console_put_char(char value){
 }
 void console_backspace(){
  if(framebuffer_active)render_cell(cursor_x,cursor_y);
- if(cursor_x==0u){if(cursor_y==0u)return;--cursor_y;cursor_x=terminal_columns-1u;}
+ if(cursor_x==0u){if(cursor_y==0u){render_cursor();return;}--cursor_y;cursor_x=terminal_columns-1u;}
  else --cursor_x;
  cells[cursor_y*MAX_COLUMNS+cursor_x]={' ',terminal_color};render_cell(cursor_x,cursor_y);render_cursor();update_hardware_cursor();
 }
@@ -277,4 +278,5 @@ void console_fill_row(u32 row,char value){
  if(row>=terminal_rows)return;
  for(u32 col=0;col<terminal_columns;++col)cells[row*MAX_COLUMNS+col]={(u8)value,terminal_color};
  for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
+ render_cursor();
 }
