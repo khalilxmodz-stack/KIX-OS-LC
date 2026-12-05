@@ -314,30 +314,32 @@ bool control_transfer(const UsbDevice& device,const SetupPacket& setup,void* dat
     if(length>MAX_DESCRIPTOR||setup.length!=length||!device.max_packet_zero)return false;
     setup_packet=setup;
     const u8 data_pid=input?1u:0u;
-    const u8 status_pid=(!length||input)?1u:0u;
     const u32 setup_phys=physical(&setup_packet);
     if(!fill_qtd(transfer_descriptors[0],2u,(void*)setup_phys,8u,0u,false))return false;
-    u32 count=1u;
+    u32 count=0;
     if(length) {
         if(!fill_qtd(transfer_descriptors[1],data_pid,data,length,1u,false))return false;
-        transfer_descriptors[1].alternate=physical(&transfer_descriptors[2]);
+        if(!fill_qtd(transfer_descriptors[2],input?0u:1u,0,0u,1u,true))return false;
+        transfer_descriptors[0].next=physical(&transfer_descriptors[1]);
         transfer_descriptors[1].next=physical(&transfer_descriptors[2]);
+        transfer_descriptors[1].alternate=physical(&transfer_descriptors[2]);
+        count=3u;
+    } else {
+        // USB control requests without a data stage still finish with an IN status qTD.
+        if(!fill_qtd(transfer_descriptors[1],1u,0,0u,1u,true))return false;
         transfer_descriptors[0].next=physical(&transfer_descriptors[1]);
         count=2u;
     }
-    if(!fill_qtd(transfer_descriptors[2],status_pid,0,0u,1u,true))return false;
-    if(count==1u)transfer_descriptors[0].next=physical(&transfer_descriptors[2]);
     transfer_queue.endpoint_characteristics=endpoint_characteristics(device,0u,device.max_packet_zero,true);
     transfer_queue.endpoint_capabilities=endpoint_capabilities(device);
     transfer_queue.token=0u;
-    if(!run_queue(count+1u))return false;
+    if(!run_queue(count))return false;
     if(actual_out) {
         if(!length)*actual_out=0;
         else *actual_out=length-((transfer_descriptors[1].token>>16)&0x7FFFu);
     }
     return true;
 }
-
 bool control_request(const UsbDevice& device,u8 type,u8 request,u16 value,u16 index,void* data,u16 length,bool input) {
     SetupPacket setup={type,request,value,index,length};
     u32 actual=0;
