@@ -15,6 +15,8 @@ void usb_hid_report(int slot,const u8* report,u32 length);
 int usb_hid_get_key();
 void usb_hid_mouse_read(i32* dx,i32* dy,u8* buttons);
 u32 usb_hid_device_count();
+void usb_hid_hotplug_notice(u8 controller,bool attached);
+u32 usb_hid_hotplug_event_count();
 void usb_hid_list();
 
 void usb_uhci_poll();
