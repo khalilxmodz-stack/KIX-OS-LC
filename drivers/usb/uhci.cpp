@@ -72,7 +72,14 @@ bool reset_port(u16 port){
  if(!wait_frames(50u)){console_write_line("USB: UHCI frame timer stalled during port reset.");return false;}
  v=in16(port);out16(port,(u16)((v&~0x0200u)|0x0002u));
  if(!wait_frames(10u)){console_write_line("USB: UHCI frame timer stalled after port reset.");return false;}
- v=in16(port);if(!(v&1u)||!(v&4u)){console_write_line("USB: root port did not enable after reset.");return false;}out16(port,(u16)(v|0x000Au));return true;
+ v=in16(port);
+ if(!(v&1u)){console_write_line("USB: device disconnected during reset.");return false;}
+ out16(port,(u16)((v&~0x0200u)|0x000Eu));
+ if(!wait_frames(1u)){console_write_line("USB: UHCI frame timer stalled while enabling port.");return false;}
+ v=in16(port);
+ if(!(v&1u)||!(v&4u)){console_write_line("USB: root port enable bit did not stay set.");return false;}
+ out16(port,(u16)(v|0x000Au));
+ return true;
 }
 u32 token_len(u32 n){return n?((n-1u)&0x7FFu):0x7FFu;}
 u32 token(u8 pid,u8 addr,u8 ep,u8 toggle,u32 len){return pid|((u32)(addr&0x7Fu)<<8)|((u32)(ep&15u)<<15)|((u32)(toggle&1u)<<19)|(token_len(len)<<21);}
