@@ -246,8 +246,8 @@ bool start_controller(u32 hcsparams) {
         for(u32 p=0;p<port_count;++p) {
             const u32 offset=EHCI_PORTSC+p*4u;
             u32 value=mmio_read(operational+offset);
-            value&=~(PORT_RESET|PORT_OWNER);
-            value|=PORT_POWER|(value&PORT_CHANGE);
+            value&=~(PORT_RESET|PORT_OWNER|PORT_CHANGE);
+            value|=PORT_POWER;
             mmio_write(operational+offset,value);
         }
     }
@@ -640,7 +640,7 @@ bool scan_root_ports() {
         if(!(value&PORT_ENABLE)) {
             // EHCI hands full/low-speed root-port devices to a companion UHCI/OHCI.
             log_port(port,value|PORT_OWNER);
-            mmio_write(offset,(value|PORT_OWNER|PORT_CHANGE)&~PORT_RESET);
+            mmio_write(offset,(value&~(PORT_RESET|PORT_CHANGE))|PORT_OWNER);
             continue;
         }
         const u32 index=enumerate_device(USB_HIGH,0u,0u,0u);
