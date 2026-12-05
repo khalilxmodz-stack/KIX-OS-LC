@@ -96,6 +96,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"drivers"))driver_list();
  else if(text_equals(line,"usb")) {
   if(text_equals(args,"list")||!*args)usb_hid_list();
+  else if(text_equals(args,"stats"))usb_hid_stats();
   else if(text_equals(args,"mouse")) {
    i32 dx=0,dy=0;u8 buttons=0;usb_hid_mouse_read(&dx,&dy,&buttons);
    console_write("Mouse delta X=");write_number((u32)(dx<0?-dx:dx));
