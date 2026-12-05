@@ -9,6 +9,7 @@ u16 io_base=0;u32 rx_memory=0,tx_memory=0,rx_offset=0,tx_slot=0;
 u8 mac_address[6];bool ready=false;
 u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;
 inline u8 in8(u16 port){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
+inline u16 in16(u16 port){u16 v;asm volatile("inw %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline u32 in32(u16 port){u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline void out8(u16 port,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(port):"memory");}
 inline void out16(u16 port,u16 v){asm volatile("outw %0,%1"::"a"(v),"Nd"(port):"memory");}
