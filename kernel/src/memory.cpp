@@ -7,7 +7,15 @@ const u32 HEAP_MAGIC=0x4B495848u;
 u32 used_bitmap[BITMAP_WORDS],usable_bitmap[BITMAP_WORDS],allocated_bitmap[BITMAP_WORDS];
 u32 free_frames=0,total_frames=0,heap_reserved=0,heap_used=0,next_search_frame=FIRST_FRAME;
 bool program_area_supported=false,program_area_busy=false;
-struct __attribute__((packed)) MultibootInfo{u32 flags,mem_lower,mem_upper,boot_device,command_line,modules_count,modules_address;u32 symbols[4],mmap_length,mmap_address;};
+struct __attribute__((packed)) MultibootInfo{
+ u32 flags,mem_lower,mem_upper,boot_device,command_line,modules_count,modules_address;
+ u32 symbols[4],mmap_length,mmap_address,drives_length,drives_address,config_table,boot_loader_name,apm_table,vbe_control_info,vbe_mode_info;
+ u16 vbe_mode,vbe_interface_segment,vbe_interface_offset,vbe_interface_length;
+ u64 framebuffer_address;
+ u32 framebuffer_pitch,framebuffer_width,framebuffer_height;
+ u8 framebuffer_bpp,framebuffer_type,framebuffer_red_position,framebuffer_red_size;
+ u8 framebuffer_green_position,framebuffer_green_size,framebuffer_blue_position,framebuffer_blue_size;
+};
 struct __attribute__((packed)) MemoryMapEntry{u32 size;u64 address,length;u32 type;};
 extern "C" u8 __kernel_end;
 struct HeapBlock{u32 size,requested,free,magic;HeapBlock* previous;HeapBlock* next;u32 reserved[2];};
