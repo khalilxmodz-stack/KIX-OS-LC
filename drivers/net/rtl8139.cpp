@@ -44,6 +44,9 @@ bool rtl8139_init(){
  io_base=(u16)(device.bars[0]&0xFFFCu);if(!io_base)return false;
  u16 command=(u16)pci_config_read32(&device,0x04u);
  pci_config_write16(&device,0x04u,(u16)(command|0x0005u));
+ // CONFIG_1 = 0 exits the low-power state before the global reset.
+ out8(io_base+0x52u,0x00u);
+ for(u32 i=0;i<10000u;++i)asm volatile("pause");
  if(!reset_chip()){console_write_line("RTL8139: reset timeout.");return false;}
  rx_memory=pmm_alloc_pages(RX_ALLOC_PAGES);tx_memory=pmm_alloc_pages(TX_ALLOC_PAGES);
  if(!rx_memory||!tx_memory){release_dma();console_write_line("RTL8139: DMA buffer allocation failed.");return false;}
