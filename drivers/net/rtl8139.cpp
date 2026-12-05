@@ -91,15 +91,22 @@ void rtl8139_poll(){
  if(!ready)return;
  u8 frame[MAX_FRAME];
  for(u32 packet=0;packet<32u;++packet){
-  if(in8(io_base+0x37u)&0x01u)break;
+  // CBR is the controller's write cursor. Compare it to our consumer cursor
+  // rather than relying only on CR.BUFE, which can remain set in emulation.
+  const u32 hw_write=(u32)(in16((u16)(io_base+0x3Au))&(RX_RING_SIZE-1u));
+  if(hw_write==rx_offset)break;
   u16 status=read_ring16(rx_offset);
   u16 size=read_ring16(rx_offset+2u);
   if(size<4u||size>MAX_FRAME+4u){
-   ++rx_errors;rx_offset=0;out16(io_base+0x38u,0xFFF0u);break;
+   ++rx_errors;
+   rx_offset=hw_write;
+   out16(io_base+0x38u,(u16)(rx_offset-16u));
+   break;
   }
   const u32 frame_length=(u32)size-4u;
   if((status&1u)&&frame_length>=14u){
-   ++rx_packets;copy_ring(rx_offset+4u,frame,frame_length);
+   ++rx_packets;
+   copy_ring(rx_offset+4u,frame,frame_length);
    network_receive_frame(frame,frame_length);
   }else ++rx_errors;
   rx_offset=(rx_offset+4u+(u32)size+3u)&~3u;
