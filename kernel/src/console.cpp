@@ -1,154 +1,209 @@
 #include "console.hpp"
+#include "font8x8.hpp"
+#include "paging.hpp"
 
 namespace {
-    const u32 VGA_WIDTH = 80;
-    const u32 VGA_HEIGHT = 25;
-    volatile u16* const VGA_MEMORY = (volatile u16*)0xB8000;
+const u32 VGA_WIDTH=80u,VGA_HEIGHT=25u;
+const u32 MAX_COLUMNS=160u,MAX_ROWS=80u;
+volatile u16* const VGA_MEMORY=(volatile u16*)0xB8000;
+struct Cell { u8 character; u8 color; };
+Cell cells[MAX_COLUMNS*MAX_ROWS];
+u32 cursor_x=0,cursor_y=0,terminal_columns=VGA_WIDTH,terminal_rows=VGA_HEIGHT;
+u8 terminal_color=0x0Bu;
+bool framebuffer_active=false;
+volatile u8* framebuffer=0;
+u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;
+u8 red_position=16u,red_size=8u,green_position=8u,green_size=8u,blue_position=0u,blue_size=8u;
+u32 panel_x=0,panel_y=0,panel_width=0,panel_height=0,body_x=0,body_y=0,body_width=0,body_height=0;
 
-    u32 cursor_x = 0;
-    u32 cursor_y = 0;
-    u8 terminal_color = 0x0A;
-
-    inline void outb(u16 port, u8 value) {
-        asm volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
-    }
-
-    u16 make_cell(char value) {
-        return (u16)(u8)value | ((u16)terminal_color << 8);
-    }
-
-    void update_hardware_cursor() {
-        const u16 position = (u16)(cursor_y * VGA_WIDTH + cursor_x);
-        outb(0x3D4, 0x0F);
-        outb(0x3D5, (u8)(position & 0xFFu));
-        outb(0x3D4, 0x0E);
-        outb(0x3D5, (u8)(position >> 8));
-    }
-
-    void scroll_if_needed() {
-        if (cursor_y < VGA_HEIGHT) {
-            return;
-        }
-
-        for (u32 row = 1; row < VGA_HEIGHT; ++row) {
-            for (u32 column = 0; column < VGA_WIDTH; ++column) {
-                VGA_MEMORY[(row - 1u) * VGA_WIDTH + column] =
-                    VGA_MEMORY[row * VGA_WIDTH + column];
-            }
-        }
-
-        for (u32 column = 0; column < VGA_WIDTH; ++column) {
-            VGA_MEMORY[(VGA_HEIGHT - 1u) * VGA_WIDTH + column] = make_cell(' ');
-        }
-
-        cursor_y = VGA_HEIGHT - 1u;
-    }
+inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
+u16 make_cell(u8 value,u8 color){return(u16)value|((u16)color<<8);}
+void update_hardware_cursor(){
+ if(framebuffer_active)return;
+ const u16 position=(u16)(cursor_y*VGA_WIDTH+cursor_x);
+ outb(0x3D4u,0x0Fu);outb(0x3D5u,(u8)position);
+ outb(0x3D4u,0x0Eu);outb(0x3D5u,(u8)(position>>8));
+}
+u32 read_le32(const u8* p){return(u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);}
+u32 channel_to_mask(u8 value,u8 bits){if(!bits)return 0u;if(bits>=8u)return value;return(u32)value>>(8u-bits);}
+u32 pack_channel(u8 value,u8 bits,u8 shift){if(!bits||bits>8u||shift>=32u)return 0u;return channel_to_mask(value,bits)<<shift;}
+u8 unpack_channel(u32 pixel,u8 bits,u8 shift){
+ if(!bits||bits>8u||shift>=32u)return 0u;
+ const u32 value=(pixel>>shift)&((1u<<bits)-1u);
+ return bits>=8u?(u8)value:(u8)(value<<(8u-bits));
+}
+u32 pack_rgb(u8 r,u8 g,u8 b){
+ return pack_channel(r,red_size,red_position)|pack_channel(g,green_size,green_position)|pack_channel(b,blue_size,blue_position);
+}
+void put_pixel(u32 x,u32 y,u32 color){
+ if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
+ volatile u32* pixel=(volatile u32*)(framebuffer+y*framebuffer_pitch+x*4u);*pixel=color;
+}
+void blend_pixel(u32 x,u32 y,u8 r,u8 g,u8 b,u8 alpha){
+ if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
+ volatile u32* pixel=(volatile u32*)(framebuffer+y*framebuffer_pitch+x*4u);
+ const u32 old=*pixel,inv=255u-alpha;
+ const u8 nr=(u8)(((u32)r*alpha+(u32)unpack_channel(old,red_size,red_position)*inv)/255u);
+ const u8 ng=(u8)(((u32)g*alpha+(u32)unpack_channel(old,green_size,green_position)*inv)/255u);
+ const u8 nb=(u8)(((u32)b*alpha+(u32)unpack_channel(old,blue_size,blue_position)*inv)/255u);
+ *pixel=pack_rgb(nr,ng,nb);
+}
+void fill_rect(u32 x,u32 y,u32 width,u32 height,u32 color){
+ if(!framebuffer_active)return;
+ if(x>=framebuffer_width||y>=framebuffer_height)return;
+ if(width>framebuffer_width-x)width=framebuffer_width-x;
+ if(height>framebuffer_height-y)height=framebuffer_height-y;
+ for(u32 row=0;row<height;++row){volatile u32* out=(volatile u32*)(framebuffer+(y+row)*framebuffer_pitch+x*4u);for(u32 col=0;col<width;++col)out[col]=color;}
+}
+void blend_rect(u32 x,u32 y,u32 width,u32 height,u8 r,u8 g,u8 b,u8 alpha){
+ if(!framebuffer_active)return;
+ if(x>=framebuffer_width||y>=framebuffer_height)return;
+ if(width>framebuffer_width-x)width=framebuffer_width-x;
+ if(height>framebuffer_height-y)height=framebuffer_height-y;
+ for(u32 row=0;row<height;++row)for(u32 col=0;col<width;++col)blend_pixel(x+col,y+row,r,g,b,alpha);
+}
+void draw_char(u32 x,u32 y,char character,u32 color){
+ if(!framebuffer_active||x+8u>framebuffer_width||y+8u>framebuffer_height)return;
+ const u8 ch=(u8)character<128u?(u8)character:(u8)'?';
+ for(u32 row=0;row<8u;++row){const u8 bits=kix_font8x8[ch][row];for(u32 col=0;col<8u;++col)if(bits&(1u<<col))put_pixel(x+col,y+row,color);}
+}
+void draw_text(u32 x,u32 y,const char* text,u32 color){
+ if(!text)return;
+ while(*text&&x+8u<=framebuffer_width){draw_char(x,y,*text++,color);x+=8u;}
+}
+u32 palette_color(u8 index){
+ static const u8 palette[16][3]={
+  {0,0,0},{0,0,170},{0,170,0},{0,170,170},{170,0,0},{170,0,170},{170,85,0},{170,170,170},
+  {85,85,85},{85,85,255},{85,255,85},{85,255,255},{255,85,85},{255,85,255},{255,255,85},{255,255,255}
+ };
+ return pack_rgb(palette[index&15u][0],palette[index&15u][1],palette[index&15u][2]);
+}
+void draw_background(){
+ for(u32 y=0;y<framebuffer_height;++y){
+  const u32 vertical=(y*28u)/(framebuffer_height?framebuffer_height:1u);
+  for(u32 x=0;x<framebuffer_width;++x){
+   const u32 center_distance=(x>framebuffer_width/2u?x-framebuffer_width/2u:framebuffer_width/2u-x);
+   const u32 glow=framebuffer_width?(18u-(center_distance*18u)/(framebuffer_width/2u+1u)):0u;
+   const u8 r=(u8)(3u+vertical/4u),g=(u8)(13u+vertical+glow/3u),b=(u8)(37u+vertical*2u+glow);
+   put_pixel(x,y,pack_rgb(r,g,b));
+  }
+ }
+}
+void draw_terminal_frame(){
+ draw_background();
+ const u32 white=pack_rgb(222u,241u,255u),cyan=pack_rgb(80u,190u,255u),muted=pack_rgb(126u,177u,214u);
+ blend_rect(panel_x-4u,panel_y-4u,panel_width+8u,panel_height+8u,0u,0u,8u,105u);
+ blend_rect(panel_x,panel_y,panel_width,panel_height,10u,32u,59u,214u);
+ blend_rect(panel_x+1u,panel_y+1u,panel_width-2u,34u,20u,72u,118u,220u);
+ blend_rect(panel_x,panel_y,panel_width,2u,48u,166u,255u,235u);
+ blend_rect(panel_x,panel_y+panel_height-2u,panel_width,2u,38u,137u,220u,190u);
+ blend_rect(panel_x,panel_y,2u,panel_height,38u,137u,220u,165u);
+ blend_rect(panel_x+panel_width-2u,panel_y,2u,panel_height,38u,137u,220u,165u);
+ draw_text(panel_x+20u,panel_y+13u,"KIX OS  /  TERMINAL",white);
+ const char* status="RING 0  |  X86";
+ const u32 status_width=14u*8u;
+ if(panel_width>status_width+24u)draw_text(panel_x+panel_width-status_width-18u,panel_y+13u,status,muted);
+ draw_text(panel_x+20u,panel_y+panel_height-22u,"KIX SYSTEM CONSOLE",muted);
+ draw_text(panel_x+panel_width-126u,panel_y+panel_height-22u,"READY",cyan);
+}
+void render_cell(u32 column,u32 row){
+ if(column>=terminal_columns||row>=terminal_rows)return;
+ const Cell& cell=cells[row*MAX_COLUMNS+column];
+ if(framebuffer_active){
+  const u32 x=body_x+column*8u,y=body_y+row*8u;
+  fill_rect(x,y,8u,8u,pack_rgb(9u,27u,49u));
+  if(cell.character!=' ')draw_char(x,y,(char)cell.character,palette_color(cell.color&15u));
+ }else{
+  VGA_MEMORY[row*VGA_WIDTH+column]=make_cell(cell.character,cell.color);
+ }
+}
+void render_body(){
+ for(u32 row=0;row<terminal_rows;++row)for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
+}
+void scroll_if_needed(){
+ if(cursor_y<terminal_rows)return;
+ for(u32 row=1;row<terminal_rows;++row)
+  for(u32 col=0;col<terminal_columns;++col)cells[(row-1u)*MAX_COLUMNS+col]=cells[row*MAX_COLUMNS+col];
+ for(u32 col=0;col<terminal_columns;++col)cells[(terminal_rows-1u)*MAX_COLUMNS+col]={' ',terminal_color};
+ cursor_y=terminal_rows-1u;render_body();
+}
 }
 
-void console_init() {
-    cursor_x = 0;
-    cursor_y = 0;
-    terminal_color = 0x0A;
-    console_clear();
+void console_init(){
+ framebuffer_active=false;framebuffer=0;cursor_x=cursor_y=0;
+ terminal_columns=VGA_WIDTH;terminal_rows=VGA_HEIGHT;terminal_color=0x0Bu;
+ console_clear();
 }
-
-void console_clear() {
-    for (u32 i = 0; i < VGA_WIDTH * VGA_HEIGHT; ++i) {
-        VGA_MEMORY[i] = make_cell(' ');
-    }
-    cursor_x = 0;
-    cursor_y = 0;
-    update_hardware_cursor();
+bool console_enable_framebuffer(u32 multiboot_info_address){
+ if(!multiboot_info_address||!paging_is_enabled())return false;
+ const u8* info=(const u8*)multiboot_info_address;
+ const u32 flags=read_le32(info);
+ if(!(flags&(1u<<12)))return false;
+ const u32 fb_low=read_le32(info+88u),fb_high=read_le32(info+92u);
+ const u32 pitch=read_le32(info+96u),width=read_le32(info+100u),height=read_le32(info+104u);
+ const u8 bpp=info[108u],type=info[109u];
+ if(fb_high||!fb_low||!width||!height||bpp!=32u||type!=1u||pitch<width*4u||(pitch&3u))return false;
+ const u64 bytes=(u64)pitch*height;
+ if(!bytes||bytes>0x00400000ull)return false;
+ u32 mapped=0;
+ if(!paging_map_mmio(fb_low,(u32)bytes,&mapped))return false;
+ framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;
+ red_position=info[110u];red_size=info[111u];green_position=info[112u];green_size=info[113u];blue_position=info[114u];blue_size=info[115u];
+ if(red_size==0u||green_size==0u||blue_size==0u||red_position+red_size>32u||green_position+green_size>32u||blue_position+blue_size>32u){framebuffer=0;return false;}
+ framebuffer_active=true;
+ panel_width=(framebuffer_width*88u)/100u;panel_height=(framebuffer_height*82u)/100u;
+ if(panel_width>1120u)panel_width=1120u;if(panel_height>820u)panel_height=820u;
+ if(panel_width<320u||panel_height<180u){framebuffer_active=false;framebuffer=0;return false;}
+ panel_x=(framebuffer_width-panel_width)/2u;panel_y=(framebuffer_height-panel_height)/2u;
+ body_x=panel_x+20u;body_y=panel_y+52u;body_width=panel_width-40u;body_height=panel_height-80u;
+ terminal_columns=body_width/8u;terminal_rows=body_height/8u;
+ if(terminal_columns>MAX_COLUMNS)terminal_columns=MAX_COLUMNS;if(terminal_rows>MAX_ROWS)terminal_rows=MAX_ROWS;
+ if(!terminal_columns||!terminal_rows){framebuffer_active=false;framebuffer=0;return false;}
+ cursor_x=cursor_y=0;
+ for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
+ draw_terminal_frame();render_body();
+ console_write_line("GUI: 32-bit VBE framebuffer active; translucent terminal ready.");
+ return true;
 }
-
-void console_put_char(char value) {
-    outb(0x00E9u, (u8)value);
-    if (value == '\n') {
-        cursor_x = 0;
-        ++cursor_y;
-    } else if (value == '\r') {
-        cursor_x = 0;
-    } else if (value == '\t') {
-        const u32 next_tab = (cursor_x + 4u) & ~3u;
-        while (cursor_x < next_tab) {
-            console_put_char(' ');
-        }
-        return;
-    } else if (value == '\b') {
-        console_backspace();
-        return;
-    } else {
-        VGA_MEMORY[cursor_y * VGA_WIDTH + cursor_x] = make_cell(value);
-        ++cursor_x;
-        if (cursor_x >= VGA_WIDTH) {
-            cursor_x = 0;
-            ++cursor_y;
-        }
-    }
-
-    scroll_if_needed();
-    update_hardware_cursor();
+void console_clear(){
+ cursor_x=cursor_y=0;
+ for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
+ if(framebuffer_active){draw_terminal_frame();render_body();}
+ else{
+  for(u32 i=0;i<VGA_WIDTH*VGA_HEIGHT;++i)VGA_MEMORY[i]=make_cell(' ',terminal_color);
+ }
+ update_hardware_cursor();
 }
-
-void console_backspace() {
-    if (cursor_x == 0) {
-        if (cursor_y == 0) {
-            return;
-        }
-        --cursor_y;
-        cursor_x = VGA_WIDTH - 1u;
-    } else {
-        --cursor_x;
-    }
-
-    VGA_MEMORY[cursor_y * VGA_WIDTH + cursor_x] = make_cell(' ');
-    update_hardware_cursor();
+void console_put_char(char value){
+ outb(0x00E9u,(u8)value);
+ if(value=='\n'){cursor_x=0;++cursor_y;}
+ else if(value=='\r'){cursor_x=0;}
+ else if(value=='\t'){
+  const u32 next_tab=(cursor_x+4u)&~3u;while(cursor_x<next_tab)console_put_char(' ');return;
+ }else if(value=='\b'){console_backspace();return;}
+ else{
+  if(cursor_x<terminal_columns&&cursor_y<terminal_rows){
+   Cell& cell=cells[cursor_y*MAX_COLUMNS+cursor_x];cell.character=(u8)value;cell.color=terminal_color;render_cell(cursor_x,cursor_y);
+  }
+  ++cursor_x;if(cursor_x>=terminal_columns){cursor_x=0;++cursor_y;}
+ }
+ scroll_if_needed();update_hardware_cursor();
 }
-
-void console_write(const char* text) {
-    if (text == 0) {
-        return;
-    }
-    while (*text != '\0') {
-        console_put_char(*text++);
-    }
+void console_backspace(){
+ if(cursor_x==0u){if(cursor_y==0u)return;--cursor_y;cursor_x=terminal_columns-1u;}
+ else --cursor_x;
+ cells[cursor_y*MAX_COLUMNS+cursor_x]={' ',terminal_color};render_cell(cursor_x,cursor_y);update_hardware_cursor();
 }
-
-void console_write_line(const char* text) {
-    console_write(text);
-    console_put_char('\n');
+void console_write(const char* text){if(!text)return;while(*text)console_put_char(*text++);}
+void console_write_line(const char* text){console_write(text);console_put_char('\n');}
+void console_set_color(u8 color){terminal_color=color;}
+void console_set_cursor(u32 x,u32 y){
+ if(x>=terminal_columns)x=terminal_columns-1u;if(y>=terminal_rows)y=terminal_rows-1u;
+ cursor_x=x;cursor_y=y;update_hardware_cursor();
 }
-
-void console_set_color(u8 color) {
-    terminal_color = color;
-}
-
-void console_set_cursor(u32 x, u32 y) {
-    if (x >= VGA_WIDTH) {
-        x = VGA_WIDTH - 1u;
-    }
-    if (y >= VGA_HEIGHT) {
-        y = VGA_HEIGHT - 1u;
-    }
-    cursor_x = x;
-    cursor_y = y;
-    update_hardware_cursor();
-}
-
-void console_get_cursor(u32* x, u32* y) {
-    if (x != 0) {
-        *x = cursor_x;
-    }
-    if (y != 0) {
-        *y = cursor_y;
-    }
-}
-
-void console_fill_row(u32 row, char value) {
-    if (row >= VGA_HEIGHT) {
-        return;
-    }
-    for (u32 column = 0; column < VGA_WIDTH; ++column) {
-        VGA_MEMORY[row * VGA_WIDTH + column] = make_cell(value);
-    }
+void console_get_cursor(u32* x,u32* y){if(x)*x=cursor_x;if(y)*y=cursor_y;}
+void console_fill_row(u32 row,char value){
+ if(row>=terminal_rows)return;
+ for(u32 col=0;col<terminal_columns;++col)cells[row*MAX_COLUMNS+col]={(u8)value,terminal_color};
+ for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
 }
