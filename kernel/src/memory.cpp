@@ -20,7 +20,9 @@ void bit_set(u32* map,u32 frame){map[frame/32u]|=1u<<(frame%32u);}
 void bit_clear(u32* map,u32 frame){map[frame/32u]&=~(1u<<(frame%32u));}
 bool frame_is_free(u32 frame){return bit_is_set(usable_bitmap,frame)&&!bit_is_set(used_bitmap,frame);}
 void reserve_range(u64 start,u64 length){
- if(!length)return;u64 end=start+length;if(end<start||end>MAX_PHYSICAL_ADDRESS)end=MAX_PHYSICAL_ADDRESS;
+ if (!length) return;
+  u64 end = start + length;
+  if (end < start || end > MAX_PHYSICAL_ADDRESS) end = MAX_PHYSICAL_ADDRESS;
  start&=~((u64)PAGE_SIZE-1u);end=(end+PAGE_SIZE-1u)&~((u64)PAGE_SIZE-1u);
  if(end>MAX_PHYSICAL_ADDRESS)end=MAX_PHYSICAL_ADDRESS;
  for(u64 a=start;a<end;a+=PAGE_SIZE){u32 f=(u32)(a/PAGE_SIZE);
@@ -96,7 +98,8 @@ void merge_next(HeapBlock* b){
  if(!b||b->magic!=HEAP_MAGIC||!b->next||b->next->magic!=HEAP_MAGIC||!b->next->free)return;
  if((u8*)b+sizeof(HeapBlock)+b->size!=(u8*)b->next)return;
  HeapBlock* n=b->next;b->size+=(u32)sizeof(HeapBlock)+n->size;b->next=n->next;
- if(b->next)b->next->previous=b;n->magic=0;
+ if (b->next) b->next->previous = b;
+  n->magic = 0;
 }
 }
 void memory_init(u32 info){heap_head=0;heap_reserved=0;heap_used=0;program_area_busy=false;pmm_initialize(info);}
@@ -129,7 +132,9 @@ void pmm_free_pages(u32 address,u32 count){
  for(u32 i=0;i<count;++i){bit_clear(allocated_bitmap,first+i);bit_clear(used_bitmap,first+i);++free_frames;}
 }
 void* kmalloc(u32 size){
- if(!size)size=1u;u32 aligned=align16(size);if(!aligned)return 0;
+ if (!size) size = 1u;
+ u32 aligned = align16(size);
+ if (!aligned) return 0;
  for(;;){
   HeapBlock* b=heap_head;
   while(b){
@@ -147,8 +152,12 @@ void* kmalloc(u32 size){
  }
 }
 void kfree(void* pointer){
- if(!pointer)return;HeapBlock* b=(HeapBlock*)((u8*)pointer-sizeof(HeapBlock));
+ if (!pointer) return;
+ HeapBlock* b = (HeapBlock*)((u8*)pointer - sizeof(HeapBlock));
  if(b->magic!=HEAP_MAGIC||b->free)return;
- if(heap_used>=b->requested)heap_used-=b->requested;b->requested=0;b->free=1;merge_next(b);
+ if (heap_used >= b->requested) heap_used -= b->requested;
+ b->requested = 0;
+ b->free = 1;
+ merge_next(b);
  if(b->previous&&b->previous->magic==HEAP_MAGIC&&b->previous->free)merge_next(b->previous);
 }

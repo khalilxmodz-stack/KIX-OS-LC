@@ -56,7 +56,7 @@ echo "[2/6] Compiling the freestanding C++ kernel..."
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/filesystem/fat32.cpp" -o "$BUILD_DIR/fat32.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/editor/nano.cpp" -o "$BUILD_DIR/nano.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/program.cpp" -o "$BUILD_DIR/program.o"
-"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
+"$CXX" "${COMMON_FLAGS[@]}" -Wno-misleading-indentation -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
 
 echo "[3/6] Building sample KIX C and C++ programs..."
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello.c" "$BUILD_DIR/HELLO.KX"

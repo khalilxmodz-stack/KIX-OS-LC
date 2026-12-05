@@ -23,6 +23,20 @@ inline void out8(u16 p,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory")
 inline void out16(u16 p,u16 v){asm volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 inline void out32(u16 p,u32 v){asm volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
 void delay(u32 n){for(u32 i=0;i<n;++i)asm volatile("pause");}
+bool wait_frames(u32 count){
+ if(!hc_ready)return false;
+ u16 previous=(u16)(in16(io_base+6u)&0x07FFu);
+ u32 elapsed=0;
+ const u32 limit=count*200000u+2000000u;
+ for(u32 spin=0;spin<limit;++spin){
+  u16 current=(u16)(in16(io_base+6u)&0x07FFu);
+  elapsed+=(u32)((current-previous)&0x07FFu);
+  previous=current;
+  if(elapsed>=count)return true;
+  if(!(spin&0x3FFu))asm volatile("pause");
+ }
+ return false;
+}
 u32 pci_read(u8 b,u8 s,u8 f,u8 o){out32(PCI_ADDRESS,0x80000000u|((u32)b<<16)|((u32)s<<11)|((u32)f<<8)|((u32)o&0xFCu));return in32(PCI_DATA);}
 void pci_write16(u8 b,u8 s,u8 f,u8 o,u16 v){out32(PCI_ADDRESS,0x80000000u|((u32)b<<16)|((u32)s<<11)|((u32)f<<8)|((u32)o&0xFCu));out16((u16)(PCI_DATA+(o&2u)),v);}
 bool find_controller(){
@@ -53,8 +67,11 @@ bool start_controller(){
 bool reset_port(u16 port){
  if(in8(port)==0xFFu)return false;
  u16 v=in16(port);if(!(v&1u))return false;
- out16(port,(u16)(v|0x0200u));delay(800000u);v=in16(port);out16(port,(u16)(v&~0x0200u));delay(800000u);
- v=in16(port);if(!(v&1u)||!(v&4u))return false;out16(port,(u16)(v|0x000Au));delay(50000u);return true;
+ out16(port,(u16)(v|0x0200u));
+ if(!wait_frames(50u))return false;
+ v=in16(port);out16(port,(u16)(v&~0x0200u));
+ if(!wait_frames(10u))return false;
+ v=in16(port);if(!(v&1u)||!(v&2u))return false;out16(port,(u16)(v|0x000Cu));return true;
 }
 u32 token_len(u32 n){return n?((n-1u)&0x7FFu):0x7FFu;}
 u32 token(u8 pid,u8 addr,u8 ep,u8 toggle,u32 len){return pid|((u32)(addr&0x7Fu)<<8)|((u32)(ep&15u)<<15)|((u32)(toggle&1u)<<19)|(token_len(len)<<21);}
@@ -131,7 +148,9 @@ bool enumerate(u16 port){
  u8 mps=descriptor[7];if(mps!=8u&&mps!=16u&&mps!=32u&&mps!=64u)return false;
  s.length=18u;for(u32 i=0;i<18u;++i)descriptor[i]=0;
  if(!control(0,mps,s,descriptor,18u,true)||descriptor[0]<18u||descriptor[1]!=1u)return false;
- if(!request(0,mps,0,5u,1u,0,0,0,false))return false;delay(3000000u);address=1;
+ if(!request(0,mps,0,5u,1u,0,0,0,false))return false;
+ if(!wait_frames(3u))return false;
+ address=1;
  s.type=0x80u;s.request=6u;s.value=0x0200u;s.index=0;s.length=9u;
  for(u32 i=0;i<9u;++i)descriptor[i]=0;
  if(!control(address,mps,s,descriptor,9u,true))return false;
