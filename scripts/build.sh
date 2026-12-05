@@ -41,7 +41,7 @@ COMMON_FLAGS=(
     -Ikernel/include
 )
 
-echo "[1/5] Assembling the Multiboot entry..."
+echo "[1/6] Assembling the Multiboot entry..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 
 echo "[2/6] Compiling the freestanding C++ kernel..."
@@ -71,7 +71,7 @@ cp "$ROOT_DIR/boot/grub/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
 echo "[4/6] Creating the bootable BIOS ISO..."
 grub-mkrescue -o "$BUILD_DIR/kix-os.iso" "$ISO_ROOT" >/dev/null 2>&1
 
-echo "[5/6] Creating a separate MBR/FAT32 USB disk image..."
+echo "[6/6] Creating a separate MBR/FAT32 USB disk image..."
 truncate -s 512M "$USB_IMAGE"
 parted -s "$USB_IMAGE" mklabel msdos
 parted -s "$USB_IMAGE" mkpart primary fat32 1MiB 100%
