@@ -75,6 +75,7 @@ jobs:
             -monitor unix:qemu-ehci-monitor.sock,server,nowait \
             -debugcon file:qemu-ehci-debug.log \
             -d guest_errors -D qemu-ehci-qemu.log \
+            -trace enable=usb_ehci_*,file=qemu-ehci-trace.log \
             -global isa-debugcon.iobase=0xe9 &
           QEMU_PID=$!
           cleanup() {
@@ -119,6 +120,7 @@ jobs:
             qemu-e1000-debug.log
             qemu-ehci-debug.log
             qemu-ehci-qemu.log
+            qemu-ehci-trace.log
           if-no-files-found: ignore
 
       - name: Upload build artifacts
