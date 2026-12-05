@@ -256,7 +256,7 @@ bool network_init(){
  driver_register("ATA/USB block storage","storage",block_driver_start);
  driver_register("Ethernet network adapter","network",ethernet_init);driver_start_all();
  if(block_sector_count()){console_write("Storage driver: ");console_write_line(block_device_name());}
- if(ethernet_ready())console_write("Ethernet adapter: ");console_write_line(ethernet_name());console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");
+ if(ethernet_ready()){console_write("Ethernet adapter: ");console_write_line(ethernet_name());console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");}
  else console_write_line("Network stack: no supported Ethernet adapter.");
  return ethernet_ready();
 }
