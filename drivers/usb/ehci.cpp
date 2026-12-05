@@ -113,6 +113,9 @@ u16 get16(const u8* p) { return (u16)p[0]|((u16)p[1]<<8); }
 u32 get32(const u8* p) {
     return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);
 }
+u32 get_be32(const u8* p) {
+    return ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|(u32)p[3];
+}
 u32 physical(const void* p) { return (u32)p; }
 
 bool wait_ms(u32 milliseconds) {
@@ -560,7 +563,10 @@ u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
             ok=signature==CSW_SIGNATURE&&tag==cbw.tag&&!csw_data[12]&&!residue;
         }
         if(ok) {
-            const u32 last=get32(capacity_data),block_size=get32(capacity_data+4u);
+            // SCSI READ CAPACITY(10) returns both fields in big-endian order.
+            const u32 last=get_be32(capacity_data),block_size=get_be32(capacity_data+4u);
+            log_hex("USB EHCI: last logical block=",last);
+            log_hex("USB EHCI: logical block size=",block_size);
             if(block_size==512u&&last!=0xFFFFFFFFu) {
                 devices[index].sectors=last+1u;storage_sectors=last+1u;
                 storage_index=index;storage_ready=true;
