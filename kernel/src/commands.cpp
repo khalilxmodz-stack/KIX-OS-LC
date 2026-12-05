@@ -8,6 +8,7 @@
 #include "driver.hpp"
 #include "pci.hpp"
 #include "usb_hid.hpp"
+#include "kmod.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -40,6 +41,7 @@ void print_help(){
  console_write_line("  net dhcp          Acquire IPv4 settings automatically");
  console_write_line("  net udp IP PORT TEXT  Send a UDP datagram");
  console_write_line("  net tcp connect IP PORT / send TEXT / recv / close");
+ console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
  console_write_line("  pci               List discovered PCI hardware");
  console_write_line("  net drivers       List registered hardware drivers");console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
@@ -57,6 +59,14 @@ void print_file(const char* path){
  static char buffer[8192];u32 length=0;
  if(!filesystem_read_file(path,buffer,sizeof(buffer),&length)){console_write_line("cat: cannot read file (missing, too large, or disk error).");return;}
  console_write(buffer);if(!length||buffer[length-1u]!='\n')console_put_char('\n');
+}
+void command_kmod(char* args){
+ char* action=args;while(*args&&*args!=' ')++args;
+ if(*args==' '){*args++='\\0';while(*args==' ')++args;}else args=(char*)"";
+ if(text_equals(action,"list")||!*action)kmod_list();
+ else if(text_equals(action,"load")){if(!*args)console_write_line("Usage: kmod load FILE");else kmod_load(args);}
+ else if(text_equals(action,"unload")){if(!*args)console_write_line("Usage: kmod unload NAME");else kmod_unload(args);}
+ else console_write_line("Usage: kmod list | load FILE | unload NAME");
 }
 void command_service(char* args){
  char* action=args;while(*args&&*args!=' ')++args;
@@ -91,6 +101,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"ps"))program_list();
  else if(text_equals(line,"kill")){u32 pid=0;if(!parse_number(args,&pid))console_write_line("kill: numeric PID required.");else if(program_kill(pid))console_write_line("Process stopped.");else console_write_line("kill: process not found or cannot be stopped.");}
  else if(text_equals(line,"service"))command_service(args);
+ else if(text_equals(line,"kmod"))command_kmod(args);
  else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
  else if(text_equals(line,"net"))network_command(args);
  else if(text_equals(line,"drivers"))driver_list();
