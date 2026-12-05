@@ -17,6 +17,10 @@ void copy_ring(u32 offset,u8* destination,u32 length){
  const u8* ring=(const u8*)rx_memory;
  for(u32 i=0;i<length;++i)destination[i]=ring[(offset+i)&(RX_RING_SIZE-1u)];
 }
+u16 read_ring16(u32 offset){
+ const u8* ring=(const u8*)rx_memory;
+ return(u16)((u16)ring[offset&(RX_RING_SIZE-1u)]|((u16)ring[(offset+1u)&(RX_RING_SIZE-1u)]<<8));
+}
 bool reset_chip(){
  out8(io_base+0x37u,0x10u);
  for(u32 i=0;i<1000000u;++i)if(!(in8(io_base+0x37u)&0x10u))return true;
@@ -71,8 +75,8 @@ void rtl8139_poll(){
  u8 frame[MAX_FRAME];
  for(u32 packet=0;packet<32u;++packet){
   if(in8(io_base+0x37u)&0x01u)break;
-  u16 status=in16((u16)(io_base+rx_offset));
-  u16 size=in16((u16)(io_base+rx_offset+2u));
+  u16 status=read_ring16(rx_offset);
+  u16 size=read_ring16(rx_offset+2u);
   if(size<4u||size>MAX_FRAME+4u){
    rx_offset=0;out16(io_base+0x38u,0xFFF0u);break;
   }
