@@ -1,0 +1,190 @@
+#include "process.hpp"
+#include "console.hpp"
+#include "memory.hpp"
+#include "paging.hpp"
+#include "kix_program.h"
+#include "arch.hpp"
+namespace {
+const u32 MAX_PROCESSES=8u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
+const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
+const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
+const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
+enum ProcessState{PROCESS_FREE=0,PROCESS_READY=1,PROCESS_RUNNING=2,PROCESS_DEAD=3};
+struct HeapAllocation{u32 base,pages;bool used;};
+struct Process{
+ bool used;u32 pid;ProcessState state;char name[24];u32 exit_code;AddressSpace space;
+ u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
+ TrapFrame* frame;u32 heap_next;HeapAllocation heap[MAX_HEAP_ALLOCS];
+};
+Process processes[MAX_PROCESSES];i32 current_index=-1,last_index=-1;u32 next_pid=1;TrapFrame* shell_frame=0;
+
+void zero_bytes(void* dst,u32 size){u8* p=(u8*)dst;for(u32 i=0;i<size;++i)p[i]=0;}
+void copy_bytes(u8* dst,const u8* src,u32 size){for(u32 i=0;i<size;++i)dst[i]=src[i];}
+void copy_name(char* dst,const char* src){
+ if(!src)src="program";u32 n=0;while(*src&&n<23u)dst[n++]=*src++;dst[n]='\0';
+}
+void emit_stub(u8* page,u32 offset,u32 number){
+ u32 p=offset;page[p++]=0x53;page[p++]=0xB8;page[p++]=(u8)number;
+ page[p++]=(u8)(number>>8);page[p++]=(u8)(number>>16);page[p++]=(u8)(number>>24);
+ page[p++]=0x8B;page[p++]=0x5C;page[p++]=0x24;page[p++]=0x08;
+ page[p++]=0xCD;page[p++]=0x80;page[p++]=0x5B;page[p++]=0xC3;
+}
+void build_user_api(Process& p){
+ u8* page=(u8*)p.api_page;zero_bytes(page,PAGE_SIZE);
+ emit_stub(page,0x000u,2u);emit_stub(page,0x020u,3u);
+ emit_stub(page,0x040u,5u);emit_stub(page,0x060u,6u);
+ const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
+ copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
+ KixProgramAPI* api=(KixProgramAPI*)(page+0x100u);
+ api->putc=reinterpret_cast<void(*)(char)>(USER_API_PAGE+0x000u);
+ api->puts=reinterpret_cast<void(*)(const char*)>(USER_API_PAGE+0x020u);
+ api->alloc=reinterpret_cast<void*(*)(unsigned int)>(USER_API_PAGE+0x040u);
+ api->free=reinterpret_cast<void(*)(void*)>(USER_API_PAGE+0x060u);
+}
+void destroy_process(Process& p){
+ for(u32 i=0;i<p.code_count;++i)if(p.code_frames[i])pmm_free_pages(p.code_frames[i],1);
+ for(u32 i=0;i<MAX_HEAP_ALLOCS;++i)if(p.heap[i].used){
+  for(u32 n=0;n<p.heap[i].pages;++n){u32 physical=0;if(paging_unmap_user(&p.space,p.heap[i].base+n*PAGE_SIZE,&physical))pmm_free_pages(physical,1);}
+ }
+ if(p.api_page)pmm_free_pages(p.api_page,1);
+ if(p.user_stack[0])pmm_free_pages(p.user_stack[0],1);
+ if(p.user_stack[1])pmm_free_pages(p.user_stack[1],1);
+ if(p.kernel_stack)pmm_free_pages(p.kernel_stack,KERNEL_STACK_PAGES);
+ paging_destroy_address_space(&p.space);zero_bytes(&p,sizeof(Process));
+}
+Process* find_pid(u32 pid){for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].pid==pid)return &processes[i];return 0;}
+i32 find_next_ready(){
+ for(u32 off=1;off<=MAX_PROCESSES;++off){
+  const u32 index=(u32)(last_index+(i32)off)%MAX_PROCESSES;
+  if(processes[index].used&&processes[index].state==PROCESS_READY)return(i32)index;
+ }
+ return -1;
+}
+TrapFrame* schedule_next(){
+ const i32 selected=find_next_ready();
+ if(selected>=0){
+  Process& p=processes[(u32)selected];p.state=PROCESS_RUNNING;current_index=selected;last_index=selected;
+  paging_switch(p.space.directory);arch_set_kernel_stack(p.kernel_stack+KERNEL_STACK_PAGES*PAGE_SIZE);
+  return p.frame;
+ }
+ current_index=-1;
+ if(shell_frame){
+  TrapFrame* resume=shell_frame;shell_frame=0;paging_switch(paging_kernel_directory());arch_set_kernel_stack(0);return resume;
+ }
+ return 0;
+}
+u32 user_alloc(Process& p,u32 size){
+ if(!size)size=1u;if(size>0x00100000u)return 0;
+ const u32 pages=(size+PAGE_SIZE-1u)/PAGE_SIZE;
+ if(pages>256u||p.heap_next>USER_HEAP_LIMIT-pages*PAGE_SIZE)return 0;
+ u32 slot=MAX_HEAP_ALLOCS;for(u32 i=0;i<MAX_HEAP_ALLOCS;++i)if(!p.heap[i].used){slot=i;break;}
+ if(slot==MAX_HEAP_ALLOCS)return 0;
+ const u32 base=p.heap_next;u32 mapped=0;
+ for(;mapped<pages;++mapped){
+  const u32 physical=pmm_alloc_pages(1);if(!physical)break;zero_bytes((void*)physical,PAGE_SIZE);
+  if(!paging_map_user(&p.space,base+mapped*PAGE_SIZE,physical)){pmm_free_pages(physical,1);break;}
+ }
+ if(mapped!=pages){
+  for(u32 i=0;i<mapped;++i){u32 physical=0;if(paging_unmap_user(&p.space,base+i*PAGE_SIZE,&physical))pmm_free_pages(physical,1);}
+  return 0;
+ }
+ p.heap[slot].base=base;p.heap[slot].pages=pages;p.heap[slot].used=true;p.heap_next+=pages*PAGE_SIZE;
+ return base;
+}
+void user_free(Process& p,u32 address){
+ for(u32 i=0;i<MAX_HEAP_ALLOCS;++i){
+  HeapAllocation& a=p.heap[i];if(!a.used||a.base!=address)continue;
+  for(u32 n=0;n<a.pages;++n){u32 physical=0;if(paging_unmap_user(&p.space,a.base+n*PAGE_SIZE,&physical))pmm_free_pages(physical,1);}
+  a.used=false;a.base=a.pages=0;return;
+ }
+}
+}
+void process_manager_init(){zero_bytes(processes,sizeof(processes));current_index=-1;last_index=-1;next_pid=1;shell_frame=0;}
+
+u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_size,u32 entry_offset){
+ if(!image||!image_size||memory_size<image_size||memory_size>MAX_IMAGE_PAGES*PAGE_SIZE||entry_offset>=image_size)return 0;
+ u32 slot=MAX_PROCESSES;for(u32 i=0;i<MAX_PROCESSES;++i)if(!processes[i].used){slot=i;break;}
+ if(slot==MAX_PROCESSES)return 0;
+ Process& p=processes[slot];zero_bytes(&p,sizeof(Process));p.used=true;p.pid=next_pid++;if(!next_pid)next_pid=1;
+ p.state=PROCESS_DEAD;copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
+ if(!paging_create_address_space(&p.space)){destroy_process(p);return 0;}
+ p.code_count=(memory_size+PAGE_SIZE-1u)/PAGE_SIZE;
+ for(u32 i=0;i<p.code_count;++i){
+  p.code_frames[i]=pmm_alloc_pages(1);if(!p.code_frames[i]){destroy_process(p);return 0;}
+  zero_bytes((void*)p.code_frames[i],PAGE_SIZE);
+  if(!paging_map_user(&p.space,USER_CODE_BASE+i*PAGE_SIZE,p.code_frames[i])){destroy_process(p);return 0;}
+ }
+ for(u32 i=0;i<image_size;++i)((u8*)p.code_frames[i/PAGE_SIZE])[i%PAGE_SIZE]=image[i];
+
+ p.api_page=pmm_alloc_pages(1);p.user_stack[0]=pmm_alloc_pages(1);p.user_stack[1]=pmm_alloc_pages(1);
+ p.kernel_stack=pmm_alloc_pages(KERNEL_STACK_PAGES);
+ if(!p.api_page||!p.user_stack[0]||!p.user_stack[1]||!p.kernel_stack){destroy_process(p);return 0;}
+ zero_bytes((void*)p.user_stack[0],PAGE_SIZE);zero_bytes((void*)p.user_stack[1],PAGE_SIZE);
+ zero_bytes((void*)p.kernel_stack,KERNEL_STACK_PAGES*PAGE_SIZE);
+ if(!paging_map_user(&p.space,USER_API_PAGE,p.api_page)||
+    !paging_map_user(&p.space,USER_STACK_PAGE0,p.user_stack[0])||
+    !paging_map_user(&p.space,USER_STACK_PAGE1,p.user_stack[1])){destroy_process(p);return 0;}
+ build_user_api(p);
+ u32* stack=(u32*)(p.user_stack[1]+PAGE_SIZE-8u);stack[0]=USER_API_PAGE+0x080u;stack[1]=USER_API_PAGE+0x100u;
+ const u32 stack_top=p.kernel_stack+KERNEL_STACK_PAGES*PAGE_SIZE;
+ p.frame=(TrapFrame*)(stack_top-(u32)sizeof(TrapFrame));zero_bytes(p.frame,sizeof(TrapFrame));
+ p.frame->gs=p.frame->fs=p.frame->es=p.frame->ds=0x23u;
+ p.frame->eip=USER_CODE_BASE+entry_offset;p.frame->cs=0x1Bu;p.frame->eflags=0x202u;
+ p.frame->useresp=USER_STACK_TOP-8u;p.frame->ss=0x23u;p.state=PROCESS_READY;
+ return p.pid;
+}
+
+void process_execute_all(){
+ bool ready=false;for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].state==PROCESS_READY)ready=true;
+ if(!ready){console_write_line("Process manager: no ready processes.");return;}
+ asm volatile("int $0x81":::"memory");process_reap();
+}
+
+TrapFrame* process_schedule_from_interrupt(TrapFrame* frame){
+ if(!frame)return frame;
+ if((frame->cs&3u)==0u){if(frame->vector==129u)shell_frame=frame;else return frame;}
+ else if(current_index>=0){
+  Process& p=processes[(u32)current_index];
+  if(p.used&&p.state==PROCESS_RUNNING){p.frame=frame;p.state=PROCESS_READY;}
+ }
+ TrapFrame* next=schedule_next();return next?next:frame;
+}
+
+TrapFrame* process_syscall(TrapFrame* frame){
+ if(!frame||current_index<0)return frame;
+ Process& p=processes[(u32)current_index];
+ switch(frame->eax){
+  case 1u:p.exit_code=frame->ebx;p.state=PROCESS_DEAD;return process_schedule_from_interrupt(frame);
+  case 2u:console_put_char((char)frame->ebx);frame->eax=0;return frame;
+  case 3u:{
+   const u32 address=frame->ebx;
+   for(u32 i=0;i<2048u;++i){
+    if(address>0xFFFFFFFFu-i||!paging_user_access(p.space.directory,address+i))break;
+    const char value=*(const char*)(address+i);if(!value)break;console_put_char(value);
+   }
+   frame->eax=0;return frame;
+  }
+  case 4u:return process_schedule_from_interrupt(frame);
+  case 5u:frame->eax=user_alloc(p,frame->ebx);return frame;
+  case 6u:user_free(p,frame->ebx);frame->eax=0;return frame;
+  default:frame->eax=0xFFFFFFFFu;return frame;
+ }
+}
+TrapFrame* process_fault(TrapFrame* frame){
+ if(current_index>=0){processes[(u32)current_index].state=PROCESS_DEAD;processes[(u32)current_index].exit_code=0xFFFFFFFFu;}
+ return process_schedule_from_interrupt(frame);
+}
+bool process_kill(u32 pid){Process* p=find_pid(pid);if(!p||p->state==PROCESS_RUNNING)return false;p->state=PROCESS_DEAD;return true;}
+void process_list(){
+ console_write_line("PID   STATE    NAME");
+ for(u32 i=0;i<MAX_PROCESSES;++i){
+  const Process& p=processes[i];if(!p.used)continue;
+  console_put_char(' ');u32 v=p.pid;char digits[11];u32 n=0;
+  do{digits[n++]=(char)('0'+v%10u);v/=10u;}while(v&&n<10u);
+  while(n)console_put_char(digits[--n]);console_write("  ");
+  if(p.state==PROCESS_READY)console_write("READY    ");else if(p.state==PROCESS_RUNNING)console_write("RUNNING  ");else console_write("EXITED   ");
+  console_write_line(p.name);
+ }
+}
+void process_reap(){if(current_index>=0)return;for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].state==PROCESS_DEAD)destroy_process(processes[i]);}
+u32 process_current_id(){return current_index>=0?processes[(u32)current_index].pid:0;}

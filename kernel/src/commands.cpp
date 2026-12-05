@@ -1,216 +1,86 @@
 #include "console.hpp"
 #include "editor.hpp"
 #include "filesystem.hpp"
-#include "keyboard.hpp"
 #include "memory.hpp"
 #include "program.hpp"
-#include "shell.hpp"
+#include "service.hpp"
 #include "types.hpp"
-
 namespace {
-    bool text_equals(const char* left, const char* right) {
-        while (*left != '\0' && *right != '\0') {
-            if (*left != *right) return false;
-            ++left;
-            ++right;
-        }
-        return *left == '\0' && *right == '\0';
-    }
-
-    void write_number(u32 value) {
-        char digits[11];
-        u32 count = 0;
-        if (value == 0) {
-            console_put_char('0');
-            return;
-        }
-        while (value != 0 && count < sizeof(digits)) {
-            digits[count++] = (char)('0' + (value % 10u));
-            value /= 10u;
-        }
-        while (count != 0) {
-            console_put_char(digits[--count]);
-        }
-    }
-
-    void print_help() {
-        console_write_line("KIX OS commands:");
-        console_write_line("  help              Show this help");
-        console_write_line("  clear             Clear the console");
-        console_write_line("  about             About KIX OS");
-        console_write_line("  version           Show version");
-        console_write_line("  echo TEXT         Print text");
-        console_write_line("  cpu               Show CPU target");
-        console_write_line("  mem               Show physical memory usage");
-        console_write_line("  ls [PATH]         List a FAT32 directory");
-        console_write_line("  cd [PATH]         Change directory (empty = root)");
-        console_write_line("  pwd               Show current directory");
-        console_write_line("  mkdir NAME        Create a directory");
-        console_write_line("  touch NAME        Create an empty file");
-        console_write_line("  cat NAME          Print a text file");
-        console_write_line("  rm NAME           Remove a file or empty directory");
-        console_write_line("  nano NAME         Edit a text file");
-        console_write_line("  run NAME.KX       Run a native KIX program");
-        console_write_line("  reboot            Restart the computer");
-        console_write_line("  halt              Halt the CPU");
-        console_write_line("");
-        console_write_line("Storage: USB UHCI BOT or ATA PIO with FAT32.");
-        console_write_line("Warning: KX32 programs run in ring 0 without isolation.");
-    }
-
-    void reboot_system() {
-        console_write_line("Restarting...");
-        for (u32 i = 0; i < 100000u; ++i) {
-            asm volatile ("pause");
-        }
-        asm volatile ("outb %0, %1" : : "a"((unsigned char)0xFE), "Nd"((unsigned short)0x64));
-        for (;;) {
-            asm volatile ("cli; hlt");
-        }
-    }
-
-    void halt_system() {
-        console_write_line("CPU halted.");
-        for (;;) {
-            asm volatile ("cli; hlt");
-        }
-    }
-
-    void print_memory() {
-        console_write("Total usable pages: ");
-        write_number(memory_total_pages());
-        console_write_line("");
-        console_write("Free pages:         ");
-        write_number(memory_free_pages());
-        console_write_line("");
-        console_write("Used pages:         ");
-        write_number(memory_used_pages());
-        console_write_line("");
-        console_write("Heap reserved bytes: ");
-        write_number(memory_heap_reserved_bytes());
-        console_write_line("");
-        console_write("Heap used bytes:     ");
-        write_number(memory_heap_used_bytes());
-        console_write_line("");
-        console_write_line("Page size:          4096 bytes");
-    }
-
-    void print_file(const char* path) {
-        static char buffer[8192];
-        u32 length = 0;
-        if (!filesystem_read_file(path, buffer, sizeof(buffer), &length)) {
-            console_write_line("cat: cannot read file (missing, too large, or disk error).");
-            return;
-        }
-        console_write(buffer);
-        if (length == 0 || buffer[length - 1u] != '\n') {
-            console_put_char('\n');
-        }
-    }
-
+bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
+void write_number(u32 value){
+ char digits[11];u32 count=0;if(!value){console_put_char('0');return;}
+ while(value&&count<sizeof(digits)){digits[count++]=(char)('0'+value%10u);value/=10u;}
+ while(count)console_put_char(digits[--count]);
 }
-
-void shell_execute(char* command_line) {
-    if (command_line == 0 || *command_line == '\0') {
-        return;
-    }
-
-    char* arguments = command_line;
-    while (*arguments != '\0' && *arguments != ' ') {
-        ++arguments;
-    }
-
-    if (*arguments == ' ') {
-        *arguments = '\0';
-        ++arguments;
-        while (*arguments == ' ') {
-            ++arguments;
-        }
-    }
-
-    if (text_equals(command_line, "help")) {
-        print_help();
-    } else if (text_equals(command_line, "clear")) {
-        console_clear();
-    } else if (text_equals(command_line, "about")) {
-        console_write_line("KIX OS is a custom, text-mode x86 operating system.");
-        console_write_line("C++ kernel, physical memory manager and FAT32 filesystem.");
-        console_write_line("Made by khalilxmodz.");
-    } else if (text_equals(command_line, "version")) {
-        console_write_line("KIX OS 0.5-dev (USB, FAT32, memory, KX32)");
-    } else if (text_equals(command_line, "echo")) {
-        console_write_line(arguments);
-    } else if (text_equals(command_line, "cpu")) {
-        console_write_line("Kernel target: x86 protected mode, 32-bit.");
-        console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");
-        console_write_line("Program format: KX32 native code, ring 0.");
-    } else if (text_equals(command_line, "mem")) {
-        print_memory();
-    } else if (text_equals(command_line, "ls")) {
-        if (!filesystem_ready()) {
-            console_write_line("ls: no FAT32 volume mounted.");
-        } else {
-            filesystem_list(arguments);
-        }
-    } else if (text_equals(command_line, "cd")) {
-        if (!filesystem_ready()) {
-            console_write_line("cd: no FAT32 volume mounted.");
-        } else if (!filesystem_change_directory(arguments)) {
-            console_write_line("cd: directory not found.");
-        }
-    } else if (text_equals(command_line, "pwd")) {
-        console_write_line(filesystem_current_path());
-    } else if (text_equals(command_line, "mkdir")) {
-        if (*arguments == '\0') {
-            console_write_line("mkdir: filename required.");
-        } else if (filesystem_make_directory(arguments)) {
-            console_write_line("Directory created.");
-        } else {
-            console_write_line("mkdir: failed (name exists, invalid 8.3 name, or disk full).");
-        }
-    } else if (text_equals(command_line, "touch")) {
-        if (*arguments == '\0') {
-            console_write_line("touch: filename required.");
-        } else if (filesystem_touch(arguments)) {
-            console_write_line("File ready.");
-        } else {
-            console_write_line("touch: failed (invalid name or disk error).");
-        }
-    } else if (text_equals(command_line, "cat")) {
-        if (*arguments == '\0') {
-            console_write_line("cat: filename required.");
-        } else {
-            print_file(arguments);
-        }
-    } else if (text_equals(command_line, "rm")) {
-        if (*arguments == '\0') {
-            console_write_line("rm: filename required.");
-        } else if (filesystem_remove(arguments)) {
-            console_write_line("Removed.");
-        } else {
-            console_write_line("rm: failed (directory not empty, missing item, or disk error).");
-        }
-    } else if (text_equals(command_line, "nano")) {
-        if (*arguments == '\0') {
-            console_write_line("nano: filename required.");
-        } else if (!filesystem_ready()) {
-            console_write_line("nano: no FAT32 volume mounted.");
-        } else {
-            editor_run(arguments);
-        }
-    } else if (text_equals(command_line, "run")) {
-        if (*arguments == '\0') {
-            console_write_line("run: filename required (example: HELLO.KX).");
-        } else {
-            program_run(arguments);
-        }
-    } else if (text_equals(command_line, "reboot")) {
-        reboot_system();
-    } else if (text_equals(command_line, "halt")) {
-        halt_system();
-    } else {
-        console_write("Unknown command: ");
-        console_write_line(command_line);
-        console_write_line("Type 'help' to see available commands.");
-    }
+bool parse_number(const char* text,u32* result){
+ if(!text||!*text||!result)return false;u32 value=0;
+ while(*text){if(*text<'0'||*text>'9')return false;u32 digit=(u32)(*text++-'0');if(value>(0xFFFFFFFFu-digit)/10u)return false;value=value*10u+digit;}
+ *result=value;return true;
+}
+void print_help(){
+ console_write_line("KIX OS commands:");
+ console_write_line("  help              Show this help");console_write_line("  clear             Clear the console");
+ console_write_line("  about             About KIX OS");console_write_line("  version           Show version");console_write_line("  echo TEXT         Print text");
+ console_write_line("  cpu               Show CPU target");console_write_line("  mem               Show physical and heap memory");
+ console_write_line("  ls [PATH]         List a FAT32 directory");console_write_line("  cd [PATH]         Change directory");
+ console_write_line("  pwd               Show current directory");console_write_line("  mkdir NAME        Create a directory");
+ console_write_line("  touch NAME        Create an empty file");console_write_line("  cat NAME          Print a text file");
+ console_write_line("  rm NAME           Remove a file or empty directory");console_write_line("  nano NAME         Edit a text file");
+ console_write_line("  run NAME.KX       Run a program in Ring 3");console_write_line("  spawn NAME.KX     Create a ready process");
+ console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
+ console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
+ console_write_line("  uptime            Show uptime service time");console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
+}
+void reboot_system(){console_write_line("Restarting...");for(u32 i=0;i<100000u;++i)asm volatile("pause");asm volatile("outb %0, %1"::"a"((unsigned char)0xFE),"Nd"((unsigned short)0x64));for(;;)asm volatile("cli; hlt");}
+void halt_system(){console_write_line("CPU halted.");for(;;)asm volatile("cli; hlt");}
+void print_memory(){
+ console_write("Total managed pages: ");write_number(memory_total_pages());console_write_line("");
+ console_write("Free pages:          ");write_number(memory_free_pages());console_write_line("");
+ console_write("Used pages:          ");write_number(memory_used_pages());console_write_line("");
+ console_write("Heap reserved bytes: ");write_number(memory_heap_reserved_bytes());console_write_line("");
+ console_write("Heap used bytes:     ");write_number(memory_heap_used_bytes());console_write_line("");
+ console_write_line("Page size:           4096 bytes");console_write_line("Paging:              enabled (1 GiB supervisor identity map)");
+}
+void print_file(const char* path){
+ static char buffer[8192];u32 length=0;
+ if(!filesystem_read_file(path,buffer,sizeof(buffer),&length)){console_write_line("cat: cannot read file (missing, too large, or disk error).");return;}
+ console_write(buffer);if(!length||buffer[length-1u]!='\n')console_put_char('\n');
+}
+void command_service(char* args){
+ char* action=args;while(*args&&*args!=' ')++args;
+ if(*args==' '){*args++='\0';while(*args==' ')++args;}else args=(char*)"";
+ if(text_equals(action,"list")||!*action)service_list();
+ else if(text_equals(action,"start")){if(service_start(args))console_write_line("Service started.");else console_write_line("service: unknown service or start failed.");}
+ else if(text_equals(action,"stop")){if(service_stop(args))console_write_line("Service stopped.");else console_write_line("service: unknown, essential, or active service.");}
+ else console_write_line("Usage: service list | start NAME | stop NAME");
+}
+}
+void shell_execute(char* line){
+ if(!line||!*line)return;char* args=line;while(*args&&*args!=' ')++args;
+ if(*args==' '){*args++='\0';while(*args==' ')++args;}
+ if(text_equals(line,"help"))print_help();
+ else if(text_equals(line,"clear"))console_clear();
+ else if(text_equals(line,"about")){console_write_line("KIX OS is a lightweight, open and extensible x86 operating system.");console_write_line("Terminal-first by design; a blue minimal GUI is a future optional layer.");console_write_line("Made by khalilxmodz.");}
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.7-dev (paging, Ring 3, processes, services)");
+ else if(text_equals(line,"echo"))console_write_line(args);
+ else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
+ else if(text_equals(line,"mem"))print_memory();
+ else if(text_equals(line,"ls")){if(!filesystem_ready())console_write_line("ls: no FAT32 volume mounted.");else filesystem_list(args);}
+ else if(text_equals(line,"cd")){if(!filesystem_ready())console_write_line("cd: no FAT32 volume mounted.");else if(!filesystem_change_directory(args))console_write_line("cd: directory not found.");}
+ else if(text_equals(line,"pwd"))console_write_line(filesystem_current_path());
+ else if(text_equals(line,"mkdir")){if(!*args)console_write_line("mkdir: filename required.");else if(filesystem_make_directory(args))console_write_line("Directory created.");else console_write_line("mkdir: failed.");}
+ else if(text_equals(line,"touch")){if(!*args)console_write_line("touch: filename required.");else if(filesystem_touch(args))console_write_line("File ready.");else console_write_line("touch: failed.");}
+ else if(text_equals(line,"cat")){if(!*args)console_write_line("cat: filename required.");else print_file(args);}
+ else if(text_equals(line,"rm")){if(!*args)console_write_line("rm: filename required.");else if(filesystem_remove(args))console_write_line("Removed.");else console_write_line("rm: failed (non-empty directory, missing item, or disk error).");}
+ else if(text_equals(line,"nano")){if(!*args)console_write_line("nano: filename required.");else if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");else editor_run(args);}
+ else if(text_equals(line,"run")){if(!*args)console_write_line("run: filename required (example: HELLO.KX).");else program_run(args);}
+ else if(text_equals(line,"spawn")){if(!*args)console_write_line("spawn: filename required.");else{u32 pid=program_spawn(args);if(pid){console_write("Process created, PID ");write_number(pid);console_write_line(" (READY).");}}}
+ else if(text_equals(line,"runall"))program_run_all();
+ else if(text_equals(line,"ps"))program_list();
+ else if(text_equals(line,"kill")){u32 pid=0;if(!parse_number(args,&pid))console_write_line("kill: numeric PID required.");else if(program_kill(pid))console_write_line("Process stopped.");else console_write_line("kill: process not found or cannot be stopped.");}
+ else if(text_equals(line,"service"))command_service(args);
+ else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
+ else if(text_equals(line,"reboot"))reboot_system();
+ else if(text_equals(line,"halt"))halt_system();
+ else{console_write("Unknown command: ");console_write_line(line);console_write_line("Type 'help' to see available commands.");}
 }

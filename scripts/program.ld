@@ -2,7 +2,8 @@ OUTPUT_FORMAT(elf32-i386)
 ENTRY(_start)
 SECTIONS
 {
-    . = 0x01000000;
+    /* Every process maps its image at this user virtual base. */
+    . = 0x40000000;
     __kix_base = .;
     .text : ALIGN(16) { KEEP(*(.text.start)) *(.text*) }
     .rodata : ALIGN(16) { *(.rodata*) }

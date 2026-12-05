@@ -1,0 +1,15 @@
+#ifndef KIX_PROCESS_HPP
+#define KIX_PROCESS_HPP
+#include "types.hpp"
+#include "arch.hpp"
+void process_manager_init();
+u32 process_create(const char* name, const u8* image, u32 image_size, u32 memory_size, u32 entry_offset);
+void process_execute_all();
+bool process_kill(u32 pid);
+void process_list();
+void process_reap();
+TrapFrame* process_schedule_from_interrupt(TrapFrame* frame);
+TrapFrame* process_syscall(TrapFrame* frame);
+TrapFrame* process_fault(TrapFrame* frame);
+u32 process_current_id();
+#endif

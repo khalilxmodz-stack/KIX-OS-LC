@@ -1,54 +1,38 @@
 #include "memory.hpp"
 namespace {
-const u32 PAGE_SIZE=4096u, MAX_FRAMES=524288u, BITMAP_WORDS=MAX_FRAMES/32u;
-const u32 FIRST_FRAME=256u, PROGRAM_BASE=0x01000000u, PROGRAM_CAPACITY=0x00400000u;
-const u64 MAX_PHYSICAL_ADDRESS=0x80000000ull;
+const u32 PAGE_SIZE=4096u,MAX_FRAMES=524288u,BITMAP_WORDS=MAX_FRAMES/32u;
+const u32 FIRST_FRAME=256u,PROGRAM_BASE=0x01000000u,PROGRAM_CAPACITY=0x00400000u;
+const u64 MAX_PHYSICAL_ADDRESS=0x80000000ull,KERNEL_DIRECT_MAP_LIMIT=0x40000000ull;
 const u32 HEAP_MAGIC=0x4B495848u;
-u32 used_bitmap[BITMAP_WORDS], usable_bitmap[BITMAP_WORDS], allocated_bitmap[BITMAP_WORDS];
-u32 free_frames=0, total_frames=0, heap_reserved=0, heap_used=0;
-bool program_area_supported=false, program_area_busy=false;
-struct __attribute__((packed)) MultibootInfo {
- u32 flags,mem_lower,mem_upper,boot_device,command_line,modules_count,modules_address;
- u32 symbols[4],mmap_length,mmap_address;
-};
-struct __attribute__((packed)) MemoryMapEntry {u32 size;u64 address,length;u32 type;};
+u32 used_bitmap[BITMAP_WORDS],usable_bitmap[BITMAP_WORDS],allocated_bitmap[BITMAP_WORDS];
+u32 free_frames=0,total_frames=0,heap_reserved=0,heap_used=0;
+bool program_area_supported=false,program_area_busy=false;
+struct __attribute__((packed)) MultibootInfo{u32 flags,mem_lower,mem_upper,boot_device,command_line,modules_count,modules_address;u32 symbols[4],mmap_length,mmap_address;};
+struct __attribute__((packed)) MemoryMapEntry{u32 size;u64 address,length;u32 type;};
 extern "C" u8 __kernel_end;
-struct HeapBlock {u32 size,requested,free,magic;HeapBlock* previous;HeapBlock* next;u32 reserved[2];};
+struct HeapBlock{u32 size,requested,free,magic;HeapBlock* previous;HeapBlock* next;u32 reserved[2];};
 HeapBlock* heap_head=0;
-bool bit_is_set(const u32* map,u32 frame){return (map[frame/32u]&(1u<<(frame%32u)))!=0;}
+bool bit_is_set(const u32* map,u32 frame){return(map[frame/32u]&(1u<<(frame%32u)))!=0;}
 void bit_set(u32* map,u32 frame){map[frame/32u]|=1u<<(frame%32u);}
 void bit_clear(u32* map,u32 frame){map[frame/32u]&=~(1u<<(frame%32u));}
 bool frame_is_free(u32 frame){return bit_is_set(usable_bitmap,frame)&&!bit_is_set(used_bitmap,frame);}
 void reserve_range(u64 start,u64 length){
- if (!length) return;
-  u64 end = start + length;
-  if (end < start || end > MAX_PHYSICAL_ADDRESS) end = MAX_PHYSICAL_ADDRESS;
- start&=~((u64)PAGE_SIZE-1u);end=(end+PAGE_SIZE-1u)&~((u64)PAGE_SIZE-1u);
- if(end>MAX_PHYSICAL_ADDRESS)end=MAX_PHYSICAL_ADDRESS;
- for(u64 a=start;a<end;a+=PAGE_SIZE){u32 f=(u32)(a/PAGE_SIZE);
-  if(f>=FIRST_FRAME&&f<MAX_FRAMES&&bit_is_set(usable_bitmap,f)&&!bit_is_set(used_bitmap,f)){
-   bit_set(used_bitmap,f);if(free_frames)--free_frames;
-  }
- }
+ if(!length)return;u64 end=start+length;if(end<start||end>MAX_PHYSICAL_ADDRESS)end=MAX_PHYSICAL_ADDRESS;
+ start&=~((u64)PAGE_SIZE-1u);end=(end+PAGE_SIZE-1u)&~((u64)PAGE_SIZE-1u);if(end>MAX_PHYSICAL_ADDRESS)end=MAX_PHYSICAL_ADDRESS;
+ for(u64 a=start;a<end;a+=PAGE_SIZE){u32 f=(u32)(a/PAGE_SIZE);if(f>=FIRST_FRAME&&f<MAX_FRAMES&&bit_is_set(usable_bitmap,f)&&!bit_is_set(used_bitmap,f)){bit_set(used_bitmap,f);if(free_frames)--free_frames;}}
 }
 void add_usable_range(u64 start,u64 length){
  u64 end=start+length;if(end<start)end=MAX_PHYSICAL_ADDRESS;
  u64 ke=(u64)(u32)&__kernel_end;if(start<ke)start=ke;if(start<0x00100000ull)start=0x00100000ull;
- if(end>MAX_PHYSICAL_ADDRESS)end=MAX_PHYSICAL_ADDRESS;
+ // The current kernel uses an identity direct map for the first GiB.
+ if(end>KERNEL_DIRECT_MAP_LIMIT)end=KERNEL_DIRECT_MAP_LIMIT;
  start=(start+PAGE_SIZE-1u)&~((u64)PAGE_SIZE-1u);end&=~((u64)PAGE_SIZE-1u);
- for(u64 a=start;a+PAGE_SIZE<=end;a+=PAGE_SIZE){u32 f=(u32)(a/PAGE_SIZE);
-  if(f>=FIRST_FRAME&&f<MAX_FRAMES&&!bit_is_set(usable_bitmap,f)){
-   bit_set(usable_bitmap,f);bit_clear(used_bitmap,f);bit_clear(allocated_bitmap,f);
-   ++free_frames;++total_frames;
-  }
- }
+ for(u64 a=start;a+PAGE_SIZE<=end;a+=PAGE_SIZE){u32 f=(u32)(a/PAGE_SIZE);if(f>=FIRST_FRAME&&f<MAX_FRAMES&&!bit_is_set(usable_bitmap,f)){bit_set(usable_bitmap,f);bit_clear(used_bitmap,f);bit_clear(allocated_bitmap,f);++free_frames;++total_frames;}}
 }
 bool range_is_free(u32 address,u32 length){
- if((address&(PAGE_SIZE-1u))||!length||address>0x80000000u-length)return false;
- u32 first=address/PAGE_SIZE,pages=(length+PAGE_SIZE-1u)/PAGE_SIZE;
- if(first<FIRST_FRAME||pages>MAX_FRAMES-first)return false;
- for(u32 i=0;i<pages;++i)if(!frame_is_free(first+i))return false;
- return true;
+ if((address&(PAGE_SIZE-1u))||!length||(u64)length>KERNEL_DIRECT_MAP_LIMIT||address>KERNEL_DIRECT_MAP_LIMIT-length)return false;
+ u32 first=address/PAGE_SIZE,pages=(length+PAGE_SIZE-1u)/PAGE_SIZE;if(first<FIRST_FRAME||pages>MAX_FRAMES-first)return false;
+ for(u32 i=0;i<pages;++i)if(!frame_is_free(first+i))return false;return true;
 }
 void pmm_initialize(u32 info_address){
  for(u32 i=0;i<BITMAP_WORDS;++i){used_bitmap[i]=0xFFFFFFFFu;usable_bitmap[i]=0;allocated_bitmap[i]=0;}
@@ -56,115 +40,67 @@ void pmm_initialize(u32 info_address){
  if(info_address){
   const MultibootInfo* info=(const MultibootInfo*)info_address;
   if((info->flags&(1u<<6))&&info->mmap_address&&info->mmap_length>=24u){
-   u32 offset=0;
-   while(offset<=info->mmap_length-4u){
-    u32 entry_size=*(const u32*)(info->mmap_address+offset);
-    if(entry_size<20u||entry_size>info->mmap_length-offset-4u)break;
-    const MemoryMapEntry* entry=(const MemoryMapEntry*)(info->mmap_address+offset);
-    if(entry->type==1u)add_usable_range(entry->address,entry->length);
-    offset+=entry_size+4u;
+   u32 offset=0;while(offset<=info->mmap_length-4u){
+    u32 entry_size=*(const u32*)(info->mmap_address+offset);if(entry_size<20u||entry_size>info->mmap_length-offset-4u)break;
+    const MemoryMapEntry* e=(const MemoryMapEntry*)(info->mmap_address+offset);if(e->type==1u)add_usable_range(e->address,e->length);offset+=entry_size+4u;
    }
    reserve_range(info_address,sizeof(MultibootInfo));reserve_range(info->mmap_address,info->mmap_length);
    if((info->flags&(1u<<3))&&info->modules_count&&info->modules_address){
     struct __attribute__((packed)) ModuleEntry{u32 start,end,string,reserved;};
-    reserve_range(info->modules_address,(u64)info->modules_count*sizeof(ModuleEntry));
-    const ModuleEntry* modules=(const ModuleEntry*)info->modules_address;
-    for(u32 i=0;i<info->modules_count;++i){
-     if(modules[i].end>=modules[i].start)reserve_range(modules[i].start,modules[i].end-modules[i].start);
-     if(modules[i].string){const char* s=(const char*)modules[i].string;u32 n=0;while(n<4096u&&s[n]!='\0')++n;reserve_range(modules[i].string,n+1u);}
-    }
+    reserve_range(info->modules_address,(u64)info->modules_count*sizeof(ModuleEntry));const ModuleEntry* m=(const ModuleEntry*)info->modules_address;
+    for(u32 i=0;i<info->modules_count;++i){if(m[i].end>=m[i].start)reserve_range(m[i].start,m[i].end-m[i].start);if(m[i].string){const char* s=(const char*)m[i].string;u32 n=0;while(n<4096u&&s[n])++n;reserve_range(m[i].string,n+1u);}}
    }
-   if((info->flags&(1u<<2))&&info->command_line){const char* s=(const char*)info->command_line;u32 n=0;while(n<4096u&&s[n]!='\0')++n;reserve_range(info->command_line,n+1u);}
-  }else if(info->flags&1u){
-   add_usable_range(0x00100000ull,(u64)info->mem_upper*1024ull);
-   reserve_range(info_address,sizeof(MultibootInfo));
-  }
+   if((info->flags&(1u<<2))&&info->command_line){const char* s=(const char*)info->command_line;u32 n=0;while(n<4096u&&s[n])++n;reserve_range(info->command_line,n+1u);}
+  }else if(info->flags&1u){add_usable_range(0x00100000ull,(u64)info->mem_upper*1024ull);reserve_range(info_address,sizeof(MultibootInfo));}
  }
  if(!free_frames)add_usable_range(0x00100000ull,63ull*1024ull*1024ull);
  program_area_supported=(u32)&__kernel_end<PROGRAM_BASE&&range_is_free(PROGRAM_BASE,PROGRAM_CAPACITY);
  if(program_area_supported)reserve_range(PROGRAM_BASE,PROGRAM_CAPACITY);
 }
-u32 align16(u32 value){
- if(value>0xFFFFFFF0u)return 0;
- return(value+15u)&~15u;
-}
+u32 align16(u32 value){if(value>0xFFFFFFF0u)return 0;return(value+15u)&~15u;}
 HeapBlock* heap_expand(u32 minimum){
  if(minimum>0x7FFFFFFFu-(u32)sizeof(HeapBlock))return 0;
  u32 required=minimum+(u32)sizeof(HeapBlock),pages=(required+PAGE_SIZE-1u)/PAGE_SIZE;if(pages<4u)pages=4u;
  u32 address=pmm_alloc_pages(pages);if(!address)return 0;
- HeapBlock* b=(HeapBlock*)address;b->size=pages*PAGE_SIZE-(u32)sizeof(HeapBlock);
- b->requested=0;b->free=1;b->magic=HEAP_MAGIC;b->previous=0;b->next=0;
- if(!heap_head)heap_head=b;else{HeapBlock* t=heap_head;while(t->next)t=t->next;t->next=b;b->previous=t;}
- heap_reserved+=pages*PAGE_SIZE;return b;
+ HeapBlock* b=(HeapBlock*)address;b->size=pages*PAGE_SIZE-(u32)sizeof(HeapBlock);b->requested=0;b->free=1;b->magic=HEAP_MAGIC;b->previous=0;b->next=0;
+ if(!heap_head)heap_head=b;else{HeapBlock* t=heap_head;while(t->next)t=t->next;t->next=b;b->previous=t;}heap_reserved+=pages*PAGE_SIZE;return b;
 }
 void merge_next(HeapBlock* b){
  if(!b||b->magic!=HEAP_MAGIC||!b->next||b->next->magic!=HEAP_MAGIC||!b->next->free)return;
  if((u8*)b+sizeof(HeapBlock)+b->size!=(u8*)b->next)return;
- HeapBlock* n=b->next;b->size+=(u32)sizeof(HeapBlock)+n->size;b->next=n->next;
- if (b->next) b->next->previous = b;
-  n->magic = 0;
+ HeapBlock* n=b->next;b->size+=(u32)sizeof(HeapBlock)+n->size;b->next=n->next;if(b->next)b->next->previous=b;n->magic=0;
 }
 }
 void memory_init(u32 info){heap_head=0;heap_reserved=0;heap_used=0;program_area_busy=false;pmm_initialize(info);}
-u32 memory_free_pages(){return free_frames;}
-u32 memory_total_pages(){return total_frames;}
-u32 memory_used_pages(){return total_frames-free_frames;}
-u32 memory_heap_reserved_bytes(){return heap_reserved;}
-u32 memory_heap_used_bytes(){return heap_used;}
+u32 memory_free_pages(){return free_frames;}u32 memory_total_pages(){return total_frames;}u32 memory_used_pages(){return total_frames-free_frames;}
+u32 memory_heap_reserved_bytes(){return heap_reserved;}u32 memory_heap_used_bytes(){return heap_used;}
 u32 memory_program_capacity(){return program_area_supported?PROGRAM_CAPACITY:0;}
-void* memory_program_acquire(u32 size){
- if(!program_area_supported||program_area_busy||!size||size>PROGRAM_CAPACITY)return 0;
- program_area_busy=true;return(void*)PROGRAM_BASE;
-}
+void* memory_program_acquire(u32 size){if(!program_area_supported||program_area_busy||!size||size>PROGRAM_CAPACITY)return 0;program_area_busy=true;return(void*)PROGRAM_BASE;}
 void memory_program_release(){program_area_busy=false;}
 u32 pmm_alloc_pages(u32 count){
  if(!count||count>MAX_FRAMES-FIRST_FRAME||count>free_frames)return 0;
- u32 start=FIRST_FRAME,run=0;
- for(u32 f=FIRST_FRAME;f<MAX_FRAMES;++f){
-  if(frame_is_free(f)){if(!run)start=f;++run;if(run==count){
-   for(u32 i=0;i<count;++i){bit_set(used_bitmap,start+i);bit_set(allocated_bitmap,start+i);}
-   free_frames-=count;return start*PAGE_SIZE;
-  }}else run=0;
- }
+ const u32 allocatable=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);u32 start=FIRST_FRAME,run=0;
+ for(u32 f=FIRST_FRAME;f<allocatable;++f){if(frame_is_free(f)){if(!run)start=f;++run;if(run==count){for(u32 i=0;i<count;++i){bit_set(used_bitmap,start+i);bit_set(allocated_bitmap,start+i);}free_frames-=count;return start*PAGE_SIZE;}}else run=0;}
  return 0;
 }
 void pmm_free_pages(u32 address,u32 count){
- if((address&(PAGE_SIZE-1u))||!count)return;
- u32 first=address/PAGE_SIZE;if(first<FIRST_FRAME||first>=MAX_FRAMES||count>MAX_FRAMES-first)return;
+ if((address&(PAGE_SIZE-1u))||!count)return;u32 first=address/PAGE_SIZE;if(first<FIRST_FRAME||first>=MAX_FRAMES||count>MAX_FRAMES-first)return;
  for(u32 i=0;i<count;++i)if(!bit_is_set(usable_bitmap,first+i)||!bit_is_set(allocated_bitmap,first+i))return;
  for(u32 i=0;i<count;++i){bit_clear(allocated_bitmap,first+i);bit_clear(used_bitmap,first+i);++free_frames;}
 }
 void* kmalloc(u32 size){
- if (!size) size = 1u;
- u32 aligned = align16(size);
- if (!aligned) return 0;
- for(;;){
-  HeapBlock* b=heap_head;
-  while(b){
-   if(b->magic==HEAP_MAGIC&&b->free&&b->size>=aligned){
-    if(b->size>=aligned+(u32)sizeof(HeapBlock)+32u){
-     HeapBlock* s=(HeapBlock*)((u8*)b+sizeof(HeapBlock)+aligned);
-     s->size=b->size-aligned-(u32)sizeof(HeapBlock);s->requested=0;s->free=1;s->magic=HEAP_MAGIC;
-     s->previous=b;
-      s->next=b->next;
-      if(s->next)s->next->previous=s;
-      b->next=s;
-      b->size=aligned;
-    }
-    b->free=0;b->requested=size;heap_used+=size;return(u8*)b+sizeof(HeapBlock);
+ if(!size)size=1u;u32 aligned=align16(size);if(!aligned)return 0;
+ for(;;){HeapBlock* b=heap_head;while(b){
+  if(b->magic==HEAP_MAGIC&&b->free&&b->size>=aligned){
+   if(b->size>=aligned+(u32)sizeof(HeapBlock)+32u){
+    HeapBlock* s=(HeapBlock*)((u8*)b+sizeof(HeapBlock)+aligned);s->size=b->size-aligned-(u32)sizeof(HeapBlock);
+    s->requested=0;s->free=1;s->magic=HEAP_MAGIC;s->previous=b;s->next=b->next;if(s->next)s->next->previous=s;b->next=s;b->size=aligned;
    }
-   b=b->next;
-  }
-  if(!heap_expand(aligned))return 0;
- }
+   b->free=0;b->requested=size;heap_used+=size;return(u8*)b+sizeof(HeapBlock);
+  }b=b->next;
+ }if(!heap_expand(aligned))return 0;}
 }
 void kfree(void* pointer){
- if (!pointer) return;
- HeapBlock* b = (HeapBlock*)((u8*)pointer - sizeof(HeapBlock));
- if(b->magic!=HEAP_MAGIC||b->free)return;
- if (heap_used >= b->requested) heap_used -= b->requested;
- b->requested = 0;
- b->free = 1;
- merge_next(b);
- if(b->previous&&b->previous->magic==HEAP_MAGIC&&b->previous->free)merge_next(b->previous);
+ if(!pointer)return;HeapBlock* b=(HeapBlock*)((u8*)pointer-sizeof(HeapBlock));if(b->magic!=HEAP_MAGIC||b->free)return;
+ if(heap_used>=b->requested)heap_used-=b->requested;b->requested=0;b->free=1;merge_next(b);if(b->previous&&b->previous->magic==HEAP_MAGIC&&b->previous->free)merge_next(b->previous);
 }
