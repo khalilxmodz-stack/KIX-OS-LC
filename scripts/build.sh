@@ -44,14 +44,18 @@ COMMON_FLAGS=(
 echo "[1/5] Assembling the Multiboot entry..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 
-echo "[2/5] Compiling the freestanding C++ kernel..."
+echo "[2/6] Compiling the freestanding C++ kernel..."
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/console.cpp" -o "$BUILD_DIR/console.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/keyboard.cpp" -o "$BUILD_DIR/keyboard.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/commands.cpp" -o "$BUILD_DIR/commands.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/shell.cpp" -o "$BUILD_DIR/shell.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/kernel.cpp" -o "$BUILD_DIR/kernel.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/memory.cpp" -o "$BUILD_DIR/memory.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/ata/ata.cpp" -o "$BUILD_DIR/ata.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/filesystem/fat32.cpp" -o "$BUILD_DIR/fat32.o"
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/editor/nano.cpp" -o "$BUILD_DIR/nano.o"
 
-echo "[3/5] Linking and validating the kernel..."
+echo "[3/6] Linking and validating the kernel..."
 "$LD" -m elf_i386 -T "$ROOT_DIR/linker.ld" -nostdlib -o "$BUILD_DIR/kernel.elf" \
     "$BUILD_DIR/boot.o" \
     "$BUILD_DIR/kernel.o" \
@@ -64,10 +68,10 @@ grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
 cp "$ROOT_DIR/boot/grub/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
 
-echo "[4/5] Creating the bootable BIOS ISO..."
+echo "[4/6] Creating the bootable BIOS ISO..."
 grub-mkrescue -o "$BUILD_DIR/kix-os.iso" "$ISO_ROOT" >/dev/null 2>&1
 
-echo "[5/5] Creating a separate MBR/FAT32 USB disk image..."
+echo "[5/6] Creating a separate MBR/FAT32 USB disk image..."
 truncate -s 512M "$USB_IMAGE"
 parted -s "$USB_IMAGE" mklabel msdos
 parted -s "$USB_IMAGE" mkpart primary fat32 1MiB 100%
