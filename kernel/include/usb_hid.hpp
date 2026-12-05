@@ -18,6 +18,7 @@ u32 usb_hid_device_count();
 void usb_hid_hotplug_notice(u8 controller,bool attached);
 u32 usb_hid_hotplug_event_count();
 void usb_hid_list();
+void usb_hid_stats();
 
 void usb_uhci_poll();
 void usb_ehci_poll();
