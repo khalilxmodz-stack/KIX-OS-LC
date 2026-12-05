@@ -49,11 +49,19 @@ void write_hex(u32 value){
  const char h[]="0123456789ABCDEF";
  for(i32 shift=28;shift>=0;shift-=4)console_put_char(h[(value>>(u32)shift)&15u]);
 }
+void write_page_fault_reason(u32 error){
+ console_write(" (");console_write((error&1u)?"protection":"not-present");
+ console_write((error&2u)?" write":" read");
+ console_write((error&4u)?" user":" supervisor");
+ if(error&8u)console_write(" reserved-bit");
+ if(error&16u)console_write(" instruction-fetch");
+ console_write(")");
+}
 void panic_exception(TrapFrame* frame){
  console_write("KIX kernel exception vector ");write_decimal(frame->vector);
  console_write(" error 0x");write_hex(frame->error);
  console_write(" EIP 0x");write_hex(frame->eip);
- if(frame->vector==14u){console_write(" CR2 0x");write_hex(arch_read_cr2());}
+ if(frame->vector==14u){console_write(" CR2 0x");write_hex(arch_read_cr2());write_page_fault_reason(frame->error);}
  console_write_line("; system halted.");arch_disable_interrupts();
  for(;;)asm volatile("hlt");
 }
@@ -93,7 +101,7 @@ extern "C" TrapFrame* interrupt_dispatch(TrapFrame* frame){
   if((frame->cs&3u)==3u){
    console_write("User process exception vector ");write_decimal(frame->vector);
    console_write(" error 0x");write_hex(frame->error);
-   if(frame->vector==14u){console_write(" CR2 0x");write_hex(arch_read_cr2());}
+   if(frame->vector==14u){console_write(" CR2 0x");write_hex(arch_read_cr2());write_page_fault_reason(frame->error);}
    console_write_line("; terminating process.");return process_fault(frame);
   }
   panic_exception(frame);

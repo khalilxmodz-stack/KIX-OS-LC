@@ -58,6 +58,7 @@ bool paging_map_mmio(u32 physical,u32 length,u32* virtual_address){
 }
 
 u32 paging_kernel_directory(){return(u32)kernel_directory;}
+u32 paging_active_directory(){return active_directory;}
 void paging_switch(u32 directory){
     if(!directory||directory==active_directory)return;
     if(directory!=(u32)kernel_directory&&
@@ -144,7 +145,10 @@ bool paging_user_query(u32 directory,u32 va,u32* physical,bool* writable){
        !pmm_page_is_allocated(pde&0xFFFFF000u))return false;
     u32* pt=(u32*)(pde&0xFFFFF000u);const u32 pte=pt[(va>>12)&0x3FFu];
     if((pte&(PAGE_PRESENT|PAGE_USER))!=(PAGE_PRESENT|PAGE_USER))return false;
-    if(physical)*physical=(pte&0xFFFFF000u)|(va&(PAGE_SIZE-1u));
+    // A user PTE must never expose reserved, free, or device-owned physical memory.
+    const u32 frame=pte&0xFFFFF000u;
+    if(!pmm_page_is_allocated(frame))return false;
+    if(physical)*physical=frame|(va&(PAGE_SIZE-1u));
     if(writable)*writable=(pte&PAGE_WRITABLE)!=0;
     return true;
 }
@@ -187,53 +191,80 @@ bool paging_copy_to_user(u32 directory,u32 destination,const void* source,u32 le
 bool paging_self_test(){
     const u32 initial_free=memory_free_pages();
     const u32 first_va=0x40000000u;
-    AddressSpace test_space={};
-    u32 frames[2]={0,0};
-    u32 table_address=0,physical=0;
-    bool mapped[2]={false,false};
+    AddressSpace first_space={},second_space={};
+    u32 frames[3]={0,0,0};
+    u32 first_table=0,second_table=0,physical=0;
+    bool mapped[3]={false,false,false};
     bool passed=false,writable=true;
     u8 copied[2]={0,0},replacement=0xA7u;
 
-    if(!enabled||!paging_create_address_space(&test_space))goto cleanup;
-    frames[0]=pmm_alloc_pages(1u);
-    frames[1]=pmm_alloc_pages(1u);
-    if(!frames[0]||!frames[1])goto cleanup;
+    if(!enabled||!paging_create_address_space(&first_space))goto cleanup;
+    if(!paging_create_address_space(&second_space))goto cleanup;
+    for(u32 i=0;i<3u;++i){
+        frames[i]=pmm_alloc_pages(1u);
+        if(!frames[i])goto cleanup;
+    }
 
     ((u8*)frames[0])[PAGE_SIZE-1u]=0x3Cu;
     ((u8*)frames[1])[0]=0xC3u;
-    if(paging_map_user_flags(&test_space,first_va+2u*PAGE_SIZE,0x00001000u,true))goto cleanup;
-    if(!paging_map_user_flags(&test_space,first_va,frames[0],false))goto cleanup;
+    ((u8*)frames[2])[0]=0x5Au;
+
+    // Reject arbitrary physical addresses, even when a caller requests a user mapping.
+    if(paging_map_user_flags(&first_space,first_va+2u*PAGE_SIZE,0x00001000u,true)||
+       first_space.tables[0])goto cleanup;
+
+    if(!paging_map_user_flags(&first_space,first_va,frames[0],false))goto cleanup;
     mapped[0]=true;
-    table_address=test_space.tables[0];
-    if(!table_address||!pmm_page_is_allocated(table_address))goto cleanup;
-    if(!paging_map_user_flags(&test_space,first_va+PAGE_SIZE,frames[1],true))goto cleanup;
+    first_table=first_space.tables[0];
+    if(!first_table||!pmm_page_is_allocated(first_table))goto cleanup;
+    if(!paging_map_user_flags(&first_space,first_va+PAGE_SIZE,frames[1],true))goto cleanup;
     mapped[1]=true;
 
-    if(!paging_user_query(test_space.directory,first_va,&physical,&writable)||
+    // Two independent page directories may use the same virtual address without sharing data.
+    if(!paging_map_user_flags(&second_space,first_va,frames[2],true))goto cleanup;
+    mapped[2]=true;
+    second_table=second_space.tables[0];
+    if(!second_table||second_table==first_table)goto cleanup;
+
+    if(!paging_user_query(first_space.directory,first_va,&physical,&writable)||
        physical!=frames[0]||writable)goto cleanup;
-    if(!paging_user_query(test_space.directory,first_va+PAGE_SIZE,&physical,&writable)||
+    if(!paging_user_query(first_space.directory,first_va+PAGE_SIZE,&physical,&writable)||
        physical!=frames[1]||!writable)goto cleanup;
-    if(!paging_user_range(test_space.directory,first_va,2u*PAGE_SIZE)||
-       paging_user_range(test_space.directory,first_va,3u*PAGE_SIZE))goto cleanup;
+    if(!paging_user_query(second_space.directory,first_va,&physical,&writable)||
+       physical!=frames[2]||!writable)goto cleanup;
+    if(paging_user_access(second_space.directory,first_va+PAGE_SIZE))goto cleanup;
+    if(!paging_user_range(first_space.directory,first_va,2u*PAGE_SIZE)||
+       paging_user_range(first_space.directory,first_va,3u*PAGE_SIZE))goto cleanup;
 
-    if(!paging_copy_from_user(test_space.directory,copied,first_va+PAGE_SIZE-1u,2u)||
+    if(!paging_copy_from_user(first_space.directory,copied,first_va+PAGE_SIZE-1u,2u)||
        copied[0]!=0x3Cu||copied[1]!=0xC3u)goto cleanup;
-    if(paging_copy_to_user(test_space.directory,first_va,&replacement,1u))goto cleanup;
-    if(!paging_copy_to_user(test_space.directory,first_va+PAGE_SIZE,&replacement,1u)||
+    if(paging_copy_to_user(first_space.directory,first_va,&replacement,1u))goto cleanup;
+    if(!paging_copy_to_user(first_space.directory,first_va+PAGE_SIZE,&replacement,1u)||
        ((u8*)frames[1])[0]!=replacement)goto cleanup;
+    if(!paging_copy_from_user(second_space.directory,copied,first_va,1u)||copied[0]!=0x5Au)goto cleanup;
 
-    if(!paging_unmap_user(&test_space,first_va,0))goto cleanup;
+    // Simulate a corrupted/stale PTE and ensure queries do not accept a non-owned frame.
+    ((u32*)first_table)[(first_va>>12)&0x3FFu]=0x00001000u|PAGE_PRESENT|PAGE_USER;
+    if(paging_user_access(first_space.directory,first_va))goto cleanup;
+    ((u32*)first_table)[(first_va>>12)&0x3FFu]=frames[0]|PAGE_PRESENT|PAGE_USER;
+
+    if(!paging_unmap_user(&first_space,first_va,0))goto cleanup;
     mapped[0]=false;
-    if(!test_space.tables[0]||!pmm_page_is_allocated(table_address))goto cleanup;
-    if(!paging_unmap_user(&test_space,first_va+PAGE_SIZE,0))goto cleanup;
+    if(!first_space.tables[0]||!pmm_page_is_allocated(first_table))goto cleanup;
+    if(!paging_unmap_user(&first_space,first_va+PAGE_SIZE,0))goto cleanup;
     mapped[1]=false;
-    if(test_space.tables[0]||pmm_page_is_allocated(table_address))goto cleanup;
+    if(first_space.tables[0]||pmm_page_is_allocated(first_table))goto cleanup;
+    if(!paging_unmap_user(&second_space,first_va,0))goto cleanup;
+    mapped[2]=false;
+    if(second_space.tables[0]||pmm_page_is_allocated(second_table))goto cleanup;
     passed=true;
 
 cleanup:
-    if(mapped[0])paging_unmap_user(&test_space,first_va,0);
-    if(mapped[1])paging_unmap_user(&test_space,first_va+PAGE_SIZE,0);
-    for(u32 i=0;i<2u;++i)if(frames[i]&&pmm_page_is_allocated(frames[i]))pmm_free_pages(frames[i],1u);
-    if(test_space.directory)paging_destroy_address_space(&test_space);
+    if(mapped[0])paging_unmap_user(&first_space,first_va,0);
+    if(mapped[1])paging_unmap_user(&first_space,first_va+PAGE_SIZE,0);
+    if(mapped[2])paging_unmap_user(&second_space,first_va,0);
+    for(u32 i=0;i<3u;++i)if(frames[i]&&pmm_page_is_allocated(frames[i]))pmm_free_pages(frames[i],1u);
+    if(first_space.directory)paging_destroy_address_space(&first_space);
+    if(second_space.directory)paging_destroy_address_space(&second_space);
     return passed&&memory_free_pages()==initial_free;
 }

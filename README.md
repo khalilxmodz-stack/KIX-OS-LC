@@ -157,7 +157,7 @@ Existing storage and editor commands include ls, cd, pwd, mkdir, touch, cat, rm 
 - PCI MMIO regions are mapped through a shared supervisor-only 4 MiB window at 0xC0000000 with cache-disable/write-through page flags.
 - Process virtual addresses from 1 GiB to 2 GiB are reserved for user mappings. Each process receives its own page directory and code, heap, API and stack page tables.
 - Physical allocations are currently kept in the first 1 GiB so the kernel can access frames through its direct identity map.
-- User pointers passed to the puts syscall are checked against the calling process's present user pages.
+- User pointers passed to the puts syscall are checked against the calling process's present user pages and allocator-owned backing frames. The syscall dispatcher also checks the privilege level and active address space.
 - Ring 3 processes cannot access the supervisor-only kernel identity map.
 - The process scheduler is PIT-driven and uses a simple round-robin policy.
 - The service manager is a callback registry; the built-in uptime service counts timer ticks.
@@ -178,7 +178,7 @@ Programs keep the small KixProgramAPI interface (putc, puts, alloc and free). Th
 
 ## Important limitations
 
-This is an actively developed hobby operating system, not a production-secure general-purpose OS.
+This is an actively developed hobby operating system, not a production-secure general-purpose OS. The Ring 3 boundary is an early isolation layer; it is not a formal security certification, and Ring 0 code remains fully trusted.
 
 - Current paging uses 4 MiB PSE kernel mappings and 4 KiB user mappings; there is no PAE, NX, SMEP/SMAP, copy-on-write or demand paging.
 - The physical allocator currently manages only the first 1 GiB to keep kernel frame access simple and fast.

@@ -172,21 +172,30 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame){
 }
 
 TrapFrame* process_syscall(TrapFrame* frame){
- if(!frame||current_index<0)return frame;
+ if(!frame)return frame;
+ // int 0x80 is a user ABI: never dispatch it on behalf of Ring 0 code.
+ if((frame->cs&3u)!=3u)return frame;
+ if(current_index<0){frame->eax=0xFFFFFFFFu;return frame;}
  Process& p=processes[(u32)current_index];
+ if(!p.used||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory){
+  frame->eax=0xFFFFFFFFu;return frame;
+ }
  switch(frame->eax){
   case 1u:p.exit_code=frame->ebx;p.state=PROCESS_DEAD;return process_schedule_from_interrupt(frame);
   case 2u:
    if(frame->ebx>255u){frame->eax=0xFFFFFFFFu;return frame;}
    console_put_char((char)frame->ebx);frame->eax=0;return frame;
   case 3u:{
-   const u32 address=frame->ebx;bool terminated=false;
-   for(u32 i=0;i<2048u;++i){
+   const u32 address=frame->ebx;bool terminated=false;char buffer[2048];
+   for(u32 i=0;i<sizeof(buffer);++i){
     if(address>0xFFFFFFFFu-i)break;
     char value=0;if(!paging_copy_from_user(p.space.directory,&value,address+i,1u))break;
-    if(!value){terminated=true;break;}console_put_char(value);
+    buffer[i]=value;
+    if(!value){terminated=true;break;}
    }
-   frame->eax=terminated?0u:0xFFFFFFFFu;return frame;
+   if(terminated){console_write(buffer);frame->eax=0u;}
+   else frame->eax=0xFFFFFFFFu;
+   return frame;
   }
   case 4u:return process_schedule_from_interrupt(frame);
   case 5u:frame->eax=user_alloc(p,frame->ebx);return frame;
