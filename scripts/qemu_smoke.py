@@ -94,5 +94,15 @@ type_command("service start uptime")
 if not wait_for("Service started.", 4):
     raise SystemExit("QEMU smoke test: service start command failed\n" + log_text()[-5000:])
 
-print("QEMU smoke test passed: paging, Ring 3 C/C++, process scheduling and service lifecycle.")
+# The workflow attaches a QEMU-emulated RTL8139 adapter.
+if "RTL8139: device ready; 10/100 Ethernet polling mode." not in log_text():
+    raise SystemExit("QEMU smoke test: RTL8139 driver did not initialize\n" + log_text()[-5000:])
+type_command("net info")
+if not wait_for("Network driver: RTL8139 active", 4) or not wait_for("MAC:", 4):
+    raise SystemExit("QEMU smoke test: network status command failed\n" + log_text()[-5000:])
+type_command("net config 10.0.2.15 255.255.255.0 10.0.2.2")
+if not wait_for("IPv4 configuration applied (RAM only).", 4):
+    raise SystemExit("QEMU smoke test: static IPv4 configuration failed\n" + log_text()[-5000:])
+
+print("QEMU smoke test passed: paging, Ring 3 C/C++, scheduling, services, PCI and RTL8139 IPv4 setup.")
 sock.close()
