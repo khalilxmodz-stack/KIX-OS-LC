@@ -401,7 +401,10 @@ bool scan_hub(u32 device_index,u32 depth) {
     if(!ports||ports>15u)return false;
     hub.hub_ports=ports;
     for(u32 port=1u;port<=(u32)ports;++port) {
-        if(!control_request(hub,0x23u,3u,8u,(u16)port,0,0u,false))continue;
+        if(!control_request(hub,0x23u,3u,8u,(u16)port,0,0u,false)) {
+            console_write_line("USB EHCI: hub port power request failed.");
+            continue;
+        }
     }
     const u32 power_delay=(u32)hub_descriptor[5]*2u;
     if(!wait_ms(power_delay?power_delay:20u))return false;
@@ -416,10 +419,11 @@ bool scan_hub(u32 device_index,u32 depth) {
         clear_memory(port_status,sizeof(port_status));
         if(!control_request(hub,0xA3u,0u,0u,(u16)port,port_status,4u,true))continue;
         status=get16(port_status);change=get16(port_status+2u);
-        if(!(status&1u))continue;
+        if(!(status&1u)||!(status&2u))continue;
         if(change&(1u<<4))control_request(hub,0x23u,1u,20u,(u16)port,0,0u,false);
         if(change&1u)control_request(hub,0x23u,1u,16u,(u16)port,0,0u,false);
-        const u8 child_speed=(status&(1u<<11))?USB_HIGH:((status&(1u<<10))?USB_LOW:USB_FULL);
+        // USB 2.0 hub PORT_STATUS: HIGH_SPEED is bit 10, LOW_SPEED is bit 9.
+        const u8 child_speed=(status&(1u<<10))?USB_HIGH:((status&(1u<<9))?USB_LOW:USB_FULL);
         u8 tt_hub=0,tt_port=0;
         if(child_speed!=USB_HIGH) {
             if(hub.speed==USB_HIGH) { tt_hub=hub.address;tt_port=(u8)port; }
