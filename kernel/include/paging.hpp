@@ -6,6 +6,7 @@ struct AddressSpace {
     u32 tables[256];
 };
 bool paging_init();
+bool paging_map_mmio(u32 physical_address,u32 length,u32* virtual_address);
 bool paging_is_enabled();
 u32 paging_kernel_directory();
 void paging_switch(u32 directory);
