@@ -414,7 +414,7 @@ bool discover_configuration(UsbDevice& device) {
 u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
     if(device_count>=MAX_DEVICES||next_address>127u)return 0xFFFFFFFFu;
     UsbDevice device={};
-    device.speed=speed;device.address=0;device.max_packet_zero=8u;
+    device.speed=speed;device.address=0;device.max_packet_zero=(speed==USB_HIGH)?64u:8u;
     device.tt_hub=tt_hub;device.tt_port=tt_port;
     u8 first[8]={};
     if(!read_device_descriptor(device,first,8u))return 0xFFFFFFFFu;
