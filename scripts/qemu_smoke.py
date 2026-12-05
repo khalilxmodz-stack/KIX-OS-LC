@@ -108,9 +108,13 @@ if not wait_for("Hello from KIX C++!"):
 for _ in range(9):
     type_command("spawn hello.kx")
 type_command("spawn hellocpp.kx")
+ps_headers = count_marker("PID   STATE    NAME")
 type_command("ps")
+if not wait_for_new_marker("PID   STATE    NAME", ps_headers, 4):
+    raise SystemExit("QEMU smoke test: process table listing was not printed\n" + log_text()[-7000:])
+ps_log = log_text().split("PID   STATE    NAME")[-1]
 ready_processes = [
-    line for line in log_text().splitlines()
+    line for line in ps_log.splitlines()
     if re.search(r"^\s*\d+\s+READY\s+", line)
 ]
 if len(ready_processes) < 10:
