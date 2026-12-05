@@ -104,21 +104,26 @@ type_command("run hellocpp.kx")
 if not wait_for("Hello from KIX C++!"):
     raise SystemExit("QEMU smoke test: Ring 3 C++ program did not run\n" + log_text()[-5000:])
 
-# Queue two processes before entering the scheduler to exercise process creation and dispatch.
-type_command("spawn hello.kx")
+# Queue ten processes at once to exercise the enlarged 16-slot process table.
+for _ in range(9):
+    type_command("spawn hello.kx")
 type_command("spawn hellocpp.kx")
 type_command("ps")
-if not wait_for("READY", 4):
-    raise SystemExit("QEMU smoke test: ready process state was not listed\n" + log_text()[-5000:])
+ready_processes = [
+    line for line in log_text().splitlines()
+    if re.search(r"^\\s*\\d+\\s+READY\\s+", line)
+]
+if len(ready_processes) < 10:
+    raise SystemExit("QEMU smoke test: process table did not retain ten ready processes\\n" + log_text()[-7000:])
 type_command("runall")
-deadline = time.monotonic() + 10
+deadline = time.monotonic() + 15
 while time.monotonic() < deadline:
     text = log_text()
-    if text.count("Hello from a native KIX C program!") >= 2 and text.count("Hello from KIX C++!") >= 2:
+    if text.count("Hello from a native KIX C program!") >= 10 and text.count("Hello from KIX C++!") >= 3:
         break
     time.sleep(0.1)
 else:
-    raise SystemExit("QEMU smoke test: queued Ring 3 programs were not both dispatched\n" + log_text()[-5000:])
+    raise SystemExit("QEMU smoke test: ten queued Ring 3 programs were not all dispatched\\n" + log_text()[-7000:])
 
 type_command("service stop uptime")
 if not wait_for("Service stopped.", 4):
