@@ -5,6 +5,7 @@
 #include "pci.hpp"
 #include "service.hpp"
 #include "types.hpp"
+#include "usb_hid.hpp"
 
 namespace {
 const u32 EHCI_CAP_LENGTH=0x00u;
@@ -20,8 +21,10 @@ const u32 EHCI_CONFIGFLAG=0x40u;
 const u32 EHCI_PORTSC=0x44u;
 const u32 CMD_RUN=1u<<0;
 const u32 CMD_RESET=1u<<1;
+const u32 CMD_PERIODIC_ENABLE=1u<<4;
 const u32 CMD_ASYNC_ENABLE=1u<<5;
 const u32 STS_HALTED=1u<<12;
+const u32 STS_PERIODIC=1u<<14;
 const u32 STS_ASYNC=1u<<15;
 const u32 PORT_CONNECT=1u<<0;
 const u32 PORT_ENABLE=1u<<2;
@@ -30,6 +33,7 @@ const u32 PORT_POWER=1u<<12;
 const u32 PORT_OWNER=1u<<13;
 const u32 PORT_CHANGE=(1u<<1)|(1u<<3)|(1u<<5);
 const u32 MAX_DEVICES=16u;
+const u32 MAX_HID_ENDPOINTS=8u;
 const u32 MAX_DESCRIPTOR=512u;
 const u32 USB_TIMEOUT_SPINS=250000000u;
 const u32 USB_TIMEOUT_TICKS=100u;
@@ -63,6 +67,9 @@ struct UsbDevice {
     u8 toggle_in, toggle_out;
     bool is_hub, is_storage;
     u8 configuration, hub_ports;
+    bool is_hid;
+    u8 hid_interface,hid_protocol,hid_endpoint,hid_interval;
+    u16 hid_packet;
     u16 vendor, product;
     u32 sectors;
 };
@@ -81,9 +88,21 @@ u8 csw_data[16] __attribute__((aligned(16)));
 u8 cbw_data[32] __attribute__((aligned(16)));
 u8 sector_bounce[512] __attribute__((aligned(4096)));
 UsbDevice devices[MAX_DEVICES];
+struct __attribute__((aligned(32))) EhciHidSlot {
+    QueueHead qh;
+    QueueTransferDescriptor qtd;
+    u8 report[64];
+    int hid_id;
+    u8 address,endpoint,protocol,toggle;
+    u16 packet;
+    bool active;
+};
+alignas(4096) u32 periodic_frame_list[1024];
+EhciHidSlot hid_slots[MAX_HID_ENDPOINTS] __attribute__((aligned(32)));
+u32 hid_count=0;
 u32 device_count=0, next_address=1, storage_index=0xFFFFFFFFu, command_tag=1;
 u32 storage_sectors=0;
-bool controller_ready=false, storage_ready=false;
+bool controller_ready=false, storage_ready=false, periodic_ready=false;
 
 inline u32 mmio_read(u32 address) {
     return *(volatile u32*)address;
@@ -224,6 +243,8 @@ bool start_controller(u32 hcsparams) {
     transfer_queue.horizontal=physical(&async_queue)|0x02u;
     transfer_queue.next=1u;
     transfer_queue.alternate=1u;
+    for(u32 i=0;i<1024u;++i)periodic_frame_list[i]=1u;
+    mmio_write(operational+0x14u,physical(periodic_frame_list));
     mmio_write(operational+EHCI_ASYNCLISTADDR,physical(&async_queue));
     log_hex("USB EHCI: asynchronous list address=",mmio_read(operational+EHCI_ASYNCLISTADDR));
     log_hex("USB EHCI: reclamation head address=",physical(&async_queue));
@@ -434,6 +455,45 @@ bool bulk_transfer(UsbDevice& device,u8 endpoint,u16 packet,void* data,u32 lengt
     return true;
 }
 
+bool add_hid_schedule(const UsbDevice& device) {
+    if(hid_count>=MAX_HID_ENDPOINTS)return false;
+    const int hid_id=usb_hid_register(USB_HID_EHCI,device.address,device.hid_interface,
+        device.hid_protocol,device.hid_endpoint,device.hid_packet,device.hid_interval);
+    if(hid_id<0)return false;
+    EhciHidSlot& slot=hid_slots[hid_count];
+    clear_memory(&slot,sizeof(slot));
+    slot.hid_id=hid_id;slot.address=device.address;slot.endpoint=device.hid_endpoint;
+    slot.protocol=device.hid_protocol;slot.packet=device.hid_packet;slot.active=true;
+    slot.qtd.next=1u;slot.qtd.alternate=1u;
+    slot.qtd.token=(1u<<7)|(3u<<10)|(1u<<8)|((u32)slot.packet<<16);
+    slot.qtd.buffer[0]=physical(slot.report);
+    slot.qh.horizontal=1u;
+    slot.qh.endpoint_characteristics=endpoint_characteristics(device,slot.endpoint,slot.packet,false)|(1u<<14);
+    slot.qh.endpoint_capabilities=endpoint_capabilities(device);
+    slot.qh.current=0u;slot.qh.next=physical(&slot.qtd);slot.qh.alternate=1u;slot.qh.token=0u;
+    ++hid_count;
+    console_write_line(device.hid_protocol==1u?"USB HID: boot keyboard scheduled on EHCI.":"USB HID: boot mouse scheduled on EHCI.");
+    return true;
+}
+bool enable_periodic_schedule() {
+    if(!controller_ready||!hid_count)return true;
+    for(u32 i=0;i<hid_count;++i) {
+        hid_slots[i].qh.horizontal=(i+1u<hid_count)?(physical(&hid_slots[i+1u].qh)|0x02u):1u;
+        asm volatile("":::"memory");
+    }
+    for(u32 i=0;i<1024u;++i)periodic_frame_list[i]=physical(&hid_slots[0].qh)|0x02u;
+    asm volatile("":::"memory");
+    mmio_write(operational+0x14u,physical(periodic_frame_list));
+    u32 command=mmio_read(operational+EHCI_USBCMD)|CMD_PERIODIC_ENABLE;
+    mmio_write(operational+EHCI_USBCMD,command);
+    for(u32 spin=0;spin<2000000u;++spin) {
+        if(mmio_read(operational+EHCI_USBSTS)&STS_PERIODIC) {periodic_ready=true;return true;}
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    console_write_line("USB EHCI: periodic schedule failed to activate.");
+    return false;
+}
+
 bool wait_device_settle() { return wait_ms(2u); }
 
 bool read_device_descriptor(UsbDevice& device,u8* output,u16 length) {
@@ -496,30 +556,46 @@ bool discover_configuration(UsbDevice& device) {
     if(!control_request(device,0x80u,6u,0x0200u,0u,descriptor,(u16)total,true))return false;
     device.configuration=descriptor[5];
     if(!device.configuration)return false;
-    u8 interface_class=0,subclass=0,protocol=0;
+    u8 interface_class=0,subclass=0,protocol=0,interface_number=0;
     for(u32 offset=0;offset+2u<=total;) {
         const u8 size=descriptor[offset],type=descriptor[offset+1u];
         if(size<2u||offset+size>total)return false;
         if(type==4u&&size>=9u) {
+            interface_number=descriptor[offset+2u];
             interface_class=descriptor[offset+5u];
             subclass=descriptor[offset+6u];
             protocol=descriptor[offset+7u];
             if(interface_class==9u)device.is_hub=true;
             if(interface_class==8u&&subclass==6u&&protocol==0x50u)device.is_storage=true;
-        } else if(type==5u&&size>=7u&&device.is_storage&&interface_class==8u) {
+            if(interface_class==3u&&subclass==1u&&(protocol==1u||protocol==2u)) {
+                device.is_hid=true;device.hid_interface=interface_number;device.hid_protocol=protocol;
+            }
+        } else if(type==5u&&size>=7u) {
             const u8 address=descriptor[offset+2u];
             const u8 attributes=descriptor[offset+3u]&3u;
             const u16 packet=get16(descriptor+offset+4u)&0x07FFu;
-            if(attributes==2u&&packet&&packet<=512u) {
+            if(device.is_storage&&interface_class==8u&&attributes==2u&&packet&&packet<=512u) {
                 if(address&0x80u) { device.bulk_in=address;device.bulk_in_packet=packet; }
                 else { device.bulk_out=address;device.bulk_out_packet=packet; }
+            }
+            if(device.is_hid&&interface_class==3u&&attributes==3u&&(address&0x80u)&&packet&&packet<=64u) {
+                device.hid_endpoint=address;device.hid_packet=packet;device.hid_interval=descriptor[offset+6u];
             }
         }
         offset+=size;
     }
-    if(!device.is_hub&&(!device.is_storage||!device.bulk_in||!device.bulk_out||
-       !device.bulk_in_packet||!device.bulk_out_packet))return false;
-    return control_request(device,0u,9u,device.configuration,0u,0,0u,false);
+    if(!device.is_hub&&!device.is_storage&&!device.is_hid)return false;
+    if(device.is_storage&&(!device.bulk_in||!device.bulk_out||!device.bulk_in_packet||!device.bulk_out_packet))return false;
+    if(device.is_hid&&(!device.hid_endpoint||!device.hid_packet))return false;
+    if(!control_request(device,0u,9u,device.configuration,0u,0,0u,false))return false;
+    if(device.is_hid) {
+        if(!control_request(device,0x21u,0x0Bu,0u,device.hid_interface,0,0u,false)||
+           !control_request(device,0x21u,0x0Au,0u,device.hid_interface,0,0u,false)) {
+            console_write_line("USB EHCI: HID boot protocol setup failed.");
+            device.is_hid=false;
+        }
+    }
+    return device.is_hub||device.is_storage||device.is_hid;
 }
 
 u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
@@ -544,6 +620,8 @@ u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
     if(device_count>=MAX_DEVICES)return 0xFFFFFFFFu;
     const u32 index=device_count++;
     devices[index]=device;
+    if(devices[index].is_hid&&!add_hid_schedule(devices[index]))
+        console_write_line("USB EHCI: no free periodic HID endpoint slot.");
     if(device.is_storage&&!storage_ready) {
         u8 cdb[10]={0x25u,0,0,0,0,0,0,0,0,0};
         clear_memory(capacity_data,sizeof(capacity_data));
@@ -652,8 +730,9 @@ bool scan_root_ports() {
 }
 
 bool usb_ehci_mass_storage_init() {
-    controller_ready=false;storage_ready=false;storage_sectors=0;
-    storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;command_tag=1u;
+    controller_ready=false;storage_ready=false;storage_sectors=0;periodic_ready=false;
+    storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;command_tag=1u;hid_count=0;
+    for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
     console_write_line("USB EHCI: scanning PCI for USB 2.0 controllers...");
     u32 bar=0,hcs=0,hcc=0;
     if(!find_controller(&bar,&hcs,&hcc)) {
@@ -667,11 +746,12 @@ bool usb_ehci_mass_storage_init() {
     }
     console_write_line("USB EHCI: scanning high-speed root ports and downstream hubs...");
     scan_root_ports();
-    if(!storage_ready) {
-        console_write_line("USB EHCI: no supported BOT storage device found.");
+    if(hid_count&&!enable_periodic_schedule())console_write_line("USB EHCI: HID periodic schedule unavailable.");
+    if(!storage_ready&&!hid_count) {
+        console_write_line("USB EHCI: no supported storage or HID device found.");
         return false;
     }
-    console_write_line("USB EHCI: USB 2.0 mass-storage device ready.");
+    if(storage_ready)console_write_line("USB EHCI: USB 2.0 mass-storage device ready.");
     return true;
 }
 
@@ -698,3 +778,22 @@ bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer) {
     return scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,false);
 }
 u32 usb_ehci_mass_storage_sector_count() { return storage_ready?storage_sectors:0u; }
+
+void usb_ehci_poll() {
+    if(!controller_ready||!periodic_ready)return;
+    for(u32 i=0;i<hid_count;++i) {
+        EhciHidSlot& slot=hid_slots[i];if(!slot.active)continue;
+        const u32 token=slot.qh.token;
+        if(token&(1u<<7))continue;
+        const u32 remaining=(token>>16)&0x7FFFu;
+        const u32 actual=remaining<=slot.packet?slot.packet-remaining:0u;
+        if(!(token&0x7Cu)&&actual&&actual<=sizeof(slot.report))
+            usb_hid_report(slot.hid_id,slot.report,actual);
+        slot.toggle=(u8)((token>>31)&1u);
+        slot.qtd.next=1u;slot.qtd.alternate=1u;
+        slot.qtd.token=(1u<<7)|(3u<<10)|(1u<<8)|((u32)slot.packet<<16)|((u32)slot.toggle<<31);
+        slot.qtd.buffer[0]=physical(slot.report);
+        slot.qh.current=0u;slot.qh.next=physical(&slot.qtd);slot.qh.alternate=1u;
+        asm volatile("":::"memory");
+    }
+}
