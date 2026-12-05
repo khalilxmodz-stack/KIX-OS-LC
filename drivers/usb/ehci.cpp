@@ -117,7 +117,9 @@ bool wait_microframes(u32 count) {
     if(!controller_ready)return false;
     u32 previous=mmio_read(operational+EHCI_FRINDEX)&0x3FFFu;
     u32 elapsed=0;
-    const u32 limit=count*20000u+1000000u;
+    // EHCI FRINDEX advances every 125 us; leave enough host iterations for
+    // slow emulators while retaining a finite failure bound.
+    const u32 limit=count*200000u+10000000u;
     for(u32 spin=0;spin<limit;++spin) {
         const u32 current=mmio_read(operational+EHCI_FRINDEX)&0x3FFFu;
         elapsed+=(current-previous)&0x3FFFu;
@@ -244,7 +246,8 @@ bool start_controller(u32 hcsparams) {
             mmio_write(operational+offset,value);
         }
     }
-    wait_ms(100u);
+    log_hex("USB EHCI: FRINDEX after start=",mmio_read(operational+EHCI_FRINDEX));
+    if(!wait_ms(100u))console_write_line("USB EHCI: FRINDEX did not advance through startup settle delay.");
     return true;
 }
 
@@ -475,19 +478,19 @@ u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
     device.speed=speed;device.address=0;device.max_packet_zero=(speed==USB_HIGH)?64u:8u;
     device.tt_hub=tt_hub;device.tt_port=tt_port;
     u8 first[8]={};
-    if(!read_device_descriptor(device,first,8u))return 0xFFFFFFFFu;
+    if(!read_device_descriptor(device,first,8u)) { console_write_line("USB EHCI: address-zero device descriptor request failed.");return 0xFFFFFFFFu; }
     const u8 max_packet=first[7];
     if(max_packet!=8u&&max_packet!=16u&&max_packet!=32u&&max_packet!=64u)return 0xFFFFFFFFu;
     if(speed==USB_HIGH&&max_packet!=64u)return 0xFFFFFFFFu;
     if(speed==USB_LOW&&max_packet!=8u)return 0xFFFFFFFFu;
     device.max_packet_zero=max_packet;
     clear_memory(descriptor,18u);
-    if(!read_device_descriptor(device,descriptor,18u)||descriptor[0]<18u||descriptor[1]!=1u)return 0xFFFFFFFFu;
+    if(!read_device_descriptor(device,descriptor,18u)||descriptor[0]<18u||descriptor[1]!=1u) { console_write_line("USB EHCI: full device descriptor request failed.");return 0xFFFFFFFFu; }
     device.vendor=get16(descriptor+8u);device.product=get16(descriptor+10u);
     const u8 address= (u8)next_address++;
-    if(!control_request(device,0u,5u,address,0u,0,0u,false)||!wait_device_settle())return 0xFFFFFFFFu;
+    if(!control_request(device,0u,5u,address,0u,0,0u,false)||!wait_device_settle()) { console_write_line("USB EHCI: SET_ADDRESS failed.");return 0xFFFFFFFFu; }
     device.address=address;
-    if(!discover_configuration(device))return 0xFFFFFFFFu;
+    if(!discover_configuration(device)) { console_write_line("USB EHCI: configuration or BOT endpoint discovery failed.");return 0xFFFFFFFFu; }
     if(device_count>=MAX_DEVICES)return 0xFFFFFFFFu;
     const u32 index=device_count++;
     devices[index]=device;
@@ -548,15 +551,15 @@ bool scan_root_ports() {
         if(!(value&PORT_CONNECT))continue;
         value=(value&~(PORT_RESET|PORT_OWNER))|PORT_POWER|(value&PORT_CHANGE);
         mmio_write(offset,value);
-        if(!wait_ms(10u))continue;
+        if(!wait_ms(10u)) { console_write_line("USB EHCI: timeout before root port reset.");continue; }
         value=mmio_read(offset);
         value=(value&~PORT_OWNER)|PORT_RESET|(value&PORT_CHANGE);
         mmio_write(offset,value);
-        if(!wait_ms(50u))continue;
+        if(!wait_ms(50u)) { console_write_line("USB EHCI: timeout while root port reset was asserted.");continue; }
         value=mmio_read(offset);
         value=(value&~PORT_RESET)|(value&PORT_CHANGE);
         mmio_write(offset,value);
-        if(!wait_ms(10u))continue;
+        if(!wait_ms(10u)) { console_write_line("USB EHCI: timeout after clearing root port reset.");continue; }
         value=mmio_read(offset);
         log_port(port,value);
         if(!(value&PORT_CONNECT))continue;
@@ -568,6 +571,7 @@ bool scan_root_ports() {
         }
         const u32 index=enumerate_device(USB_HIGH,0u,0u,0u);
         if(index!=0xFFFFFFFFu)found=true;
+        else console_write_line("USB EHCI: connected root device could not be enumerated.");
     }
     return found;
 }
