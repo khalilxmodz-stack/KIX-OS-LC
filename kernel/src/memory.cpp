@@ -13,7 +13,7 @@ struct __attribute__((packed)) MultibootInfo{
  u16 vbe_mode,vbe_interface_segment,vbe_interface_offset,vbe_interface_length;
  u64 framebuffer_address;
  u32 framebuffer_pitch,framebuffer_width,framebuffer_height;
- u8 framebuffer_bpp,framebuffer_type,framebuffer_red_position,framebuffer_red_size;
+ u8 framebuffer_bpp,framebuffer_type;u16 framebuffer_color_reserved;\n u8 framebuffer_red_position,framebuffer_red_size;
  u8 framebuffer_green_position,framebuffer_green_size,framebuffer_blue_position,framebuffer_blue_size;
 };
 struct __attribute__((packed)) MemoryMapEntry{u32 size;u64 address,length;u32 type;};
