@@ -95,14 +95,24 @@ if not wait_for("Service started.", 4):
     raise SystemExit("QEMU smoke test: service start command failed\n" + log_text()[-5000:])
 
 # The workflow attaches a QEMU-emulated RTL8139 adapter.
-if "RTL8139: device ready; 10/100 Ethernet polling mode." not in log_text():
-    raise SystemExit("QEMU smoke test: RTL8139 driver did not initialize\n" + log_text()[-5000:])
+if "RTL8139-family: 10/100 Ethernet adapter ready (polling mode)." not in log_text():
+    raise SystemExit("QEMU smoke test: RTL8139-compatible driver did not initialize\\n" + log_text()[-5000:])
 type_command("net info")
-if not wait_for("Network driver: RTL8139 active", 4) or not wait_for("MAC:", 4):
-    raise SystemExit("QEMU smoke test: network status command failed\n" + log_text()[-5000:])
-type_command("net config 10.0.2.15 255.255.255.0 10.0.2.2")
-if not wait_for("IPv4 configuration applied (RAM only).", 4):
-    raise SystemExit("QEMU smoke test: static IPv4 configuration failed\n" + log_text()[-5000:])
+if not wait_for("Network driver: RTL8139 compatible Ethernet active", 4) or not wait_for("MAC:", 4):
+    raise SystemExit("QEMU smoke test: network status command failed\\n" + log_text()[-5000:])
 
-print("QEMU smoke test passed: paging, Ring 3 C/C++, scheduling, services, PCI and RTL8139 IPv4 setup.")
+type_command("net dhcp")
+if not wait_for("DHCP: lease acquired:", 8):
+    raise SystemExit("QEMU smoke test: DHCP lease negotiation failed\\n" + log_text()[-5000:])
+type_command("net udp 10.0.2.3 53 KIX")
+if not wait_for("UDP: datagram transmitted.", 8):
+    raise SystemExit("QEMU smoke test: UDP datagram transmission failed\\n" + log_text()[-5000:])
+type_command("net tcp connect 10.0.2.3 53")
+if not wait_for("TCP: connection established.", 10):
+    raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\\n" + log_text()[-5000:])
+type_command("pci")
+if not wait_for("VENDOR DEVICE", 4):
+    raise SystemExit("QEMU smoke test: PCI inventory command failed\\n" + log_text()[-5000:])
+
+print("QEMU smoke test passed: Ring 3 contexts, sleeping/yielding, services, PCI, DHCP, UDP and TCP.")
 sock.close()
