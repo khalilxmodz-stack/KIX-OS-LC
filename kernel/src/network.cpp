@@ -286,7 +286,6 @@ void network_command(char* arguments){
  if(equals(action,"udp")){
   char* ip_text=token(p);char* port_text=token(p);char* payload=token(p);u32 ip=0;u16 port=0;
   if(!parse_ip(ip_text,&ip)||!parse_port(port_text,&port)||!payload||!*payload){console_write_line("Usage: net udp IP PORT TEXT");return;}
-  if(udp_send(ip,49152u,port,(const u8*)payload,0u)){}
   u32 n=0;while(payload[n]&&n<UDP_MAX_DATA)++n;
   if(udp_send(ip,49152u,port,(const u8*)payload,n))console_write_line("UDP: datagram transmitted.");else console_write_line("UDP: transmit failed.");return;
  }
