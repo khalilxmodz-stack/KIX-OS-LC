@@ -6,7 +6,7 @@
 #include "service.hpp"
 #include "block.hpp"
 namespace {
-const u32 MAX_FRAME=1536u,ARP_CACHE_SIZE=8u,IP_HEADER=20u,UDP_MAX_DATA=512u,TCP_RX_SIZE=1024u;
+const u32 MAX_FRAME=1536u,ARP_CACHE_SIZE=8u,IP_HEADER=20u,UDP_MAX_DATA=1400u,TCP_RX_SIZE=1024u;
 const u16 DHCP_CLIENT_PORT=68u,DHCP_SERVER_PORT=67u,TCP_LOCAL_PORT=49152u;
 const u32 DHCP_MAGIC=0x63825363u,ICMP_ID=0x4B58u;
 struct ArpEntry{u32 ip;u8 mac[6];bool valid;};
