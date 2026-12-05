@@ -15,4 +15,9 @@ u16 rtl8139_rx_buffer_address();
 u16 rtl8139_interrupt_status();
 u32 rtl8139_rx_config();
 u32 rtl8139_rx_missed();
+u32 rtl8139_poll_calls();
+u32 rtl8139_poll_empty();
+u32 rtl8139_rx_cursor();
+u16 rtl8139_last_rx_status();
+u16 rtl8139_last_rx_size();
 #endif
