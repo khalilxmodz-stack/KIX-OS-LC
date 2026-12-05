@@ -83,7 +83,7 @@ u32 arch_read_cr2(){u32 value;asm volatile("mov %%cr2,%0":"=r"(value));return va
 extern "C" TrapFrame* interrupt_dispatch(TrapFrame* frame){
  if(!frame)return frame;
  if(frame->vector==32u){
-  outb(0x20,0x20);service_timer_tick();
+  outb(0x20,0x20);service_timer_tick();process_timer_tick();
   if((frame->cs&3u)==3u)return process_schedule_from_interrupt(frame);
   return frame;
  }
