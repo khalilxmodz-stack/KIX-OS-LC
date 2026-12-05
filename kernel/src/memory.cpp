@@ -84,7 +84,10 @@ void pmm_initialize(u32 info_address){
  program_area_supported=(u32)&__kernel_end<PROGRAM_BASE&&range_is_free(PROGRAM_BASE,PROGRAM_CAPACITY);
  if(program_area_supported)reserve_range(PROGRAM_BASE,PROGRAM_CAPACITY);
 }
-u32 align16(u32 value){if(value>0xFFFFFFF0u)return 0;return(value+15u)&~15u;}
+u32 align16(u32 value){
+ if(value>0xFFFFFFF0u)return 0;
+ return(value+15u)&~15u;
+}
 HeapBlock* heap_expand(u32 minimum){
  if(minimum>0x7FFFFFFFu-(u32)sizeof(HeapBlock))return 0;
  u32 required=minimum+(u32)sizeof(HeapBlock),pages=(required+PAGE_SIZE-1u)/PAGE_SIZE;if(pages<4u)pages=4u;
@@ -142,7 +145,11 @@ void* kmalloc(u32 size){
     if(b->size>=aligned+(u32)sizeof(HeapBlock)+32u){
      HeapBlock* s=(HeapBlock*)((u8*)b+sizeof(HeapBlock)+aligned);
      s->size=b->size-aligned-(u32)sizeof(HeapBlock);s->requested=0;s->free=1;s->magic=HEAP_MAGIC;
-     s->previous=b;s->next=b->next;if(s->next)s->next->previous=s;b->next=s;b->size=aligned;
+     s->previous=b;
+      s->next=b->next;
+      if(s->next)s->next->previous=s;
+      b->next=s;
+      b->size=aligned;
     }
     b->free=0;b->requested=size;heap_used+=size;return(u8*)b+sizeof(HeapBlock);
    }
