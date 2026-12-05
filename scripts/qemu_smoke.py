@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import socket
+import re
 import sys
 import time
 from pathlib import Path
@@ -8,6 +9,7 @@ monitor_path = Path(sys.argv[1])
 log_path = Path(sys.argv[2])
 usb_only = "--usb-only" in sys.argv[3:]
 expect_companion = "--expect-ehci-companion" in sys.argv[3:]
+expect_hid = "--expect-hid" in sys.argv[3:]
 
 def log_text():
     try:
@@ -77,6 +79,22 @@ def wait_for(marker, seconds=8):
         time.sleep(0.1)
     return False
 
+def wait_for_new_marker(marker, previous_count, seconds=8):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if count_marker(marker) > previous_count:
+            return True
+        time.sleep(0.1)
+    return False
+
+def monitor_command(command):
+    sock.sendall((command + "\\n").encode("ascii"))
+    time.sleep(0.35)
+    try:
+        return sock.recv(4096).decode("latin-1", errors="ignore")
+    except (socket.timeout, OSError):
+        return ""
+
 type_command("run hello.kx")
 if not wait_for("Hello from a native KIX C program!"):
     raise SystemExit("QEMU smoke test: Ring 3 C program did not run\n" + log_text()[-5000:])
@@ -119,6 +137,29 @@ type_command("rm usbtest.txt")
 if not wait_for("Removed.", 4):
     raise SystemExit("QEMU smoke test: FAT32 file removal/write failed\n" + log_text()[-5000:])
 
+if expect_hid:
+    type_command("usb list")
+    if not wait_for("USB HID device count: 2", 5):
+        raise SystemExit("QEMU USB HID test: keyboard and mouse were not both enumerated\\n" + log_text()[-5000:])
+    type_command("usb stats")
+    if not wait_for("USB HID reports: Keyboard=", 5):
+        raise SystemExit("QEMU USB HID test: report statistics were unavailable\\n" + log_text()[-5000:])
+    if not any(re.search(r"USB HID reports: Keyboard=[1-9]", line) for line in log_text().splitlines()):
+        raise SystemExit("QEMU USB HID test: no keyboard interrupt reports were received\\n" + log_text()[-5000:])
+    # Remove and re-add the keyboard while the shell waits for input.
+    deleted = monitor_command("device_del usbkbd")
+    time.sleep(1.5)
+    added = monitor_command("device_add usb-kbd,id=usbkbd2,bus=uhci.0,port=2.1")
+    time.sleep(1.5)
+    if "USB hot-plug: UHCI device disconnected" not in log_text():
+        raise SystemExit("QEMU USB HID test: keyboard removal was not detected\\n" + log_text()[-5000:])
+    if "USB hot-plug: UHCI device connected" not in log_text():
+        raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\\n" + log_text()[-5000:])
+    prior = count_marker("USB HID device count: 2")
+    type_command("usb list")
+    if not wait_for_new_marker("USB HID device count: 2", prior, 5):
+        raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\\n" + log_text()[-5000:])
+
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
     if "Ethernet adapter: " not in log_text():
@@ -141,5 +182,5 @@ type_command("pci")
 if not wait_for("VENDOR DEVICE", 4):
     raise SystemExit("QEMU smoke test: PCI inventory command failed\\n" + log_text()[-5000:])
 
-print("QEMU smoke test passed: Ring 3 contexts, sleeping/yielding, services, PCI, USB storage" + (", DHCP, UDP and TCP." if not usb_only else "."))
+print("QEMU smoke test passed: Ring 3 contexts, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, UDP and TCP." if not usb_only else "."))
 sock.close()
