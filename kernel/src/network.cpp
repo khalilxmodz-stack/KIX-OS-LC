@@ -1,5 +1,5 @@
 #include "network.hpp"
-#include "rtl8139.hpp"
+#include "ethernet.hpp"
 #include "pci.hpp"
 #include "driver.hpp"
 #include "console.hpp"
@@ -45,7 +45,7 @@ bool parse_ip(const char* text,u32* result){
 }
 bool parse_port(const char* text,u16* port){u32 v=0;if(!text||!*text||!port)return false;while(*text){if(*text<'0'||*text>'9')return false;v=v*10u+(u32)(*text++-'0');if(v>65535u)return false;}if(!v)return false;*port=(u16)v;return true;}
 char* token(char*& p){while(*p==' ')++p;if(!*p)return p;char* out=p;while(*p&&*p!=' ')++p;if(*p)*p++=0;return out;}
-bool send_frame(const u8* data,u32 length){return rtl8139_send(data,length);}
+bool send_frame(const u8* data,u32 length){return ethernet_send(data,length);}
 ArpEntry* find_arp(u32 ip){for(u32 i=0;i<ARP_CACHE_SIZE;++i)if(arp_cache[i].valid&&arp_cache[i].ip==ip)return &arp_cache[i];return 0;}
 void cache_arp(u32 ip,const u8* mac){
  if(!ip||!mac)return;ArpEntry* e=find_arp(ip);
@@ -53,9 +53,9 @@ void cache_arp(u32 ip,const u8* mac){
  if(!e)e=&arp_cache[ip%ARP_CACHE_SIZE];e->ip=ip;copy_mac(e->mac,mac);e->valid=true;
 }
 void send_arp(u32 target_ip,bool reply,const u8* target_mac){
- if(!rtl8139_ready())return;if(reply&&!target_mac)return;
+ if(!ethernet_ready())return;if(reply&&!target_mac)return;
  u8 f[42];for(u32 i=0;i<42u;++i)f[i]=0;
- const u8* mac=rtl8139_mac();for(u32 i=0;i<6u;++i)f[i]=reply?target_mac[i]:0xFFu;copy_mac(f+6,mac);
+ const u8* mac=ethernet_mac();for(u32 i=0;i<6u;++i)f[i]=reply?target_mac[i]:0xFFu;copy_mac(f+6,mac);
  write16(f+12,0x0806u);write16(f+14,1u);write16(f+16,0x0800u);f[18]=6;f[19]=4;write16(f+20,reply?2u:1u);
  copy_mac(f+22,mac);write32(f+28,local_ip);
  if(reply){copy_mac(f+32,target_mac);write32(f+38,target_ip);}else write32(f+38,target_ip);
@@ -68,25 +68,25 @@ bool resolve_arp(u32 ip,u8* mac){
  return false;
 }
 bool ipv4_send(u32 destination,u8 protocol,const u8* payload,u32 length){
- if(!rtl8139_ready()||!local_ip||!payload||length>MAX_FRAME-14u-IP_HEADER)return false;
+ if(!ethernet_ready()||!local_ip||!payload||length>MAX_FRAME-14u-IP_HEADER)return false;
  const u32 next_hop=((destination&netmask)==(local_ip&netmask))?destination:gateway;
  if(!next_hop)return false;u8 mac[6];if(!resolve_arp(next_hop,mac))return false;
  u8 frame[MAX_FRAME];for(u32 i=0;i<14u+IP_HEADER+length;++i)frame[i]=0;
- copy_mac(frame,mac);copy_mac(frame+6,rtl8139_mac());write16(frame+12,0x0800u);
+ copy_mac(frame,mac);copy_mac(frame+6,ethernet_mac());write16(frame+12,0x0800u);
  u8* ip=frame+14;ip[0]=0x45;write16(ip+2,(u16)(IP_HEADER+length));write16(ip+4,(u16)icmp_sequence++);
  write16(ip+6,0x4000u);ip[8]=64;ip[9]=protocol;write32(ip+12,local_ip);write32(ip+16,destination);write16(ip+10,checksum(ip,IP_HEADER));
  for(u32 i=0;i<length;++i)frame[14u+IP_HEADER+i]=payload[i];
  return send_frame(frame,14u+IP_HEADER+length);
 }
 bool udp_send_raw(u32 source_ip,u32 destination_ip,u16 source_port,u16 destination_port,const u8* data,u32 length,bool broadcast){
- if(!rtl8139_ready()||length>UDP_MAX_DATA||(!data&&length))return false;
+ if(!ethernet_ready()||length>UDP_MAX_DATA||(!data&&length))return false;
  u8 segment[8u+UDP_MAX_DATA];write16(segment,source_port);write16(segment+2,destination_port);write16(segment+4,(u16)(8u+length));write16(segment+6,0);
  for(u32 i=0;i<length;++i)segment[8u+i]=data[i];
  if(source_ip&&destination_ip!=0xFFFFFFFFu){u16 sum=transport_checksum(source_ip,destination_ip,17u,segment,8u+length);write16(segment+6,sum?sum:0xFFFFu);}
  if(broadcast||destination_ip==0xFFFFFFFFu){
   u8 frame[14u+20u+8u+UDP_MAX_DATA];u32 total=14u+20u+8u+length;
   for(u32 i=0;i<total;++i)frame[i]=0;
-  for(u32 i=0;i<6u;++i)frame[i]=0xFFu;copy_mac(frame+6,rtl8139_mac());write16(frame+12,0x0800u);
+  for(u32 i=0;i<6u;++i)frame[i]=0xFFu;copy_mac(frame+6,ethernet_mac());write16(frame+12,0x0800u);
   u8* ip=frame+14;ip[0]=0x45;write16(ip+2,(u16)(20u+8u+length));write16(ip+4,(u16)icmp_sequence++);write16(ip+6,0x4000u);ip[8]=64;ip[9]=17;write32(ip+12,source_ip);write32(ip+16,destination_ip);write16(ip+10,checksum(ip,20u));
   for(u32 i=0;i<8u+length;++i)frame[34u+i]=segment[i];return send_frame(frame,total);
  }
@@ -96,21 +96,21 @@ bool udp_send(u32 destination,u16 source_port,u16 dest_port,const u8* data,u32 l
  return udp_send_raw(local_ip,destination,source_port,dest_port,data,length,false);
 }
 void show_network(){
- console_write("Network driver: ");console_write_line(network_ready()?"RTL8139 compatible Ethernet active":"no supported NIC");
+ console_write("Network driver: ");console_write_line(network_ready()?"Ethernet adapter active":"no supported NIC");
  if(!network_ready())return;
- console_write("MAC: ");const u8* m=rtl8139_mac();const char h[]="0123456789ABCDEF";
+ console_write("MAC: ");const u8* m=ethernet_mac();const char h[]="0123456789ABCDEF";
  for(u32 i=0;i<6u;++i){if(i)console_put_char(':');console_put_char(h[m[i]>>4]);console_put_char(h[m[i]&15u]);}console_write_line("");
  if(!local_ip)console_write_line("IPv4: not configured (use net dhcp or net config)");
  else{console_write("IPv4: ");print_ip(local_ip);console_write_line("");console_write("Mask: ");print_ip(netmask);console_write_line("");console_write("Gateway: ");print_ip(gateway);console_write_line("");if(dns_server){console_write("DNS: ");print_ip(dns_server);console_write_line("");}}
  console_write("TCP: ");console_write_line(tcp_socket.state==4u?"ESTABLISHED":tcp_socket.state==1u?"SYN-SENT":tcp_socket.state==5u?"CLOSE-WAIT":tcp_socket.state==6u?"CLOSED/FIN":"IDLE");
- console_write("NIC RX packets/errors: ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_rx_errors());console_write_line("");
- console_write("NIC TX packets/errors: ");print_number(rtl8139_tx_packets());console_put_char('/');print_number(rtl8139_tx_errors());console_write_line("");
- console_write("RTL8139 CR/CBR/ISR: ");print_number(rtl8139_command_status());console_put_char('/');print_number(rtl8139_rx_buffer_address());console_put_char('/');print_number(rtl8139_interrupt_status());console_write_line("");
- console_write("RTL8139 RCR/RxMissed: ");print_number(rtl8139_rx_config());console_put_char('/');print_number(rtl8139_rx_missed());console_write_line("");
+ console_write("NIC RX packets/errors: ");print_number(ethernet_rx_packets());console_put_char('/');print_number(ethernet_rx_errors());console_write_line("");
+ console_write("NIC TX packets/errors: ");print_number(ethernet_tx_packets());console_put_char('/');print_number(ethernet_tx_errors());console_write_line("");
+ console_write("RTL8139 CR/CBR/ISR: ");print_number(ethernet_status());console_put_char('/');print_number(ethernet_rx_cursor_value());console_put_char('/');print_number(ethernet_interrupt_status());console_write_line("");
+ console_write("RTL8139 RCR/RxMissed: ");print_number(ethernet_rx_config());console_put_char('/');print_number(ethernet_rx_missed());console_write_line("");
 }
 void send_ipv4_echo(u32 target,const u8* target_mac,u16 sequence){
  u8 f[14u+20u+40u];for(u32 i=0;i<sizeof(f);++i)f[i]=0;
- copy_mac(f,target_mac);copy_mac(f+6,rtl8139_mac());write16(f+12,0x0800u);
+ copy_mac(f,target_mac);copy_mac(f+6,ethernet_mac());write16(f+12,0x0800u);
  u8* ip=f+14;ip[0]=0x45;write16(ip+2,60u);write16(ip+4,(u16)icmp_sequence++);write16(ip+6,0x4000u);ip[8]=64;ip[9]=1;write32(ip+12,local_ip);write32(ip+16,target);write16(ip+10,checksum(ip,20u));
  u8* icmp=ip+20;icmp[0]=8;icmp[1]=0;write16(icmp+2,0);write16(icmp+4,(u16)ICMP_ID);write16(icmp+6,sequence);
  for(u32 i=8;i<40u;++i)icmp[i]=(u8)(i^0x5Au);write16(icmp+2,checksum(icmp,40u));
@@ -128,7 +128,7 @@ bool ping(u32 destination){
 }
 void dhcp_options(u8* out,u32* length,u8 message){
  u32 n=0;out[n++]=53;out[n++]=1;out[n++]=message;
- out[n++]=61;out[n++]=7;out[n++]=1;const u8* mac=rtl8139_mac();for(u32 i=0;i<6u;++i)out[n++]=mac[i];
+ out[n++]=61;out[n++]=7;out[n++]=1;const u8* mac=ethernet_mac();for(u32 i=0;i<6u;++i)out[n++]=mac[i];
  if(message==1u){out[n++]=55;out[n++]=5;out[n++]=1;out[n++]=3;out[n++]=6;out[n++]=51;out[n++]=54;}
  else{
   out[n++]=50;out[n++]=4;write32(out+n,offered_ip);n+=4;
@@ -140,13 +140,13 @@ void dhcp_options(u8* out,u32* length,u8 message){
 bool dhcp_send(u8 message){
  u8 packet[320];for(u32 i=0;i<sizeof(packet);++i)packet[i]=0;
  packet[0]=1;packet[1]=1;packet[2]=6;write32(packet+4,dhcp_xid);write16(packet+10,0x8000u);
- const u8* mac=rtl8139_mac();for(u32 i=0;i<6u;++i)packet[28u+i]=mac[i];
+ const u8* mac=ethernet_mac();for(u32 i=0;i<6u;++i)packet[28u+i]=mac[i];
  write32(packet+236,DHCP_MAGIC);u32 options=0;dhcp_options(packet+240,&options,message);
  return udp_send_raw(local_ip,0xFFFFFFFFu,DHCP_CLIENT_PORT,DHCP_SERVER_PORT,packet,240u+options,true);
 }
 void dhcp_input(const u8* data,u32 length){
  if(length<240u||data[0]!=2u||data[1]!=1u||data[2]!=6u||read32(data+4)!=dhcp_xid||read32(data+236)!=DHCP_MAGIC)return;
- const u8* mac=rtl8139_mac();for(u32 i=0;i<6u;++i)if(data[28u+i]!=mac[i])return;
+ const u8* mac=ethernet_mac();for(u32 i=0;i<6u;++i)if(data[28u+i]!=mac[i])return;
  const u32 yiaddr=read32(data+16);u8 type=0;u32 server=0,mask=0,router=0,dns=0;
  u32 off=240u;
  while(off<length){u8 option=data[off++];if(option==255u)break;if(option==0u)continue;if(off>=length)break;
@@ -160,18 +160,18 @@ void dhcp_input(const u8* data,u32 length){
  else if(type==5u&&yiaddr){local_ip=yiaddr;netmask=mask?mask:netmask;gateway=router?router:gateway;dns_server=dns?dns:dns_server;dhcp_ack=true;}
 }
 bool dhcp_client(){
- if(!rtl8139_ready()){console_write_line("DHCP: no Ethernet adapter.");return false;}
- dhcp_xid=0x4B580000u^(service_uptime_ticks()<<8)^((u32)rtl8139_mac()[5]<<16);
+ if(!ethernet_ready()){console_write_line("DHCP: no Ethernet adapter.");return false;}
+ dhcp_xid=0x4B580000u^(service_uptime_ticks()<<8)^((u32)ethernet_mac()[5]<<16);
  if(!dhcp_xid)dhcp_xid=1;dhcp_offer=dhcp_ack=false;offered_ip=dhcp_server=0;
  local_ip=0;netmask=gateway=dns_server=0;
  if(!dhcp_send(1u)){console_write_line("DHCP: DISCOVER transmit failed.");return false;}
  console_write_line("DHCP: DISCOVER sent.");u32 start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_offer)network_poll();
- if(!dhcp_offer){console_write("DHCP: no offer; NIC RX/TX packets ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_tx_packets());console_write_line("");
-  console_write("DHCP: CR/CBR/ISR ");print_number(rtl8139_command_status());console_put_char('/');print_number(rtl8139_rx_buffer_address());console_put_char('/');print_number(rtl8139_interrupt_status());console_write_line("");
-  console_write("DHCP: RCR/RxMissed ");print_number(rtl8139_rx_config());console_put_char('/');print_number(rtl8139_rx_missed());console_write_line("");
-  console_write("DHCP: poll/empty/CBR/consumer ");print_number(rtl8139_poll_calls());console_put_char('/');print_number(rtl8139_poll_empty());console_put_char('/');print_number(rtl8139_rx_cursor());console_put_char('/');print_number(rtl8139_rx_buffer_address());console_write_line("");
-  console_write("DHCP: header/status/size ");print_number(rtl8139_last_rx_status());console_put_char('/');print_number(rtl8139_last_rx_size());console_write_line("");return false;}
+ if(!dhcp_offer){console_write("DHCP: no offer; NIC RX/TX packets ");print_number(ethernet_rx_packets());console_put_char('/');print_number(ethernet_tx_packets());console_write_line("");
+  console_write("DHCP: CR/CBR/ISR ");print_number(ethernet_status());console_put_char('/');print_number(ethernet_rx_cursor_value());console_put_char('/');print_number(ethernet_interrupt_status());console_write_line("");
+  console_write("DHCP: RCR/RxMissed ");print_number(ethernet_rx_config());console_put_char('/');print_number(ethernet_rx_missed());console_write_line("");
+  console_write("DHCP: poll/empty/CBR/consumer ");print_number(ethernet_poll_calls());console_put_char('/');print_number(ethernet_poll_empty());console_put_char('/');print_number(ethernet_rx_cursor());console_put_char('/');print_number(ethernet_rx_cursor_value());console_write_line("");
+  console_write("DHCP: header/status/size ");print_number(ethernet_last_rx_status());console_put_char('/');print_number(ethernet_last_rx_size());console_write_line("");return false;}
  if(!dhcp_send(3u)){console_write_line("DHCP: REQUEST transmit failed.");return false;}
  console_write_line("DHCP: REQUEST sent.");start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_ack)network_poll();
@@ -254,14 +254,14 @@ bool network_init(){
  local_ip=netmask=gateway=dns_server=0;ping_waiting=ping_received=dhcp_offer=dhcp_ack=false;tcp_socket={};
  console_write("PCI: ");print_number(pci_device_count());console_write_line(" devices enumerated.");
  driver_register("ATA/USB block storage","storage",block_driver_start);
- driver_register("RTL8139-family Ethernet","network",rtl8139_init);driver_start_all();
+ driver_register("Ethernet network adapter","network",ethernet_init);driver_start_all();
  if(block_sector_count()){console_write("Storage driver: ");console_write_line(block_device_name());}
- if(rtl8139_ready())console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");
- else console_write_line("Network stack: no supported RTL8139-family adapter.");
- return rtl8139_ready();
+ if(ethernet_ready())console_write("Ethernet adapter: ");console_write_line(ethernet_name());console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");
+ else console_write_line("Network stack: no supported Ethernet adapter.");
+ return ethernet_ready();
 }
-bool network_ready(){return rtl8139_ready();}
-void network_poll(){rtl8139_poll();}
+bool network_ready(){return ethernet_ready();}
+void network_poll(){ethernet_poll();}
 void network_receive_frame(const u8* frame,u32 length){
  if(!frame||length<14u)return;const u16 type=read16(frame+12);
  if(type==0x0806u&&length>=42u){
@@ -281,7 +281,7 @@ void network_receive_frame(const u8* frame,u32 length){
  const u8* icmp=ip+ihl;const u32 icmp_len=total-ihl;if(checksum(icmp,icmp_len)!=0)return;
  if(icmp[0]==0u&&icmp_len>=8u&&ping_waiting&&source==ping_target&&read16(icmp+4)==ICMP_ID&&read16(icmp+6)==ping_sequence)ping_received=true;
  if(icmp[0]==8u&&icmp_len<=MAX_FRAME-14u-ihl){
-  u8 out[MAX_FRAME];copy_mac(out,frame+6);copy_mac(out+6,rtl8139_mac());write16(out+12,0x0800u);
+  u8 out[MAX_FRAME];copy_mac(out,frame+6);copy_mac(out+6,ethernet_mac());write16(out+12,0x0800u);
   u8* out_ip=out+14;for(u32 i=0;i<ihl;++i)out_ip[i]=ip[i];
   write32(out_ip+12,local_ip);write32(out_ip+16,source);out_ip[8]=64;write16(out_ip+10,0);write16(out_ip+10,checksum(out_ip,ihl));
   u8* out_icmp=out_ip+ihl;for(u32 i=0;i<icmp_len;++i)out_icmp[i]=icmp[i];out_icmp[0]=0;write16(out_icmp+2,0);write16(out_icmp+2,checksum(out_icmp,icmp_len));send_frame(out,14u+total);
