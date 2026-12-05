@@ -68,6 +68,7 @@ struct UsbDevice {
 volatile u32* registers=0;
 u32 operational=0, port_count=0;
 QueueHead async_queue __attribute__((aligned(32)));
+QueueHead transfer_queue __attribute__((aligned(32)));
 QueueTransferDescriptor transfer_descriptors[3] __attribute__((aligned(32)));
 SetupPacket setup_packet __attribute__((aligned(16)));
 u8 descriptor[MAX_DESCRIPTOR] __attribute__((aligned(4096)));
@@ -191,22 +192,27 @@ bool start_controller(u32 hcsparams) {
     mmio_write(operational+EHCI_CTRLDSSEGMENT,0u);
     mmio_write(operational+0x14u,0u);
     clear_memory(&async_queue,sizeof(async_queue));
+    clear_memory(&transfer_queue,sizeof(transfer_queue));
+    // Keep a dedicated, self-linked reclamation head. Active transfers are
+    // inserted immediately after this sentinel and never carry the H bit.
     async_queue.horizontal=physical(&async_queue)|0x02u;
-    async_queue.endpoint_characteristics=(1u<<15)|(2u<<12)|(1u<<14)|(64u<<16)|(4u<<28);
-    async_queue.endpoint_capabilities=1u<<30;
-    // The asynchronous reclamation head must have a terminated overlay while idle.
-    // A zero qTD pointer is interpreted as physical address 0 and causes EHCI HSE.
+    async_queue.endpoint_characteristics=1u<<15;
+    async_queue.endpoint_capabilities=0u;
+    async_queue.current=0u;
     async_queue.next=1u;
     async_queue.alternate=1u;
-    async_queue.token=0u;
+    async_queue.token=1u<<6;
+    transfer_queue.horizontal=physical(&async_queue)|0x02u;
+    transfer_queue.next=1u;
+    transfer_queue.alternate=1u;
     mmio_write(operational+EHCI_ASYNCLISTADDR,physical(&async_queue));
     mmio_write(operational+EHCI_CONFIGFLAG,1u);
     controller_ready=true;
-    mmio_write(operational+EHCI_USBCMD,CMD_RUN|CMD_ASYNC_ENABLE);
+    mmio_write(operational+EHCI_USBCMD,CMD_RUN);
     bool running=false;
     for(u32 spin=0;spin<2000000u;++spin) {
         const u32 status=mmio_read(operational+EHCI_USBSTS);
-        if(!(status&STS_HALTED)&&(status&STS_ASYNC)) { running=true;break; }
+        if(!(status&STS_HALTED)) { running=true;break; }
         if(!(spin&0x3FFu))pause_cpu();
     }
     if(!running) { controller_ready=false;return false; }
@@ -260,23 +266,47 @@ bool fill_qtd(QueueTransferDescriptor& qtd,u8 pid,void* buffer,u32 length,u8 tog
               ((length&0x7FFFu)<<16)|((u32)(toggle&1u)<<31)|(ioc?1u<<15:0u);
     return true;
 }
-bool run_queue(u32 count) {
-    if(!controller_ready||!count||count>3u)return false;
-    asm volatile("":::"memory");
-    async_queue.current=0u;
-    async_queue.next=physical(&transfer_descriptors[0]);
-    async_queue.alternate=1u;
-    bool complete=false;
-    for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
-        if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
-        if(async_queue.token&0x7Cu)break;
+bool set_async_schedule(bool enabled) {
+    u32 command=mmio_read(operational+EHCI_USBCMD);
+    if(enabled)command|=CMD_ASYNC_ENABLE;
+    else command&=~CMD_ASYNC_ENABLE;
+    mmio_write(operational+EHCI_USBCMD,command);
+    for(u32 spin=0;spin<2000000u;++spin) {
+        const bool active=(mmio_read(operational+EHCI_USBSTS)&STS_ASYNC)!=0;
+        if(active==enabled)return true;
         if(!(spin&0x3FFu))pause_cpu();
     }
+    return false;
+}
+bool run_queue(u32 count) {
+    if(!controller_ready||!count||count>3u)return false;
+    // Stop the asynchronous engine before changing DMA-visible schedule state.
+    if(!set_async_schedule(false))return false;
+    transfer_queue.current=0u;
+    transfer_queue.next=physical(&transfer_descriptors[0]);
+    transfer_queue.alternate=1u;
+    transfer_queue.horizontal=physical(&async_queue)|0x02u;
+    // Publish the active transfer QH after the reclamation sentinel.
     asm volatile("":::"memory");
-    async_queue.next=1u;
-    if(!complete)return false;
+    async_queue.horizontal=physical(&transfer_queue)|0x02u;
+    asm volatile("":::"memory");
+    bool complete=false;
+    if(!set_async_schedule(true)) {
+        async_queue.horizontal=physical(&async_queue)|0x02u;
+        return false;
+    }
+    for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
+        if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
+        if(transfer_queue.token&0x7Cu)break;
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    const bool stopped=set_async_schedule(false);
+    asm volatile("":::"memory");
+    async_queue.horizontal=physical(&async_queue)|0x02u;
+    transfer_queue.next=1u;
+    if(!stopped||!complete)return false;
     const u32 token=transfer_descriptors[count-1u].token;
-    if(token&0x7Cu)return false;
+    if((token&0x7Cu)||(transfer_queue.token&0x7Cu))return false;
     return true;
 }
 
@@ -297,9 +327,9 @@ bool control_transfer(const UsbDevice& device,const SetupPacket& setup,void* dat
     }
     if(!fill_qtd(transfer_descriptors[2],status_pid,0,0u,1u,true))return false;
     if(count==1u)transfer_descriptors[0].next=physical(&transfer_descriptors[2]);
-    async_queue.endpoint_characteristics=endpoint_characteristics(device,0u,device.max_packet_zero,true);
-    async_queue.endpoint_capabilities=endpoint_capabilities(device);
-    async_queue.token=0u;
+    transfer_queue.endpoint_characteristics=endpoint_characteristics(device,0u,device.max_packet_zero,true);
+    transfer_queue.endpoint_capabilities=endpoint_capabilities(device);
+    transfer_queue.token=0u;
     if(!run_queue(count+1u))return false;
     if(actual_out) {
         if(!length)*actual_out=0;
@@ -319,9 +349,9 @@ bool bulk_transfer(UsbDevice& device,u8 endpoint,u16 packet,void* data,u32 lengt
     if(!packet||packet>512u||length>0x7FFFu)return false;
     const u8 toggle=input?device.toggle_in:device.toggle_out;
     if(!fill_qtd(transfer_descriptors[0],input?1u:0u,data,length,toggle,true))return false;
-    async_queue.endpoint_characteristics=endpoint_characteristics(device,endpoint,packet,false);
-    async_queue.endpoint_capabilities=endpoint_capabilities(device);
-    async_queue.token=(u32)toggle<<31;
+    transfer_queue.endpoint_characteristics=endpoint_characteristics(device,endpoint,packet,false);
+    transfer_queue.endpoint_capabilities=endpoint_capabilities(device);
+    transfer_queue.token=(u32)toggle<<31;
     if(!run_queue(1u))return false;
     const u32 token=transfer_descriptors[0].token;
     const u32 actual=length-((token>>16)&0x7FFFu);
