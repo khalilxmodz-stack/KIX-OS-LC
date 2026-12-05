@@ -1,11 +1,17 @@
 #ifndef KIX_CONSOLE_HPP
 #define KIX_CONSOLE_HPP
 
+#include "types.hpp"
+
 void console_init();
 void console_clear();
 void console_put_char(char value);
 void console_backspace();
 void console_write(const char* text);
 void console_write_line(const char* text);
+void console_set_color(u8 color);
+void console_set_cursor(u32 x, u32 y);
+void console_get_cursor(u32* x, u32* y);
+void console_fill_row(u32 row, char value);
 
 #endif
