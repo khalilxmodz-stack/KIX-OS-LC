@@ -45,9 +45,6 @@ jobs:
             -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
             -device piix3-usb-uhci,id=uhci \
             -device usb-storage,drive=usbdrive \
-            -device usb-hub,id=hid_hub,bus=uhci.0,port=2 \
-            -device usb-kbd,id=usbkbd,bus=uhci.0,port=2.1 \
-            -device usb-mouse,id=usbmouse,bus=uhci.0,port=2.2 \
             -netdev user,id=kixnet \
             -device rtl8139,netdev=kixnet \
             -display none -serial none \
