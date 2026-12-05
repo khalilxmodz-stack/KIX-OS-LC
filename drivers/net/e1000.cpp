@@ -19,6 +19,11 @@ u8 mac_address[6];bool ready=false;
 u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;
 u32 reg_read(u32 reg){return *(volatile u32*)(mmio_base+reg);}
 void reg_write(u32 reg,u32 value){*(volatile u32*)(mmio_base+reg)=value;}
+void print_number(u32 value){
+ char digits[11];u32 count=0;if(!value){console_put_char('0');return;}
+ while(value&&count<10u){digits[count++]=(char)('0'+value%10u);value/=10u;}
+ while(count)console_put_char(digits[--count]);
+}
 volatile RxDescriptor* rx_desc(){return (volatile RxDescriptor*)rx_ring;}
 volatile TxDescriptor* tx_desc(){return (volatile TxDescriptor*)tx_ring;}
 void release_dma(){
@@ -61,7 +66,15 @@ bool e1000_init(){
  mac_address[0]=(u8)low;mac_address[1]=(u8)(low>>8);mac_address[2]=(u8)(low>>16);mac_address[3]=(u8)(low>>24);
  mac_address[4]=(u8)high;mac_address[5]=(u8)(high>>8);
  bool valid=false;for(u32 i=0;i<6u;++i)if(mac_address[i])valid=true;
- if(!valid){release_dma();mmio_base=0;console_write_line("Intel e1000: MAC registers returned zero.");return false;}
+ if(!valid){
+  console_write("Intel e1000: BAR0=");print_number(physical_base);
+  console_write(" MMIO=");print_number(mmio_base);
+  console_write(" CTRL=");print_number(reg_read(CTRL));
+  console_write(" STATUS=");print_number(reg_read(STATUS));
+  console_write(" RAL=");print_number(low);
+  console_write(" RAH=");print_number(high);console_write_line("");
+  release_dma();mmio_base=0;console_write_line("Intel e1000: MAC registers returned zero.");return false;
+ }
  for(u32 i=0;i<RX_COUNT;++i){volatile RxDescriptor& d=rx_desc()[i];d.address_low=rx_buffers+i*4096u;d.address_high=0;d.length=d.checksum=d.special=0;d.status=d.errors=0;}
  for(u32 i=0;i<TX_COUNT;++i){volatile TxDescriptor& d=tx_desc()[i];d.address_low=tx_buffers+i*4096u;d.address_high=0;d.length=0;d.checksum_offset=d.command=d.checksum_start=0;d.status=1;d.special=0;}
  reg_write(IMC,0xFFFFFFFFu);reg_write(RCTL,0u);reg_write(TCTL,0u);
