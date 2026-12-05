@@ -3,6 +3,7 @@
 #include "memory.hpp"
 #include "paging.hpp"
 #include "pci.hpp"
+#include "service.hpp"
 #include "types.hpp"
 
 namespace {
@@ -129,7 +130,21 @@ bool wait_microframes(u32 count) {
     }
     return false;
 }
-bool wait_ms(u32 milliseconds) { return wait_microframes(milliseconds*8u); }
+bool wait_ms(u32 milliseconds) {
+    if(!milliseconds)return true;
+    // PIT runs at 100 Hz in KIX OS. Use its monotonic tick count for reset
+    // and power-good delays; some emulators do not advance EHCI FRINDEX
+    // reliably while the controller is in a port-reset transition.
+    const u32 required_ticks=(milliseconds+9u)/10u;
+    const u32 start=service_uptime_ticks();
+    const u32 spin_limit=milliseconds*1000000u+5000000u;
+    for(u32 spin=0;spin<spin_limit;++spin) {
+        if((u32)(service_uptime_ticks()-start)>=required_ticks)return true;
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    console_write_line("USB EHCI: PIT delay timed out.");
+    return false;
+}
 
 bool take_bios_ownership(const PciDevice& pci,u32 hccparams) {
     u32 capability=(hccparams>>8)&0xFFu;
