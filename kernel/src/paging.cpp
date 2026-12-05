@@ -2,9 +2,9 @@
 #include "memory.hpp"
 namespace {
 const u32 PAGE_SIZE=4096u, PAGE_PRESENT=0x001u, PAGE_WRITABLE=0x002u, PAGE_USER=0x004u, PAGE_LARGE=0x080u;
-const u32 USER_FIRST_PDE=256u, USER_LAST_PDE=511u;
+const u32 USER_FIRST_PDE=256u, USER_LAST_PDE=511u, MMIO_PDE=768u, MMIO_BASE=0xC0000000u;
 u32 kernel_directory[1024] __attribute__((aligned(4096)));
-u32 active_directory=0;
+u32 active_directory=0,mmio_page_table=0,mmio_pages_used=0;
 bool enabled=false;
 void zero_page(u32 address){u32* words=(u32*)address;for(u32 i=0;i<1024u;++i)words[i]=0;}
 void invalidate(u32 address){asm volatile("invlpg (%0)"::"r"(address):"memory");}
@@ -22,6 +22,10 @@ bool locate_page_table(const AddressSpace* s,u32 va,u32** table){
 bool paging_init(){
     for(u32 i=0;i<1024u;++i)kernel_directory[i]=0;
     for(u32 i=0;i<256u;++i)kernel_directory[i]=(i*0x00400000u)|PAGE_PRESENT|PAGE_WRITABLE|PAGE_LARGE;
+    mmio_page_table=pmm_alloc_pages(1u);mmio_pages_used=0;
+    if(!mmio_page_table)return false;
+    zero_page(mmio_page_table);
+    kernel_directory[MMIO_PDE]=mmio_page_table|PAGE_PRESENT|PAGE_WRITABLE;
     u32 cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));cr4|=(1u<<4);asm volatile("mov %0,%%cr4"::"r"(cr4):"memory");
     active_directory=(u32)kernel_directory;
     asm volatile("mov %0,%%cr3"::"r"(active_directory):"memory");
@@ -29,6 +33,26 @@ bool paging_init(){
     enabled=true;return true;
 }
 bool paging_is_enabled(){return enabled;}
+bool paging_map_mmio(u32 physical,u32 length,u32* virtual_address){
+    if(!enabled||!mmio_page_table||!length||length>0x00400000u)return false;
+    if(physical>0xFFFFFFFFu-(length-1u))return false;
+    const u32 offset=physical&(PAGE_SIZE-1u);
+    const u32 span=offset+length;
+    const u32 pages=(span+PAGE_SIZE-1u)/PAGE_SIZE;
+    if(!pages||pages>1024u-mmio_pages_used)return false;
+    const u32 physical_base=physical&0xFFFFF000u;
+    const u32 virtual_base=MMIO_BASE+mmio_pages_used*PAGE_SIZE;
+    u32* table=(u32*)mmio_page_table;
+    for(u32 i=0;i<pages;++i){
+        if(table[mmio_pages_used+i]&PAGE_PRESENT)return false;
+        table[mmio_pages_used+i]=(physical_base+i*PAGE_SIZE)|PAGE_PRESENT|PAGE_WRITABLE|0x010u|0x008u;
+        invalidate(virtual_base+i*PAGE_SIZE);
+    }
+    mmio_pages_used+=pages;
+    if(virtual_address)*virtual_address=virtual_base+offset;
+    return true;
+}
+
 u32 paging_kernel_directory(){return(u32)kernel_directory;}
 void paging_switch(u32 directory){
     if(!directory||directory==active_directory)return;
@@ -44,6 +68,8 @@ bool paging_create_address_space(AddressSpace* s){
     zero_page(s->directory);
     u32* pd=(u32*)s->directory;
     for(u32 i=0;i<256u;++i)pd[i]=kernel_directory[i];
+    // MMIO mappings are supervisor-only and shared by every address space.
+    pd[MMIO_PDE]=kernel_directory[MMIO_PDE];
     return true;
 }
 void paging_destroy_address_space(AddressSpace* s){
