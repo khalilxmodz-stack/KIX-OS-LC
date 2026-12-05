@@ -7,6 +7,7 @@ namespace {
 const u32 RX_RING_SIZE=32768u,RX_ALLOC_PAGES=9u,TX_ALLOC_PAGES=2u,MAX_FRAME=1536u,TX_BUFFER_SIZE=2048u;
 u16 io_base=0;u32 rx_memory=0,tx_memory=0,rx_offset=0,tx_slot=0;
 u8 mac_address[6];bool ready=false;
+u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;
 inline u8 in8(u16 port){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline u32 in32(u16 port){u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline void out8(u16 port,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(port):"memory");}
@@ -32,7 +33,7 @@ void release_dma(){
 }
 }
 bool rtl8139_init(){
- ready=false;io_base=0;rx_offset=0;tx_slot=0;
+ ready=false;io_base=0;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;
  PciDevice device;bool found=false;
  const u16 compatible[][2]={{0x10ECu,0x8139u},{0x1113u,0x1211u},{0x1186u,0x1300u},{0x1259u,0x2503u},{0x10BDu,0x0320u}};
  for(u32 i=0;i<sizeof(compatible)/sizeof(compatible[0]);++i){
@@ -58,6 +59,10 @@ bool rtl8139_init(){
  return true;
 }
 bool rtl8139_ready(){return ready;}
+u32 rtl8139_rx_packets(){return rx_packets;}
+u32 rtl8139_rx_errors(){return rx_errors;}
+u32 rtl8139_tx_packets(){return tx_packets;}
+u32 rtl8139_tx_errors(){return tx_errors;}
 const u8* rtl8139_mac(){return ready?mac_address:0;}
 bool rtl8139_send(const u8* frame,u32 length){
  if(!ready||!frame||length<14u||length>MAX_FRAME)return false;
@@ -67,11 +72,11 @@ bool rtl8139_send(const u8* frame,u32 length){
  out32(io_base+0x10u+slot*4u,length);
  for(u32 spin=0;spin<1000000u;++spin){
   const u32 status=in32(io_base+0x10u+slot*4u);
-  if(status&0x00008000u)return true;
-  if(status&0x00004000u)return false;
+  if(status&0x00008000u){++tx_packets;return true;}
+  if(status&0x00004000u){++tx_errors;return false;}
   if(!(spin&0x3FFu))asm volatile("pause");
  }
- return false;
+ ++tx_errors;return false;
 }
 void rtl8139_poll(){
  if(!ready)return;
@@ -81,13 +86,13 @@ void rtl8139_poll(){
   u16 status=read_ring16(rx_offset);
   u16 size=read_ring16(rx_offset+2u);
   if(size<4u||size>MAX_FRAME+4u){
-   rx_offset=0;out16(io_base+0x38u,0xFFF0u);break;
+   ++rx_errors;rx_offset=0;out16(io_base+0x38u,0xFFF0u);break;
   }
   const u32 frame_length=(u32)size-4u;
   if((status&1u)&&frame_length>=14u){
-   copy_ring(rx_offset+4u,frame,frame_length);
+   ++rx_packets;copy_ring(rx_offset+4u,frame,frame_length);
    network_receive_frame(frame,frame_length);
-  }
+  }else ++rx_errors;
   rx_offset=(rx_offset+4u+(u32)size+3u)&~3u;
   rx_offset&=RX_RING_SIZE-1u;
   out16(io_base+0x38u,(u16)(rx_offset-16u));
