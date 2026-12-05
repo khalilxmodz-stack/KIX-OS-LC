@@ -173,6 +173,9 @@ if not usb_only:
     type_command("net dhcp")
     if not wait_for("DHCP: lease acquired:", 8):
         raise SystemExit("QEMU smoke test: DHCP lease negotiation failed\\n" + log_text()[-5000:])
+    type_command("net dns example.com")
+    if not wait_for("DNS: example.com -> ", 8):
+        raise SystemExit("QEMU smoke test: DNS A-record resolution failed\\n" + log_text()[-5000:])
     type_command("net udp 10.0.2.3 53 KIX")
     if not wait_for("UDP: datagram transmitted.", 8):
         raise SystemExit("QEMU smoke test: UDP datagram transmission failed\\n" + log_text()[-5000:])
