@@ -108,6 +108,28 @@ jobs:
           trap cleanup EXIT
           timeout 90s python3 scripts/qemu_smoke.py qemu-ehci-monitor.sock qemu-ehci-debug.log --usb-only
 
+      - name: QEMU EHCI companion handoff to UHCI hub smoke test
+        run: |
+          rm -f qemu-companion-monitor.sock qemu-companion-debug.log
+          qemu-system-i386 \
+            -machine q35 -m 128M \
+            -readconfig scripts/qemu-ich9-usb.cfg \
+            -cdrom build/kix-os.iso \
+            -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
+            -device usb-hub,id=hub,bus=ehci.0,port=1 \
+            -device usb-storage,bus=ehci.0,port=1.1,drive=usbdrive \
+            -display none -serial none \
+            -monitor unix:qemu-companion-monitor.sock,server,nowait \
+            -debugcon file:qemu-companion-debug.log \
+            -global isa-debugcon.iobase=0xe9 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 90s python3 scripts/qemu_smoke.py qemu-companion-monitor.sock qemu-companion-debug.log --usb-only --expect-ehci-companion
+
       - name: QEMU Intel e1000 network smoke test
         run: |
           rm -f qemu-e1000-monitor.sock qemu-e1000-debug.log
@@ -142,6 +164,7 @@ jobs:
             qemu-debug.log
             qemu-e1000-debug.log
             qemu-hub-debug.log
+            qemu-companion-debug.log
             qemu-ehci-debug.log
             qemu-ehci-qemu.log
             qemu-ehci-trace.log
