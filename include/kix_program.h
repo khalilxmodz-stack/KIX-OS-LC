@@ -8,6 +8,8 @@ typedef struct KixProgramAPI {
     void (*puts)(const char* text);
     void* (*alloc)(unsigned int size);
     void (*free)(void* pointer);
+    void (*yield)(void);
+    void (*sleep)(unsigned int ticks);
 } KixProgramAPI;
 void _start(const KixProgramAPI* api);
 #ifdef __cplusplus
