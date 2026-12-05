@@ -82,11 +82,11 @@ u32 device_count=0, next_address=1, storage_index=0xFFFFFFFFu, command_tag=1;
 u32 storage_sectors=0;
 bool controller_ready=false, storage_ready=false;
 
-inline u32 mmio_read(u32 offset) {
-    return registers[offset/4u];
+inline u32 mmio_read(u32 address) {
+    return *(volatile u32*)address;
 }
-inline void mmio_write(u32 offset,u32 value) {
-    registers[offset/4u]=value;
+inline void mmio_write(u32 address,u32 value) {
+    *(volatile u32*)address=value;
 }
 inline void pause_cpu() { asm volatile("pause"); }
 void clear_memory(void* ptr,u32 size) {
@@ -225,6 +225,7 @@ u32 endpoint_characteristics(const UsbDevice& device,u8 endpoint,u16 packet,bool
     u32 value=(u32)(device.address&0x7Fu)|((u32)(endpoint&15u)<<8)|(speed<<12);
     value|=1u<<14;
     value|=((u32)packet&0x7FFu)<<16;
+    value|=1u<<15;
     if(control)value|=1u<<27;
     value|=4u<<28;
     return value;
@@ -285,6 +286,7 @@ bool control_transfer(const UsbDevice& device,const SetupPacket& setup,void* dat
     if(length) {
         if(!fill_qtd(transfer_descriptors[1],data_pid,data,length,1u,false))return false;
         transfer_descriptors[1].alternate=physical(&transfer_descriptors[2]);
+        transfer_descriptors[1].next=physical(&transfer_descriptors[2]);
         transfer_descriptors[0].next=physical(&transfer_descriptors[1]);
         count=2u;
     }
@@ -432,8 +434,6 @@ u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
     if(device.is_storage&&!storage_ready) {
         u8 cdb[10]={0x25u,0,0,0,0,0,0,0,0,0};
         clear_memory(capacity_data,sizeof(capacity_data));
-        if(bulk_transfer(devices[index],device.bulk_out,device.bulk_out_packet,cbw_data,0u,false,0)&&
-           false) { }
         CommandBlockWrapper cbw={};
         cbw.signature=CBW_SIGNATURE;cbw.tag=command_tag++;cbw.transfer_length=8u;
         cbw.flags=0x80u;cbw.lun=0;cbw.command_length=10u;
@@ -503,11 +503,8 @@ bool scan_root_ports() {
             mmio_write(offset,(value|PORT_OWNER|PORT_CHANGE)&~PORT_RESET);
             continue;
         }
-        UsbDevice root={};
-        root.speed=USB_HIGH;root.max_packet_zero=8u;
         const u32 index=enumerate_device(USB_HIGH,0u,0u,0u);
         if(index!=0xFFFFFFFFu)found=true;
-        (void)root;
     }
     return found;
 }
