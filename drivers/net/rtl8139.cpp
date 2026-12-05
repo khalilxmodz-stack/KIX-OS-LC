@@ -8,7 +8,6 @@ const u32 RX_RING_SIZE=32768u,RX_ALLOC_PAGES=9u,TX_ALLOC_PAGES=2u,MAX_FRAME=1536
 u16 io_base=0;u32 rx_memory=0,tx_memory=0,rx_offset=0,tx_slot=0;
 u8 mac_address[6];bool ready=false;
 inline u8 in8(u16 port){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
-inline u16 in16(u16 port){u16 v;asm volatile("inw %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline u32 in32(u16 port){u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline void out8(u16 port,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(port):"memory");}
 inline void out16(u16 port,u16 v){asm volatile("outw %0,%1"::"a"(v),"Nd"(port):"memory");}
@@ -46,7 +45,7 @@ bool rtl8139_init(){
  for(u32 i=0;i<6u;++i)mac_address[i]=in8(io_base+i);
  out32(io_base+0x30u,rx_memory);
  out16(io_base+0x38u,0xFFF0u);
- out32(io_base+0x44u,0x0000008Fu);
+ out32(io_base+0x44u,0x0000108Fu);
  out32(io_base+0x40u,0x03000700u);
  out16(io_base+0x3Cu,0u);
  out8(io_base+0x37u,0x0Cu);
