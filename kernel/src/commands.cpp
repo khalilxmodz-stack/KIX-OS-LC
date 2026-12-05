@@ -39,6 +39,7 @@ void print_help(){
  console_write_line("  net config IP MASK GATEWAY  Set static IPv4 settings");
  console_write_line("  net ping IP       Send an ICMP echo request");
  console_write_line("  net dhcp          Acquire IPv4 settings automatically");
+ console_write_line("  net dns HOSTNAME  Resolve an IPv4 A record using DHCP DNS");
  console_write_line("  net udp IP PORT TEXT  Send a UDP datagram");
  console_write_line("  net tcp connect IP PORT / send TEXT / recv / close");
  console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
