@@ -1,0 +1,46 @@
+name: KIX OS Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build 32-bit BIOS images
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            grub-pc-bin \
+            grub-common \
+            xorriso \
+            dosfstools \
+            mtools \
+            parted
+
+      - name: Build kernel, ISO, and FAT32 USB image
+        run: |
+          chmod +x scripts/build.sh
+          sudo scripts/build.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kix-os-0.1-bios
+          path: |
+            build/kernel.elf
+            build/kix-os.iso
+            build/kix-os-usb.img
+          if-no-files-found: error
+          compression-level: 0
