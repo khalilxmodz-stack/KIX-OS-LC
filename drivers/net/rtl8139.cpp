@@ -34,7 +34,7 @@ void release_dma(){
 }
 }
 bool rtl8139_init(){
- ready=false;io_base=0;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;poll_calls=poll_empty=last_hw_write=0;last_rx_status=last_rx_size=0;
+ ready=false;io_base=0;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;poll_calls=poll_empty=last_hw_write=0;last_rx_status=last_rx_size=0;poll_calls=poll_empty=last_hw_write=0;last_rx_status=last_rx_size=0;
  PciDevice device;bool found=false;
  const u16 compatible[][2]={{0x10ECu,0x8139u},{0x1113u,0x1211u},{0x1186u,0x1300u},{0x1259u,0x2503u},{0x10BDu,0x0320u}};
  for(u32 i=0;i<sizeof(compatible)/sizeof(compatible[0]);++i){
