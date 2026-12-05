@@ -62,8 +62,16 @@ i32 find_next_ready(){
  }
  return -1;
 }
+bool has_blocked_sleep(){
+ for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].state==PROCESS_BLOCKED&&processes[i].sleep_ticks)return true;
+ return false;
+}
 TrapFrame* schedule_next(){
- const i32 selected=find_next_ready();
+ i32 selected=find_next_ready();
+ while(selected<0&&shell_frame&&has_blocked_sleep()){
+  asm volatile("sti; hlt; cli":::"memory");
+  selected=find_next_ready();
+ }
  if(selected>=0){
   Process& p=processes[(u32)selected];p.state=PROCESS_RUNNING;current_index=selected;last_index=selected;
   paging_switch(p.space.directory);arch_set_kernel_stack(p.kernel_stack+KERNEL_STACK_PAGES*PAGE_SIZE);
