@@ -99,6 +99,10 @@ def monitor_command(command):
     except (socket.timeout, OSError):
         return ""
 
+type_command("mem")
+if not wait_for("Total managed pages:", 4) or not wait_for("Heap reserved bytes:", 4):
+    raise SystemExit("QEMU smoke test: physical memory and heap diagnostics failed\\n" + log_text()[-6000:])
+
 type_command("run hello.kx")
 if not wait_for("Hello from a native KIX C program!"):
     raise SystemExit("QEMU smoke test: Ring 3 C program did not run\n" + log_text()[-5000:])
@@ -110,6 +114,10 @@ if not wait_for("Hello from KIX C++!"):
 # Queue ten processes at once to exercise the enlarged 16-slot process table.
 for _ in range(9):
     type_command("spawn hello.kx")
+type_command("spawn hellocpp.kx")
+type_command("kill 12")
+if not wait_for("Process stopped.", 4):
+    raise SystemExit("QEMU smoke test: a ready Ring 3 process could not be terminated\\n" + log_text()[-6000:])
 type_command("spawn hellocpp.kx")
 ps_headers = count_marker("PID   STATE    NAME")
 type_command("ps")
