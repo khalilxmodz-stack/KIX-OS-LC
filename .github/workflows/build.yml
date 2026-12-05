@@ -159,7 +159,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.11-dev-qemu-debug
+          name: kix-os-0.12-dev-qemu-debug
           path: |
             qemu-debug.log
             qemu-e1000-debug.log
@@ -173,7 +173,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.11-dev-bios
+          name: kix-os-0.12-dev-bios
           path: |
             build/kernel.elf
             build/HELLO.KX
