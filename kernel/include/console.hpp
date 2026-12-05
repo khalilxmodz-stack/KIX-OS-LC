@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 
+bool console_enable_framebuffer(u32 multiboot_info_address);
+
 void console_init();
 void console_clear();
 void console_put_char(char value);
