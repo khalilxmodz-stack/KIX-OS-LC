@@ -4,6 +4,8 @@
 namespace {
     bool shift_pressed = false;
     bool caps_lock = false;
+    bool control_pressed = false;
+    bool extended_prefix = false;
 
     inline u8 inb(u16 port) {
         u8 value;
@@ -11,7 +13,7 @@ namespace {
         return value;
     }
 
-    char translate_scancode(u8 code) {
+    int translate_scancode(u8 code) {
         static const char normal[128] = {
             0, 27,
             '1','2','3','4','5','6','7','8','9','0','-','=',
@@ -30,12 +32,11 @@ namespace {
             'Z','X','C','V','B','N','M','<','>','?',0,'*',0,' '
         };
 
-        if (code >= 128) {
+        if (code >= 128u) {
             return 0;
         }
 
         char value = normal[code];
-
         if (value >= 'a' && value <= 'z') {
             if (shift_pressed != caps_lock) {
                 value = (char)(value - 'a' + 'A');
@@ -44,41 +45,77 @@ namespace {
             value = shifted[code];
         }
 
-        return value;
+        if (control_pressed && value >= 'a' && value <= 'z') {
+            return value - 'a' + 1;
+        }
+        if (control_pressed && value >= 'A' && value <= 'Z') {
+            return value - 'A' + 1;
+        }
+        return (int)(u8)value;
     }
 }
 
-char keyboard_get_char() {
+int keyboard_get_key() {
     for (;;) {
         if ((inb(0x64) & 1u) == 0) {
             asm volatile ("pause");
             continue;
         }
 
-        const u8 code = inb(0x60);
-
-        if (code == 0xAA || code == 0xB6) {
-            shift_pressed = false;
+        const u8 raw = inb(0x60);
+        if (raw == 0xE0u) {
+            extended_prefix = true;
             continue;
         }
 
-        if (code == 0x2A || code == 0x36) {
-            shift_pressed = true;
+        const bool released = (raw & 0x80u) != 0;
+        const u8 code = raw & 0x7Fu;
+
+        if (code == 0x2Au || code == 0x36u) {
+            shift_pressed = !released;
+            extended_prefix = false;
             continue;
         }
-
-        if (code == 0x3A) {
+        if (code == 0x1Du) {
+            control_pressed = !released;
+            extended_prefix = false;
+            continue;
+        }
+        if (code == 0x3Au && !released) {
             caps_lock = !caps_lock;
+            extended_prefix = false;
             continue;
         }
 
-        if ((code & 0x80u) != 0 || code == 0xE0) {
+        if (released) {
+            extended_prefix = false;
             continue;
         }
 
-        const char value = translate_scancode(code);
+        if (extended_prefix) {
+            extended_prefix = false;
+            switch (code) {
+                case 0x48: return KEY_UP;
+                case 0x50: return KEY_DOWN;
+                case 0x4B: return KEY_LEFT;
+                case 0x4D: return KEY_RIGHT;
+                case 0x47: return KEY_HOME;
+                case 0x4F: return KEY_END;
+                case 0x53: return KEY_DELETE;
+                case 0x49: return KEY_PAGE_UP;
+                case 0x51: return KEY_PAGE_DOWN;
+                default: continue;
+            }
+        }
+
+        const int value = translate_scancode(code);
         if (value != 0) {
             return value;
         }
     }
+}
+
+char keyboard_get_char() {
+    const int value = keyboard_get_key();
+    return value >= 0 && value < 256 ? (char)value : 0;
 }
