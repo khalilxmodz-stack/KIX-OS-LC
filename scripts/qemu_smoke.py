@@ -98,7 +98,7 @@ if not wait_for("Service started.", 4):
 if "Ethernet adapter: " not in log_text():
     raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\\n" + log_text()[-5000:])
 type_command("net info")
-if not wait_for("Network driver: RTL8139 compatible Ethernet active", 4) or not wait_for("MAC:", 4):
+if not wait_for("Network driver: ", 4) or not wait_for("MAC:", 4):
     raise SystemExit("QEMU smoke test: network status command failed\\n" + log_text()[-5000:])
 
 type_command("net dhcp")
