@@ -34,10 +34,14 @@ namespace {
             return 0;
         }
 
-        char value = shift_pressed ? shifted[code] : normal[code];
+        char value = normal[code];
 
-        if (value >= 'a' && value <= 'z' && (shift_pressed != caps_lock)) {
-            value = (char)(value - 'a' + 'A');
+        if (value >= 'a' && value <= 'z') {
+            if (shift_pressed != caps_lock) {
+                value = (char)(value - 'a' + 'A');
+            }
+        } else if (shift_pressed) {
+            value = shifted[code];
         }
 
         return value;
