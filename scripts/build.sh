@@ -22,6 +22,7 @@ echo "[2/7] Compiling freestanding C++ kernel..."
 for source in console keyboard commands shell kernel memory program arch paging process service pci driver network; do
     "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/$source.cpp" -o "$BUILD_DIR/$source.o"
 done
+"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/net/rtl8139.cpp" -o "$BUILD_DIR/rtl8139.o"
 "$CXX" "${COMMON_FLAGS[@]}" -Wno-misleading-indentation -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/ata/ata.cpp" -o "$BUILD_DIR/ata.o"
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/filesystem/fat32.cpp" -o "$BUILD_DIR/fat32.o"
