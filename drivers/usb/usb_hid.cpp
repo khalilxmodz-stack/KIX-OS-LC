@@ -125,8 +125,8 @@ void usb_hid_report(int slot,const u8* report,u32 length) {
         for(u32 i=0;i<8u;++i)device.previous[i]=report[i];
     } else if(device.protocol==2u&&length>=3u) {
         mouse_buttons=report[0];
-        mouse_dx+=(s8)report[1];
-        mouse_dy+=(s8)report[2];
+        mouse_dx+=(i8)report[1];
+        mouse_dy+=(i8)report[2];
     }
 }
 int usb_hid_get_key() {
