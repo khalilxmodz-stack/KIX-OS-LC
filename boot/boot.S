@@ -1,5 +1,5 @@
 .set MULTIBOOT_MAGIC, 0x1BADB002
-.set MULTIBOOT_FLAGS, 0x00000003
+.set MULTIBOOT_FLAGS, 0x00000007
 .set MULTIBOOT_CHECKSUM, -(MULTIBOOT_MAGIC + MULTIBOOT_FLAGS)
 
 .section .multiboot,"a"
@@ -7,6 +7,10 @@
 .long MULTIBOOT_MAGIC
 .long MULTIBOOT_FLAGS
 .long MULTIBOOT_CHECKSUM
+.long 0
+.long 800
+.long 600
+.long 32
 
 .section .bss
 .align 16
