@@ -130,6 +130,12 @@ bool load_elf(const u8* file,u32 file_size,const char* name,Module* output){
   maps[i].address=total;maps[i].size=s.size;maps[i].loaded=true;total+=s.size;
  }
  if(symtabs!=1u||!total||total>MAX_IMAGE_SIZE)return false;
+ const ElfSection& module_symbols=sections[symtab_index];
+ if(module_symbols.link>=h->section_count||module_symbols.type!=SHT_SYMTAB||
+    module_symbols.entry_size!=sizeof(ElfSymbol)||module_symbols.size%sizeof(ElfSymbol)!=0u||
+    !range_ok(file_size,module_symbols.offset,module_symbols.size)||
+    sections[module_symbols.link].type!=SHT_STRTAB||
+    !range_ok(file_size,sections[module_symbols.link].offset,sections[module_symbols.link].size))return false;
  const u32 pages=(total+4095u)/4096u;
  const u32 base=pmm_alloc_pages(pages);if(!base)return false;
  for(u32 i=0;i<pages*4096u;++i)((u8*)base)[i]=0;
@@ -171,8 +177,8 @@ bool kmod_load(const char* path){
  if(!filesystem_ready()||!path||!*path){console_write_line("kmod: mount FAT32 and provide a module file.");return false;}
  if(loaded_count>=MAX_MODULES){console_write_line("kmod: module table is full.");return false;}
  u32 size=0;if(!filesystem_file_size(path,&size)||size<sizeof(ElfHeader)||size>MAX_FILE_SIZE){console_write_line("kmod: invalid or oversized ELF32 module.");return false;}
- u8* file=(u8*)kmalloc(size);if(!file){console_write_line("kmod: not enough kernel memory.");return false;}
- u32 read=0;const bool read_ok=filesystem_read_file(path,(char*)file,size,&read)&&read==size;
+ u8* file=(u8*)kmalloc(size+1u);if(!file){console_write_line("kmod: not enough kernel memory.");return false;}
+ u32 read=0;const bool read_ok=filesystem_read_file(path,(char*)file,size+1u,&read)&&read==size;
  if(!read_ok){kfree(file);console_write_line("kmod: file read failed.");return false;}
  const char* name=path;for(u32 i=0;path[i];++i)if(path[i]=='/'||path[i]=='\\')name=path+i+1u;
  for(u32 i=0;i<MAX_MODULES;++i)if(modules[i].active&&same_text(modules[i].name,name)){
