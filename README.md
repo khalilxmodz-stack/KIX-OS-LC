@@ -110,7 +110,7 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 
 ## KIX OS 0.13-dev — Terminal GUI, memory safety and kernel modules
 
-- The Multiboot 1 header requests an 800x600x32 VBE framebuffer. When GRUB provides a compatible RGB framebuffer, KIX draws a blue gradient background and a centered translucent terminal panel using a compact 8x8 bitmap font.
+- The Multiboot 1 header requests an 800x600x32 VBE framebuffer. When GRUB provides a compatible 16-bit RGB565, 24-bit RGB or 32-bit RGB framebuffer, KIX draws a blue gradient background, a centered translucent terminal panel and a visible caret using a compact 8x8 bitmap font.
 - VGA text mode remains the fallback for machines or bootloaders that do not provide the requested framebuffer. The graphical layer is software-rendered and does not require a dedicated GPU or a windowing server.
 - The terminal is still the primary shell and remains central to the display; this is not a general-purpose multi-window desktop.
 - The physical memory manager no longer invents a fallback RAM range when the bootloader provides no usable memory information. Boot stops safely if available physical memory is below the minimum needed to continue.
@@ -118,7 +118,7 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 - Modules execute in kernel Ring 0. The current manager supports up to 8 loaded modules, module files up to 512 KiB and a loaded image up to 1 MiB. It is an early trusted-module mechanism, not a security boundary.
 - The exported module API currently provides terminal output, kernel heap allocation/free and uptime ticks. The kmod list, kmod load FILE and kmod unload NAME commands manage modules.
 - scripts/kixmodcc.sh builds a freestanding ELF32 relocatable module. The build creates HELLO.KO, copies it to the FAT32 image, and QEMU smoke tests load, list and unload it.
-- The QEMU boot workflow continues testing the Ring 3 process model, FAT32 writes, DHCP, UDP and TCP alongside the new module load/unload path.
+- The QEMU workflow tests ten concurrently ready Ring 3 processes, module load/unload, FAT32 writes, DHCP, DNS A-record lookup, UDP/TCP and UHCI/EHCI storage. The primary UHCI scenario also attaches a USB keyboard and mouse behind a hub and tests keyboard removal/reconnection.
 
 **Kernel module warning:** a Ring 0 module has full kernel privileges. A buggy or untrusted module can corrupt memory, hang the machine or overwrite storage. Only load modules that you built or inspected and trust.
 
