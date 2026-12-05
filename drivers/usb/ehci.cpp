@@ -336,8 +336,13 @@ bool run_queue(u32 count) {
     if(!stopped)console_write_line("USB EHCI: async schedule failed to stop after transfer.");
     if(!complete) {
         console_write_line("USB EHCI: qTD remained active or transfer halted.");
+        log_hex("USB EHCI: QH current=",transfer_queue.current);
+        log_hex("USB EHCI: QH next=",transfer_queue.next);
         log_hex("USB EHCI: QH token=",qh_token);
+        log_hex("USB EHCI: setup qTD token=",transfer_descriptors[0].token);
+        log_hex("USB EHCI: data qTD token=",transfer_descriptors[1].token);
         log_hex("USB EHCI: final qTD token=",last_token);
+        log_hex("USB EHCI: async head link=",async_queue.horizontal);
         log_hex("USB EHCI: USBSTS=",mmio_read(operational+EHCI_USBSTS));
         log_hex("USB EHCI: USBCMD=",mmio_read(operational+EHCI_USBCMD));
         return false;
