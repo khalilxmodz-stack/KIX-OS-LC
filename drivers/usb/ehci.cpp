@@ -256,7 +256,9 @@ u32 endpoint_characteristics(const UsbDevice& device,u8 endpoint,u16 packet,bool
     if(control)value|=1u<<14;
     value|=((u32)packet&0x7FFu)<<16;
     value|=1u<<15;
-    if(control)value|=1u<<27;
+    // The C bit is only set for full-/low-speed control endpoints behind a
+    // transaction translator; setting it on a high-speed control QH is invalid.
+    if(control&&device.speed!=USB_HIGH)value|=1u<<27;
     value|=4u<<28;
     return value;
 }
