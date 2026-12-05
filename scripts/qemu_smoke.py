@@ -172,13 +172,16 @@ if expect_hid:
         monitor_command("device_del usbkbd")
         if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", prior_disconnected, 5):
             raise SystemExit("QEMU USB HID test: keyboard removal was not detected\n" + log_text()[-7000:])
-        prior_count = count_marker("USB HID device count: 2")
+        prior_connected = count_marker("USB hot-plug: UHCI device connected")
         monitor_command("device_add usb-kbd,id=usbkbd2,bus=uhci.0,port=2.1")
+        if not wait_for_new_marker("USB hot-plug: UHCI device connected", prior_connected, 6):
+            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\\n" + log_text()[-7000:])
+        time.sleep(0.8)
+        prior_count = count_marker("USB HID device count: 2")
         type_command("usb list")
         if not wait_for_new_marker("USB HID device count: 2", prior_count, 7):
-            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\n" + log_text()[-7000:])
-        if not wait_for("USB hot-plug: UHCI device connected", 5):
-            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\n" + log_text()[-7000:])
+            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\\n" + log_text()[-7000:])
+
 
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
