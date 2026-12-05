@@ -15,7 +15,8 @@ u32 cursor_x=0,cursor_y=0,terminal_columns=VGA_WIDTH,terminal_rows=VGA_HEIGHT;
 u8 terminal_color=0x0Bu;
 bool framebuffer_active=false;
 volatile u8* framebuffer=0;
-u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;\nu8 framebuffer_bpp=32u;
+u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;
+u8 framebuffer_bpp=32u;
 u8 red_position=16u,red_size=8u,green_position=8u,green_size=8u,blue_position=0u,blue_size=8u;
 u32 panel_x=0,panel_y=0,panel_width=0,panel_height=0,body_x=0,body_y=0,body_width=0,body_height=0;
 
