@@ -61,14 +61,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.5-qemu-debug
+          name: kix-os-0.9-qemu-debug
           path: qemu-debug.log
           if-no-files-found: ignore
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.5-dev-bios
+          name: kix-os-0.9-dev-bios
           path: |
             build/kernel.elf
             build/HELLO.KX
