@@ -867,7 +867,7 @@ void usb_ehci_poll() {
         asm volatile("":::"memory");
     }
     const u32 now=service_uptime_ticks();
-    if((u32)(now-last_hotplug_tick)>=10u&&!hotplug_rescanning) {
+    if((u32)(now-last_hotplug_tick)>=100u&&!hotplug_rescanning) {
         last_hotplug_tick=now;
         if(get_root_connection_mask()!=root_connect_mask||hub_topology_changed())
             rescan_ehci_topology();
