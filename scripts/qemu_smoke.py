@@ -35,7 +35,7 @@ for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready"):
         raise SystemExit("QEMU smoke test: missing boot marker: " + marker + "\n" + log_text()[-5000:])
 
 if "FAT32: mounted via USB " not in log_text():
-    raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\\n" + log_text()[-5000:])
+    raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\n" + log_text()[-5000:])
 
 if expect_companion:
     for marker in (
@@ -44,7 +44,7 @@ if expect_companion:
         "USB: hub detected, ports=",
     ):
         if marker not in log_text():
-            raise SystemExit("QEMU companion smoke test: missing marker: " + marker + "\\n" + log_text()[-5000:])
+            raise SystemExit("QEMU companion smoke test: missing marker: " + marker + "\n" + log_text()[-5000:])
 
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 for _ in range(100):
@@ -89,7 +89,7 @@ def wait_for_new_marker(marker, previous_count, seconds=8):
     return False
 
 def monitor_command(command):
-    sock.sendall((command + "\\n").encode("ascii"))
+    sock.sendall((command + "\n").encode("ascii"))
     time.sleep(0.35)
     try:
         return sock.recv(4096).decode("latin-1", errors="ignore")
@@ -111,10 +111,10 @@ type_command("spawn hellocpp.kx")
 type_command("ps")
 ready_processes = [
     line for line in log_text().splitlines()
-    if re.search(r"^\\s*\\d+\\s+READY\\s+", line)
+    if re.search(r"^\s*\d+\s+READY\s+", line)
 ]
 if len(ready_processes) < 10:
-    raise SystemExit("QEMU smoke test: process table did not retain ten ready processes\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU smoke test: process table did not retain ten ready processes\n" + log_text()[-7000:])
 type_command("runall")
 deadline = time.monotonic() + 15
 while time.monotonic() < deadline:
@@ -123,7 +123,7 @@ while time.monotonic() < deadline:
         break
     time.sleep(0.1)
 else:
-    raise SystemExit("QEMU smoke test: ten queued Ring 3 programs were not all dispatched\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU smoke test: ten queued Ring 3 programs were not all dispatched\n" + log_text()[-7000:])
 
 type_command("service stop uptime")
 if not wait_for("Service stopped.", 4):
@@ -146,12 +146,12 @@ if not wait_for("Removed.", 4):
 if expect_hid:
     type_command("usb list")
     if not wait_for("USB HID device count: 2", 5):
-        raise SystemExit("QEMU USB HID test: keyboard and mouse were not both enumerated\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU USB HID test: keyboard and mouse were not both enumerated\n" + log_text()[-5000:])
     type_command("usb stats")
     if not wait_for("USB HID reports: Keyboard=", 5):
-        raise SystemExit("QEMU USB HID test: report statistics were unavailable\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU USB HID test: report statistics were unavailable\n" + log_text()[-5000:])
     if not any(re.search(r"USB HID reports: Keyboard=[1-9]", line) for line in log_text().splitlines()):
-        raise SystemExit("QEMU USB HID test: no keyboard interrupt reports were received\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU USB HID test: no keyboard interrupt reports were received\n" + log_text()[-5000:])
     if expect_hid_hotplug:
         # Remove and re-add the keyboard while the shell waits for input.
         monitor_command("device_del usbkbd")
@@ -159,38 +159,38 @@ if expect_hid:
         monitor_command("device_add usb-kbd,id=usbkbd2,bus=uhci.0,port=2.1")
         time.sleep(1.5)
         if "USB hot-plug: UHCI device disconnected" not in log_text():
-            raise SystemExit("QEMU USB HID test: keyboard removal was not detected\\n" + log_text()[-5000:])
+            raise SystemExit("QEMU USB HID test: keyboard removal was not detected\n" + log_text()[-5000:])
         if "USB hot-plug: UHCI device connected" not in log_text():
-            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\\n" + log_text()[-5000:])
+            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\n" + log_text()[-5000:])
         prior = count_marker("USB HID device count: 2")
         type_command("usb list")
         if not wait_for_new_marker("USB HID device count: 2", prior, 5):
-            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\\n" + log_text()[-5000:])
+            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\n" + log_text()[-5000:])
 
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
     if "Ethernet adapter: " not in log_text():
-        raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\n" + log_text()[-5000:])
     type_command("net info")
     if not wait_for("Network driver: ", 4) or not wait_for("MAC:", 4):
-        raise SystemExit("QEMU smoke test: network status command failed\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU smoke test: network status command failed\n" + log_text()[-5000:])
     
     type_command("net dhcp")
     if not wait_for("DHCP: lease acquired:", 8):
-        raise SystemExit("QEMU smoke test: DHCP lease negotiation failed\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU smoke test: DHCP lease negotiation failed\n" + log_text()[-5000:])
     type_command("net dns example.com")
     if not wait_for("DNS: example.com -> ", 8):
-        raise SystemExit("QEMU smoke test: DNS A-record resolution failed\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU smoke test: DNS A-record resolution failed\n" + log_text()[-5000:])
     type_command("net udp 10.0.2.3 53 KIX")
     if not wait_for("UDP: datagram transmitted.", 8):
-        raise SystemExit("QEMU smoke test: UDP datagram transmission failed\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU smoke test: UDP datagram transmission failed\n" + log_text()[-5000:])
     type_command("net tcp connect 10.0.2.3 53")
     if not wait_for("TCP: connection established.", 10):
-        raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\\n" + log_text()[-5000:])
+        raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
     
 type_command("pci")
 if not wait_for("VENDOR DEVICE", 4):
-    raise SystemExit("QEMU smoke test: PCI inventory command failed\\n" + log_text()[-5000:])
+    raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
 
 print("QEMU smoke test passed: Ring 3 contexts, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, UDP and TCP." if not usb_only else "."))
 sock.close()
