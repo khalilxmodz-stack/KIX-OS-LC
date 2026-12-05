@@ -12,7 +12,7 @@ u32 cursor_x=0,cursor_y=0,terminal_columns=VGA_WIDTH,terminal_rows=VGA_HEIGHT;
 u8 terminal_color=0x0Bu;
 bool framebuffer_active=false;
 volatile u8* framebuffer=0;
-u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;
+u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;\nu8 framebuffer_bpp=32u;
 u8 red_position=16u,red_size=8u,green_position=8u,green_size=8u,blue_position=0u,blue_size=8u;
 u32 panel_x=0,panel_y=0,panel_width=0,panel_height=0,body_x=0,body_y=0,body_width=0,body_height=0;
 
@@ -37,16 +37,21 @@ u32 pack_rgb(u8 r,u8 g,u8 b){
 }
 void put_pixel(u32 x,u32 y,u32 color){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
- volatile u32* pixel=(volatile u32*)(framebuffer+y*framebuffer_pitch+x*4u);*pixel=color;
+ volatile u8* pixel=framebuffer+y*framebuffer_pitch+x*(framebuffer_bpp/8u);
+ if(framebuffer_bpp==24u){pixel[0]=(u8)color;pixel[1]=(u8)(color>>8);pixel[2]=(u8)(color>>16);}
+ else *((volatile u32*)pixel)=color;
 }
 void blend_pixel(u32 x,u32 y,u8 r,u8 g,u8 b,u8 alpha){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
- volatile u32* pixel=(volatile u32*)(framebuffer+y*framebuffer_pitch+x*4u);
- const u32 old=*pixel,inv=255u-alpha;
+ volatile u8* pixel=framebuffer+y*framebuffer_pitch+x*(framebuffer_bpp/8u);
+ const u32 old=framebuffer_bpp==24u?((u32)pixel[0]|((u32)pixel[1]<<8)|((u32)pixel[2]<<16)):*((volatile u32*)pixel);
+ const u32 inv=255u-alpha;
  const u8 nr=(u8)(((u32)r*alpha+(u32)unpack_channel(old,red_size,red_position)*inv)/255u);
  const u8 ng=(u8)(((u32)g*alpha+(u32)unpack_channel(old,green_size,green_position)*inv)/255u);
  const u8 nb=(u8)(((u32)b*alpha+(u32)unpack_channel(old,blue_size,blue_position)*inv)/255u);
- *pixel=pack_rgb(nr,ng,nb);
+ const u32 packed=pack_rgb(nr,ng,nb);
+ if(framebuffer_bpp==24u){pixel[0]=(u8)packed;pixel[1]=(u8)(packed>>8);pixel[2]=(u8)(packed>>16);}
+ else *((volatile u32*)pixel)=packed;
 }
 void fill_rect(u32 x,u32 y,u32 width,u32 height,u32 color){
  if(!framebuffer_active)return;
@@ -148,7 +153,14 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  const u32 fb_low=read_le32(info+88u),fb_high=read_le32(info+92u);
  const u32 pitch=read_le32(info+96u),width=read_le32(info+100u),height=read_le32(info+104u);
  const u8 bpp=info[108u],type=info[109u];
- if(fb_high||!fb_low||!width||!height||bpp!=32u||type!=1u||pitch<width*4u||(pitch&3u)){
+ if(fb_high||!fb_low||!width||!height||(bpp!=24u&&bpp!=32u)||type!=1u||pitch<width*(u32)(bpp/8u)){
+  console_write("GUI FB: width=");console_write_number(width);
+  console_write(" height=");console_write_number(height);
+  console_write(" pitch=");console_write_number(pitch);
+  console_write(" bpp=");console_write_number(bpp);
+  console_write(" type=");console_write_number(type);
+  console_write(" addr=");console_write_hex(fb_low);
+  console_write_line("");
   console_write_line("GUI: unsupported framebuffer format; using VGA fallback.");
   return false;
  }
@@ -162,9 +174,12 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
   console_write_line("GUI: framebuffer mapping failed; using VGA fallback.");
   return false;
  }
- framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;
+ framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;framebuffer_bpp=bpp;
  red_position=info[110u];red_size=info[111u];green_position=info[112u];green_size=info[113u];blue_position=info[114u];blue_size=info[115u];
- if(red_size==0u||green_size==0u||blue_size==0u||red_position+red_size>32u||green_position+green_size>32u||blue_position+blue_size>32u){framebuffer=0;return false;}
+ if(red_size==0u||green_size==0u||blue_size==0u||red_position+red_size>bpp||green_position+green_size>bpp||blue_position+blue_size>bpp){
+  console_write_line("GUI: invalid RGB masks; using VGA fallback.");
+  framebuffer=0;framebuffer_active=false;return false;
+ }
  framebuffer_active=true;
  panel_width=(framebuffer_width*88u)/100u;panel_height=(framebuffer_height*82u)/100u;
  if(panel_width>1120u)panel_width=1120u;if(panel_height>820u)panel_height=820u;
@@ -208,6 +223,15 @@ void console_backspace(){
  if(cursor_x==0u){if(cursor_y==0u)return;--cursor_y;cursor_x=terminal_columns-1u;}
  else --cursor_x;
  cells[cursor_y*MAX_COLUMNS+cursor_x]={' ',terminal_color};render_cell(cursor_x,cursor_y);update_hardware_cursor();
+}
+void console_write_number(u32 value){
+ char digits[11];u32 count=0;if(!value){console_put_char('0');return;}
+ while(value&&count<sizeof(digits)){digits[count++]=(char)('0'+value%10u);value/=10u;}
+ while(count)console_put_char(digits[--count]);
+}
+void console_write_hex(u32 value){
+ const char digits[]="0123456789ABCDEF";console_write("0x");
+ for(i32 shift=28;shift>=0;shift-=4)console_put_char(digits[(value>>(u32)shift)&15u]);
 }
 void console_write(const char* text){if(!text)return;while(*text)console_put_char(*text++);}
 void console_write_line(const char* text){console_write(text);console_put_char('\n');}
