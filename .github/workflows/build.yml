@@ -37,6 +37,7 @@ jobs:
 
       - name: QEMU USB and native-program smoke test
         run: |
+          sudo chown -R "$(id -u):$(id -g)" build
           rm -f qemu-monitor.sock qemu-debug.log
           qemu-system-i386 \
             -machine pc -m 128M \
