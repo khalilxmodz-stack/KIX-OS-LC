@@ -43,8 +43,8 @@ bool paging_map_mmio(u32 physical,u32 length,u32* virtual_address){
     const u32 physical_base=physical&0xFFFFF000u;
     const u32 virtual_base=MMIO_BASE+mmio_pages_used*PAGE_SIZE;
     u32* table=(u32*)mmio_page_table;
+    for(u32 i=0;i<pages;++i)if(table[mmio_pages_used+i]&PAGE_PRESENT)return false;
     for(u32 i=0;i<pages;++i){
-        if(table[mmio_pages_used+i]&PAGE_PRESENT)return false;
         table[mmio_pages_used+i]=(physical_base+i*PAGE_SIZE)|PAGE_PRESENT|PAGE_WRITABLE|0x010u|0x008u;
         invalidate(virtual_base+i*PAGE_SIZE);
     }
