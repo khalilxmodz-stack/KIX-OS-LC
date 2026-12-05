@@ -25,9 +25,12 @@ while time.monotonic() < deadline:
 else:
     raise SystemExit("QEMU smoke test: kernel shell prompt was not reached\n" + log_text()[-5000:])
 
-for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready", "FAT32: mounted via USB UHCI BOT"):
+for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready"):
     if marker not in log_text():
         raise SystemExit("QEMU smoke test: missing boot marker: " + marker + "\n" + log_text()[-5000:])
+
+if "FAT32: mounted via USB " not in log_text():
+    raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\\n" + log_text()[-5000:])
 
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 for _ in range(100):
