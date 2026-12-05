@@ -100,11 +100,6 @@ namespace {
         }
     }
 
-    void print_prompt() {
-        console_write("KIX:");
-        console_write(filesystem_current_path());
-        console_write("> ");
-    }
 }
 
 void shell_execute(char* command_line) {
