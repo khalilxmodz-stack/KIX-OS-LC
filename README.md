@@ -66,6 +66,23 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 
 The IPv4 address, mask and gateway are configured manually and are not persistent across reboot. Networking is an initial wired-Ethernet implementation, not a complete Internet stack.
 
+## KIX OS 0.10-dev — Process contexts, transport networking and drivers
+
+- Process states now include READY, RUNNING, BLOCKED and EXITED.
+- A process can block for a number of PIT ticks through the Ring 3 API; the timer wakes it and the scheduler resumes its saved interrupt context.
+- The program API adds cooperative yield and sleep calls. The C++ sample exercises both paths in QEMU.
+- The scheduler keeps the shell suspended while all scheduled processes are temporarily sleeping, then resumes them when the timer wakes them.
+- The common driver manager now starts storage and network backends. ATA PIO and UHCI USB storage are discovered through the same startup path and block initialization is idempotent.
+- PCI enumeration records six BAR resources and interrupt routing information, supports class-based matching, and exposes a pci inventory command.
+- The UHCI driver uses the shared PCI inventory to locate class 0C/03/00 controllers.
+- The RTL8139 driver recognizes several compatible PCI vendor/device IDs.
+- UDP adds checksum validation, datagram transmission and a one-packet receive buffer.
+- TCP adds a minimal outbound client with SYN/SYN-ACK establishment, ACK tracking, payload send/receive and connection close states.
+- DHCP performs DISCOVER, OFFER, REQUEST and ACK negotiation and applies the leased IPv4 address, subnet mask, gateway and DNS server in RAM.
+- QEMU CI tests Ring 3 sleep/yield, DHCP leasing, UDP transmission, TCP connection establishment and PCI inventory.
+
+**Transport limitations:** TCP is an early outbound client, not a complete general-purpose TCP implementation. It does not yet provide listening sockets, retransmission queues, congestion control, full flow control, or a socket API for Ring 3 programs. UDP receive buffering is intentionally small. DHCP lease renewal/rebinding and persistent configuration are not implemented. Networking still requires a supported wired RTL8139-family adapter.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -119,7 +136,7 @@ This is an actively developed hobby operating system, not a production-secure ge
 - USB currently targets UHCI 1.1 mass-storage devices; OHCI, EHCI, xHCI and USB hubs are not implemented.
 - ATA is polling PIO with LBA28; DMA and LBA48 are not implemented.
 - FAT32 uses 8.3 short names; VFAT long filenames, Unicode names and journaling are not implemented.
-- Networking currently supports RTL8139 wired Ethernet, ARP, static IPv4 and ICMP only. DHCP, DNS, TCP, UDP, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
+- Networking currently supports RTL8139-family wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. DNS client queries, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
 - PCI discovery is implemented, but there is not yet a complete plug-and-play driver model for every existing hardware driver.
 - The GUI, OpenGL, Vulkan and Java/JVM are future optional projects and are not implemented in this development build.
 
