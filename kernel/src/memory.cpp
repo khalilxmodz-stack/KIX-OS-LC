@@ -160,7 +160,7 @@ namespace {
                         if (modules[i].string != 0) {
                             const char* text = (const char*)modules[i].string;
                             u32 length = 0;
-                            while (length < 4096u && text[length] != '\\0') {
+                            while (length < 4096u && text[length] != '\0') {
                                 ++length;
                             }
                             reserve_range(modules[i].string, length + 1u);
@@ -171,7 +171,7 @@ namespace {
                 if ((info->flags & (1u << 2)) != 0 && info->command_line != 0) {
                     const char* text = (const char*)info->command_line;
                     u32 length = 0;
-                    while (length < 4096u && text[length] != '\\0') {
+                    while (length < 4096u && text[length] != '\0') {
                         ++length;
                     }
                     reserve_range(info->command_line, length + 1u);
