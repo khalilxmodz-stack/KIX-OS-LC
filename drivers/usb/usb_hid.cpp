@@ -159,7 +159,3 @@ void usb_hid_list() {
     }
     if(!usb_hid_device_count())console_write_line("No USB boot-protocol HID devices.");
 }
-void usb_poll() {
-    usb_ehci_poll();
-    usb_uhci_poll();
-}
