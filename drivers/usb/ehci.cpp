@@ -31,7 +31,8 @@ const u32 PORT_OWNER=1u<<13;
 const u32 PORT_CHANGE=(1u<<1)|(1u<<3)|(1u<<5);
 const u32 MAX_DEVICES=16u;
 const u32 MAX_DESCRIPTOR=512u;
-const u32 USB_TIMEOUT=5000000u;
+const u32 USB_TIMEOUT_SPINS=250000000u;
+const u32 USB_TIMEOUT_TICKS=100u;
 const u32 CBW_SIGNATURE=0x43425355u;
 const u32 CSW_SIGNATURE=0x53425355u;
 
@@ -322,9 +323,13 @@ bool run_queue(u32 count) {
         log_hex("USB EHCI: USBSTS=",mmio_read(operational+EHCI_USBSTS));
         return false;
     }
-    for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
+    const u32 transfer_started=service_uptime_ticks();
+    for(u32 spin=0;spin<USB_TIMEOUT_SPINS;++spin) {
         if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
         if(transfer_queue.token&0x7Cu)break;
+        // Give the controller model/hardware enough real time to service the
+        // asynchronous schedule; a tight polling loop can starve emulators.
+        if((u32)(service_uptime_ticks()-transfer_started)>=USB_TIMEOUT_TICKS)break;
         if(!(spin&0x3FFu))pause_cpu();
     }
     const u32 qh_token=transfer_queue.token;
@@ -339,6 +344,7 @@ bool run_queue(u32 count) {
         log_hex("USB EHCI: QH current=",transfer_queue.current);
         log_hex("USB EHCI: QH next=",transfer_queue.next);
         log_hex("USB EHCI: QH token=",qh_token);
+        log_hex("USB EHCI: transfer elapsed PIT ticks=",(u32)(service_uptime_ticks()-transfer_started));
         log_hex("USB EHCI: setup qTD token=",transfer_descriptors[0].token);
         log_hex("USB EHCI: data qTD token=",transfer_descriptors[1].token);
         log_hex("USB EHCI: final qTD token=",last_token);
