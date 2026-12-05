@@ -10,4 +10,9 @@ u32 rtl8139_rx_packets();
 u32 rtl8139_rx_errors();
 u32 rtl8139_tx_packets();
 u32 rtl8139_tx_errors();
+u8 rtl8139_command_status();
+u16 rtl8139_rx_buffer_address();
+u16 rtl8139_interrupt_status();
+u32 rtl8139_rx_config();
+u32 rtl8139_rx_missed();
 #endif
