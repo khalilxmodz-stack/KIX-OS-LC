@@ -37,7 +37,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.1-bios
+          name: kix-os-0.2-dev-bios
           path: |
             build/kernel.elf
             build/kix-os.iso
