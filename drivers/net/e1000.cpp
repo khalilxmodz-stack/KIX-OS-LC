@@ -2,6 +2,7 @@
 #include "pci.hpp"
 #include "memory.hpp"
 #include "console.hpp"
+#include "paging.hpp"
 extern void network_receive_frame(const u8* frame,u32 length);
 namespace {
 const u32 RX_COUNT=32u,TX_COUNT=8u,MAX_FRAME=1536u;
@@ -12,14 +13,12 @@ const u32 TDBAL=0x3800u,TDBAH=0x3804u,TDLEN=0x3808u,TDH=0x3810u,TDT=0x3818u;
 const u32 RAL=0x5400u,RAH=0x5404u;
 struct __attribute__((packed,aligned(16))) RxDescriptor {u32 address_low,address_high;u16 length,checksum;u8 status,errors;u16 special;};
 struct __attribute__((packed,aligned(16))) TxDescriptor {u32 address_low,address_high;u16 length;u8 checksum_offset,command,status,checksum_start;u16 special;};
-u16 io_base=0;
+u32 mmio_base=0;
 u32 rx_ring=0,tx_ring=0,rx_buffers=0,tx_buffers=0,rx_index=0,tx_index=0;
 u8 mac_address[6];bool ready=false;
 u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;
-inline void out32(u16 port,u32 value){asm volatile("outl %0,%1"::"a"(value),"Nd"(port):"memory");}
-inline u32 in32(u16 port){u32 value;asm volatile("inl %1,%0":"=a"(value):"Nd"(port):"memory");return value;}
-u32 reg_read(u32 reg){out32(io_base,reg);return in32((u16)(io_base+4u));}
-void reg_write(u32 reg,u32 value){out32(io_base,reg);out32((u16)(io_base+4u),value);}
+u32 reg_read(u32 reg){return *(volatile u32*)(mmio_base+reg);}
+void reg_write(u32 reg,u32 value){*(volatile u32*)(mmio_base+reg)=value;}
 volatile RxDescriptor* rx_desc(){return (volatile RxDescriptor*)rx_ring;}
 volatile TxDescriptor* tx_desc(){return (volatile TxDescriptor*)tx_ring;}
 void release_dma(){
@@ -43,23 +42,26 @@ bool reset_device(){
 }
 }
 bool e1000_init(){
- ready=false;io_base=0;rx_index=tx_index=0;rx_packets=rx_errors=tx_packets=tx_errors=0;
+ ready=false;mmio_base=0;rx_index=tx_index=0;rx_packets=rx_errors=tx_packets=tx_errors=0;
  PciDevice device;bool found=false;
  const u16 ids[][2]={{0x8086u,0x100Eu},{0x8086u,0x100Fu},{0x8086u,0x1010u}};
  for(u32 i=0;i<sizeof(ids)/sizeof(ids[0]);++i)if(pci_find_device(ids[i][0],ids[i][1],&device)){found=true;break;}
  if(!found)return false;
- // 82540EM exposes the legacy indexed I/O register window through BAR1.
- if(!(device.bars[1]&1u))return false;
- const u32 base=device.bars[1]&~3u;if(!base||base>0xFFFCu)return false;io_base=(u16)base;
+ // 82540EM uses memory-mapped registers through PCI BAR0.
+ if(device.bars[0]&1u)return false;
+ const u32 bar_type=(device.bars[0]>>1)&3u;
+ if(bar_type==2u)return false; // 64-bit BARs are not implemented by this 32-bit driver.
+ const u32 physical_base=device.bars[0]&~0x0Fu;
+ if(!physical_base||!paging_map_mmio(physical_base,0x20000u,&mmio_base))return false;
  const u16 command=(u16)pci_config_read32(&device,0x04u);
- pci_config_write16(&device,0x04u,(u16)(command|0x0005u));
- if(!reset_device()){io_base=0;console_write_line("Intel e1000: reset timed out.");return false;}
- if(!allocate_dma()){io_base=0;console_write_line("Intel e1000: DMA allocation failed.");return false;}
+ pci_config_write16(&device,0x04u,(u16)(command|0x0006u));
+ if(!reset_device()){mmio_base=0;console_write_line("Intel e1000: reset timed out.");return false;}
+ if(!allocate_dma()){mmio_base=0;console_write_line("Intel e1000: DMA allocation failed.");return false;}
  const u32 low=reg_read(RAL),high=reg_read(RAH);
  mac_address[0]=(u8)low;mac_address[1]=(u8)(low>>8);mac_address[2]=(u8)(low>>16);mac_address[3]=(u8)(low>>24);
  mac_address[4]=(u8)high;mac_address[5]=(u8)(high>>8);
  bool valid=false;for(u32 i=0;i<6u;++i)if(mac_address[i])valid=true;
- if(!valid){release_dma();io_base=0;console_write_line("Intel e1000: MAC address unavailable.");return false;}
+ if(!valid){release_dma();mmio_base=0;console_write_line("Intel e1000: MAC registers returned zero.");return false;}
  for(u32 i=0;i<RX_COUNT;++i){volatile RxDescriptor& d=rx_desc()[i];d.address_low=rx_buffers+i*4096u;d.address_high=0;d.length=d.checksum=d.special=0;d.status=d.errors=0;}
  for(u32 i=0;i<TX_COUNT;++i){volatile TxDescriptor& d=tx_desc()[i];d.address_low=tx_buffers+i*4096u;d.address_high=0;d.length=0;d.checksum_offset=d.command=d.checksum_start=0;d.status=1;d.special=0;}
  reg_write(IMC,0xFFFFFFFFu);reg_write(RCTL,0u);reg_write(TCTL,0u);
