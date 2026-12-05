@@ -72,7 +72,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is a lightweight, open and extensible x86 operating system.");console_write_line("Terminal-first by design; a blue minimal GUI is a future optional layer.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.10-dev (process contexts, TCP/UDP/DHCP, PCI driver manager)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.12-dev (EHCI USB 2.0, UHCI/EHCI hubs, FAT32 BOT, networking)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
