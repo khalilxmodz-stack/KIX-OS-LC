@@ -23,6 +23,7 @@ namespace {
     AtaDevice devices[4];
     int active_device = -1;
     bool using_usb = false;
+    bool block_initialized = false;
 
     inline u8 inb(u16 port) {
         u8 value;
@@ -123,10 +124,12 @@ namespace {
 }
 
 bool block_init() {
+    if (block_initialized) return using_usb || active_device >= 0;
     active_device = -1;
     using_usb = false;
     if (usb_mass_storage_init()) {
         using_usb = true;
+        block_initialized = true;
         return true;
     }
     devices[0] = {PRIMARY_BASE, PRIMARY_CONTROL, 0, 0, false};
@@ -139,6 +142,7 @@ bool block_init() {
             return true;
         }
     }
+    block_initialized = true;
     return false;
 }
 
