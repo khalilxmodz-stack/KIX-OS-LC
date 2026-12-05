@@ -182,5 +182,11 @@ void usb_hid_list() {
         console_put_char((char)('0'+(d.endpoint&15u)));
         console_write_line("");
     }
-    if(!usb_hid_device_count())console_write_line("No USB boot-protocol HID devices.");
+    const u32 count=usb_hid_device_count();
+    console_write("USB HID device count: ");
+    char digits[4];u32 n=0,value=count;
+    if(!value)console_put_char('0');
+    else {while(value&&n<3u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    console_write_line("");
+    if(!count)console_write_line("No USB boot-protocol HID devices.");
 }
