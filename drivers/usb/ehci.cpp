@@ -1,0 +1,553 @@
+#include "block.hpp"
+#include "console.hpp"
+#include "memory.hpp"
+#include "paging.hpp"
+#include "pci.hpp"
+#include "types.hpp"
+
+namespace {
+const u32 EHCI_CAP_LENGTH=0x00u;
+const u32 EHCI_HCSPARAMS=0x04u;
+const u32 EHCI_HCCPARAMS=0x08u;
+const u32 EHCI_USBCMD=0x00u;
+const u32 EHCI_USBSTS=0x04u;
+const u32 EHCI_USBINTR=0x08u;
+const u32 EHCI_FRINDEX=0x0Cu;
+const u32 EHCI_CTRLDSSEGMENT=0x10u;
+const u32 EHCI_ASYNCLISTADDR=0x18u;
+const u32 EHCI_CONFIGFLAG=0x40u;
+const u32 EHCI_PORTSC=0x44u;
+const u32 CMD_RUN=1u<<0;
+const u32 CMD_RESET=1u<<1;
+const u32 CMD_ASYNC_ENABLE=1u<<5;
+const u32 STS_HALTED=1u<<12;
+const u32 STS_ASYNC=1u<<15;
+const u32 PORT_CONNECT=1u<<0;
+const u32 PORT_ENABLE=1u<<2;
+const u32 PORT_RESET=1u<<8;
+const u32 PORT_POWER=1u<<12;
+const u32 PORT_OWNER=1u<<13;
+const u32 PORT_CHANGE=(1u<<1)|(1u<<3)|(1u<<5);
+const u32 MAX_DEVICES=16u;
+const u32 MAX_DESCRIPTOR=512u;
+const u32 USB_TIMEOUT=5000000u;
+const u32 CBW_SIGNATURE=0x43425355u;
+const u32 CSW_SIGNATURE=0x53425355u;
+
+enum UsbSpeed { USB_FULL=0, USB_LOW=1, USB_HIGH=2 };
+
+struct __attribute__((packed)) SetupPacket {
+    u8 request_type, request;
+    u16 value, index, length;
+};
+struct __attribute__((packed)) CommandBlockWrapper {
+    u32 signature, tag, transfer_length;
+    u8 flags, lun, command_length, command[16];
+};
+struct __attribute__((aligned(32))) QueueTransferDescriptor {
+    u32 next, alternate;
+    volatile u32 token;
+    u32 buffer[5];
+};
+struct __attribute__((aligned(32))) QueueHead {
+    volatile u32 horizontal, endpoint_characteristics, endpoint_capabilities;
+    volatile u32 current, next, alternate, token;
+    volatile u32 buffer[5];
+};
+struct UsbDevice {
+    u8 address, speed, max_packet_zero, tt_hub, tt_port;
+    u8 bulk_in, bulk_out;
+    u16 bulk_in_packet, bulk_out_packet;
+    u8 toggle_in, toggle_out;
+    bool is_hub, is_storage;
+    u8 configuration, hub_ports;
+    u16 vendor, product;
+    u32 sectors;
+};
+
+volatile u32* registers=0;
+u32 operational=0, port_count=0;
+QueueHead async_queue __attribute__((aligned(32)));
+QueueTransferDescriptor transfer_descriptors[3] __attribute__((aligned(32)));
+SetupPacket setup_packet __attribute__((aligned(16)));
+u8 descriptor[MAX_DESCRIPTOR] __attribute__((aligned(4096)));
+u8 hub_descriptor[16] __attribute__((aligned(16)));
+u8 port_status[4] __attribute__((aligned(16)));
+u8 capacity_data[8] __attribute__((aligned(16)));
+u8 csw_data[16] __attribute__((aligned(16)));
+u8 cbw_data[32] __attribute__((aligned(16)));
+u8 sector_bounce[512] __attribute__((aligned(4096)));
+UsbDevice devices[MAX_DEVICES];
+u32 device_count=0, next_address=1, storage_index=0xFFFFFFFFu, command_tag=1;
+u32 storage_sectors=0;
+bool controller_ready=false, storage_ready=false;
+
+inline u32 mmio_read(u32 offset) {
+    return registers[offset/4u];
+}
+inline void mmio_write(u32 offset,u32 value) {
+    registers[offset/4u]=value;
+}
+inline void pause_cpu() { asm volatile("pause"); }
+void clear_memory(void* ptr,u32 size) {
+    u8* p=(u8*)ptr;for(u32 i=0;i<size;++i)p[i]=0;
+}
+u16 get16(const u8* p) { return (u16)p[0]|((u16)p[1]<<8); }
+u32 get32(const u8* p) {
+    return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);
+}
+u32 physical(const void* p) { return (u32)p; }
+
+bool wait_microframes(u32 count) {
+    if(!controller_ready)return false;
+    u32 previous=mmio_read(operational+EHCI_FRINDEX)&0x3FFFu;
+    u32 elapsed=0;
+    const u32 limit=count*20000u+1000000u;
+    for(u32 spin=0;spin<limit;++spin) {
+        const u32 current=mmio_read(operational+EHCI_FRINDEX)&0x3FFFu;
+        elapsed+=(current-previous)&0x3FFFu;
+        previous=current;
+        if(elapsed>=count)return true;
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    return false;
+}
+bool wait_ms(u32 milliseconds) { return wait_microframes(milliseconds*8u); }
+
+bool take_bios_ownership(const PciDevice& pci,u32 hccparams) {
+    u32 capability=(hccparams>>8)&0xFFu;
+    for(u32 guard=0;capability&&guard<32u;++guard) {
+        const u32 header=pci_config_read32(&pci,(u8)capability);
+        const u8 id=(u8)header;
+        if(id==1u) {
+            const u16 ownership=(u16)(header>>16);
+            pci_config_write16(&pci,(u8)(capability+2u),(u16)(ownership|0x0100u));
+            bool released=false;
+            for(u32 spin=0;spin<2000000u;++spin) {
+                if(!(pci_config_read32(&pci,(u8)capability)&(1u<<16))) {
+                    released=true;break;
+                }
+                if(!(spin&0x3FFu))pause_cpu();
+            }
+            if(!released) {
+                console_write_line("USB EHCI: firmware did not release controller ownership.");
+                return false;
+            }
+            pci_config_write16(&pci,(u8)(capability+4u),0u);
+            return true;
+        }
+        capability=(header>>8)&0xFFu;
+    }
+    return true;
+}
+
+bool find_controller(u32* bar_out,u32* hcs_out,u32* hcc_out) {
+    for(u32 i=0;i<pci_device_count();++i) {
+        PciDevice pci;
+        if(!pci_device_at(i,&pci))continue;
+        if(pci.class_code!=0x0Cu||pci.subclass!=0x03u||pci.programming_interface!=0x20u)continue;
+        const u32 bar=pci.bars[0];
+        if(!bar||(bar&1u)||((bar>>1)&3u)==2u)continue;
+        const u32 physical_bar=bar&0xFFFFFFF0u;
+        if(!physical_bar)continue;
+        const u32 command=pci_config_read32(&pci,0x04u);
+        pci_config_write16(&pci,0x04u,(u16)(command|0x0006u));
+        u32 virtual_bar=0;
+        if(!paging_map_mmio(physical_bar,0x1000u,&virtual_bar)) {
+            console_write_line("USB EHCI: could not map controller MMIO.");
+            continue;
+        }
+        registers=(volatile u32*)virtual_bar;
+        const u32 cap_length=*(volatile u8*)((u8*)registers+EHCI_CAP_LENGTH);
+        if(cap_length<0x10u||cap_length>0x40u)continue;
+        operational=virtual_bar+cap_length;
+        const u32 hcs=mmio_read(virtual_bar+EHCI_HCSPARAMS);
+        const u32 hcc=mmio_read(virtual_bar+EHCI_HCCPARAMS);
+        if(!take_bios_ownership(pci,hcc))continue;
+        *bar_out=physical_bar;*hcs_out=hcs;*hcc_out=hcc;
+        return true;
+    }
+    return false;
+}
+
+bool start_controller(u32 hcsparams) {
+    u32 command=mmio_read(operational+EHCI_USBCMD);
+    mmio_write(operational+EHCI_USBCMD,command&~CMD_RUN);
+    bool halted=false;
+    for(u32 spin=0;spin<2000000u;++spin) {
+        if(mmio_read(operational+EHCI_USBSTS)&STS_HALTED) { halted=true;break; }
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    if(!halted)return false;
+    mmio_write(operational+EHCI_USBCMD,CMD_RESET);
+    bool reset=false;
+    for(u32 spin=0;spin<2000000u;++spin) {
+        if(!(mmio_read(operational+EHCI_USBCMD)&CMD_RESET)) { reset=true;break; }
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    if(!reset)return false;
+    mmio_write(operational+EHCI_USBINTR,0u);
+    mmio_write(operational+EHCI_USBSTS,0x3Fu);
+    mmio_write(operational+EHCI_CTRLDSSEGMENT,0u);
+    mmio_write(operational+0x14u,0u);
+    clear_memory(&async_queue,sizeof(async_queue));
+    async_queue.horizontal=physical(&async_queue)|0x02u;
+    async_queue.endpoint_characteristics=(1u<<15)|(2u<<12)|(1u<<14)|(64u<<16)|(4u<<28);
+    async_queue.endpoint_capabilities=1u<<30;
+    mmio_write(operational+EHCI_ASYNCLISTADDR,physical(&async_queue));
+    mmio_write(operational+EHCI_CONFIGFLAG,1u);
+    controller_ready=true;
+    mmio_write(operational+EHCI_USBCMD,CMD_RUN|CMD_ASYNC_ENABLE);
+    bool running=false;
+    for(u32 spin=0;spin<2000000u;++spin) {
+        const u32 status=mmio_read(operational+EHCI_USBSTS);
+        if(!(status&STS_HALTED)&&(status&STS_ASYNC)) { running=true;break; }
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    if(!running) { controller_ready=false;return false; }
+    port_count=hcsparams&0x0Fu;
+    if(!port_count||port_count>15u) { controller_ready=false;return false; }
+    if(hcsparams&(1u<<4)) {
+        for(u32 p=0;p<port_count;++p) {
+            const u32 offset=EHCI_PORTSC+p*4u;
+            u32 value=mmio_read(operational+offset);
+            value&=~(PORT_RESET|PORT_OWNER);
+            value|=PORT_POWER|(value&PORT_CHANGE);
+            mmio_write(operational+offset,value);
+        }
+    }
+    wait_ms(100u);
+    return true;
+}
+
+u32 endpoint_characteristics(const UsbDevice& device,u8 endpoint,u16 packet,bool control) {
+    u32 speed=device.speed==USB_HIGH?2u:(device.speed==USB_LOW?1u:0u);
+    u32 value=(u32)(device.address&0x7Fu)|((u32)(endpoint&15u)<<8)|(speed<<12);
+    value|=1u<<14;
+    value|=((u32)packet&0x7FFu)<<16;
+    if(control)value|=1u<<27;
+    value|=4u<<28;
+    return value;
+}
+u32 endpoint_capabilities(const UsbDevice& device) {
+    if(device.speed==USB_HIGH)return 1u<<30;
+    if(!device.tt_hub||!device.tt_port)return 0u;
+    return 0x01u|(0x1Cu<<8)|((u32)(device.tt_hub&0x7Fu)<<16)|
+           ((u32)(device.tt_port&0x7Fu)<<23)|(1u<<30);
+}
+bool fill_qtd(QueueTransferDescriptor& qtd,u8 pid,void* buffer,u32 length,u8 toggle,bool ioc) {
+    clear_memory(&qtd,sizeof(qtd));
+    qtd.next=1u;qtd.alternate=1u;
+    if(length>0x7FFFu)return false;
+    if(length) {
+        const u32 address=physical(buffer);
+        const u32 first=address&0xFFFFF000u;
+        const u32 last=(address+length-1u)&0xFFFFF000u;
+        if((last-first)/4096u>4u)return false;
+        for(u32 i=0;i<5u;++i) {
+            const u32 page=first+i*4096u;
+            qtd.buffer[i]=(i<=(last-first)/4096u)?page:0u;
+        }
+        qtd.buffer[0]=address;
+    }
+    qtd.token=(1u<<7)|(3u<<10)|((u32)(pid&3u)<<8)|
+              ((length&0x7FFFu)<<16)|((u32)(toggle&1u)<<31)|(ioc?1u<<15:0u);
+    return true;
+}
+bool run_queue(u32 count) {
+    if(!controller_ready||!count||count>3u)return false;
+    asm volatile("":::"memory");
+    async_queue.current=0u;
+    async_queue.next=physical(&transfer_descriptors[0]);
+    async_queue.alternate=1u;
+    async_queue.token=0u;
+    bool complete=false;
+    for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
+        if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    asm volatile("":::"memory");
+    async_queue.next=1u;
+    if(!complete)return false;
+    const u32 token=transfer_descriptors[count-1u].token;
+    if(token&0x7Cu)return false;
+    return true;
+}
+
+bool control_transfer(const UsbDevice& device,const SetupPacket& setup,void* data,u32 length,bool input,u32* actual_out) {
+    if(length>MAX_DESCRIPTOR||setup.length!=length||!device.max_packet_zero)return false;
+    setup_packet=setup;
+    const u8 data_pid=input?1u:0u;
+    const u8 status_pid=(!length||input)?1u:0u;
+    const u32 setup_phys=physical(&setup_packet);
+    if(!fill_qtd(transfer_descriptors[0],2u,(void*)setup_phys,8u,0u,false))return false;
+    u32 count=1u;
+    if(length) {
+        if(!fill_qtd(transfer_descriptors[1],data_pid,data,length,1u,false))return false;
+        transfer_descriptors[1].alternate=physical(&transfer_descriptors[2]);
+        transfer_descriptors[0].next=physical(&transfer_descriptors[1]);
+        count=2u;
+    }
+    if(!fill_qtd(transfer_descriptors[2],status_pid,0,0u,1u,true))return false;
+    if(count==1u)transfer_descriptors[0].next=physical(&transfer_descriptors[2]);
+    async_queue.endpoint_characteristics=endpoint_characteristics(device,0u,device.max_packet_zero,true);
+    async_queue.endpoint_capabilities=endpoint_capabilities(device);
+    if(!run_queue(count+1u))return false;
+    if(actual_out) {
+        if(!length)*actual_out=0;
+        else *actual_out=length-((transfer_descriptors[1].token>>16)&0x7FFFu);
+    }
+    return true;
+}
+
+bool control_request(const UsbDevice& device,u8 type,u8 request,u16 value,u16 index,void* data,u16 length,bool input) {
+    SetupPacket setup={type,request,value,index,length};
+    u32 actual=0;
+    if(!control_transfer(device,setup,data,length,input,&actual))return false;
+    return actual==length;
+}
+
+bool bulk_transfer(UsbDevice& device,u8 endpoint,u16 packet,void* data,u32 length,bool input,u32* actual_out) {
+    if(!packet||packet>512u||length>0x7FFFu)return false;
+    const u8 toggle=input?device.toggle_in:device.toggle_out;
+    if(!fill_qtd(transfer_descriptors[0],input?1u:0u,data,length,toggle,true))return false;
+    async_queue.endpoint_characteristics=endpoint_characteristics(device,endpoint,packet,false);
+    async_queue.endpoint_capabilities=endpoint_capabilities(device);
+    if(!run_queue(1u))return false;
+    const u32 token=transfer_descriptors[0].token;
+    const u32 actual=length-((token>>16)&0x7FFFu);
+    if(actual_out)*actual_out=actual;
+    const u32 packets=actual?((actual+packet-1u)/packet):1u;
+    if(input)device.toggle_in=(u8)(toggle^(packets&1u));
+    else device.toggle_out=(u8)(toggle^(packets&1u));
+    return true;
+}
+
+bool wait_device_settle() { return wait_ms(2u); }
+
+bool read_device_descriptor(UsbDevice& device,u8* output,u16 length) {
+    return control_request(device,0x80u,6u,0x0100u,0u,output,length,true);
+}
+
+u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth);
+bool scan_hub(u32 device_index,u32 depth) {
+    if(device_index>=device_count||depth>=4u)return false;
+    UsbDevice& hub=devices[device_index];
+    if(!hub.is_hub)return false;
+    clear_memory(hub_descriptor,sizeof(hub_descriptor));
+    if(!control_request(hub,0xA0u,6u,0x2900u,0u,hub_descriptor,7u,true)) {
+        console_write_line("USB EHCI: hub descriptor request failed.");
+        return false;
+    }
+    const u8 ports=hub_descriptor[2];
+    if(!ports||ports>15u)return false;
+    hub.hub_ports=ports;
+    for(u32 port=1u;port<=(u32)ports;++port) {
+        if(!control_request(hub,0x23u,3u,8u,(u16)port,0,0u,false))continue;
+    }
+    const u32 power_delay=(u32)hub_descriptor[5]*2u;
+    if(!wait_ms(power_delay?power_delay:20u))return false;
+    for(u32 port=1u;port<=(u32)ports;++port) {
+        clear_memory(port_status,sizeof(port_status));
+        if(!control_request(hub,0xA3u,0u,0u,(u16)port,port_status,4u,true))continue;
+        u16 status=get16(port_status),change=get16(port_status+2u);
+        if(!(status&1u))continue;
+        if(change&1u)control_request(hub,0x23u,1u,16u,(u16)port,0,0u,false);
+        if(!control_request(hub,0x23u,3u,4u,(u16)port,0,0u,false))continue;
+        if(!wait_ms(50u))return false;
+        clear_memory(port_status,sizeof(port_status));
+        if(!control_request(hub,0xA3u,0u,0u,(u16)port,port_status,4u,true))continue;
+        status=get16(port_status);change=get16(port_status+2u);
+        if(!(status&1u))continue;
+        if(change&(1u<<4))control_request(hub,0x23u,1u,20u,(u16)port,0,0u,false);
+        if(change&1u)control_request(hub,0x23u,1u,16u,(u16)port,0,0u,false);
+        const u8 child_speed=(status&(1u<<11))?USB_HIGH:((status&(1u<<10))?USB_LOW:USB_FULL);
+        u8 tt_hub=0,tt_port=0;
+        if(child_speed!=USB_HIGH) {
+            if(hub.speed==USB_HIGH) { tt_hub=hub.address;tt_port=(u8)port; }
+            else { tt_hub=hub.tt_hub;tt_port=hub.tt_port; }
+        }
+        enumerate_device(child_speed,tt_hub,tt_port,depth+1u);
+    }
+    return true;
+}
+
+bool discover_configuration(UsbDevice& device) {
+    clear_memory(descriptor,9u);
+    if(!control_request(device,0x80u,6u,0x0200u,0u,descriptor,9u,true))return false;
+    const u32 total=get16(descriptor+2u);
+    if(total<9u||total>sizeof(descriptor))return false;
+    clear_memory(descriptor,total);
+    if(!control_request(device,0x80u,6u,0x0200u,0u,descriptor,(u16)total,true))return false;
+    device.configuration=descriptor[5];
+    if(!device.configuration)return false;
+    u8 interface_class=0,subclass=0,protocol=0;
+    for(u32 offset=0;offset+2u<=total;) {
+        const u8 size=descriptor[offset],type=descriptor[offset+1u];
+        if(size<2u||offset+size>total)return false;
+        if(type==4u&&size>=9u) {
+            interface_class=descriptor[offset+5u];
+            subclass=descriptor[offset+6u];
+            protocol=descriptor[offset+7u];
+            if(interface_class==9u)device.is_hub=true;
+            if(interface_class==8u&&subclass==6u&&protocol==0x50u)device.is_storage=true;
+        } else if(type==5u&&size>=7u&&device.is_storage&&interface_class==8u) {
+            const u8 address=descriptor[offset+2u];
+            const u8 attributes=descriptor[offset+3u]&3u;
+            const u16 packet=get16(descriptor+offset+4u)&0x07FFu;
+            if(attributes==2u&&packet&&packet<=512u) {
+                if(address&0x80u) { device.bulk_in=address;device.bulk_in_packet=packet; }
+                else { device.bulk_out=address;device.bulk_out_packet=packet; }
+            }
+        }
+        offset+=size;
+    }
+    if(!device.is_hub&&(!device.is_storage||!device.bulk_in||!device.bulk_out||
+       !device.bulk_in_packet||!device.bulk_out_packet))return false;
+    return control_request(device,0u,9u,device.configuration,0u,0,0u,false);
+}
+
+u32 enumerate_device(u8 speed,u8 tt_hub,u8 tt_port,u32 depth) {
+    if(device_count>=MAX_DEVICES||next_address>127u)return 0xFFFFFFFFu;
+    UsbDevice device={};
+    device.speed=speed;device.address=0;device.max_packet_zero=8u;
+    device.tt_hub=tt_hub;device.tt_port=tt_port;
+    u8 first[8]={};
+    if(!read_device_descriptor(device,first,8u))return 0xFFFFFFFFu;
+    const u8 max_packet=first[7];
+    if(max_packet!=8u&&max_packet!=16u&&max_packet!=32u&&max_packet!=64u)return 0xFFFFFFFFu;
+    if(speed==USB_HIGH&&max_packet!=64u)return 0xFFFFFFFFu;
+    if(speed==USB_LOW&&max_packet!=8u)return 0xFFFFFFFFu;
+    device.max_packet_zero=max_packet;
+    clear_memory(descriptor,18u);
+    if(!read_device_descriptor(device,descriptor,18u)||descriptor[0]<18u||descriptor[1]!=1u)return 0xFFFFFFFFu;
+    device.vendor=get16(descriptor+8u);device.product=get16(descriptor+10u);
+    const u8 address= (u8)next_address++;
+    if(!control_request(device,0u,5u,address,0u,0,0u,false)||!wait_device_settle())return 0xFFFFFFFFu;
+    device.address=address;
+    if(!discover_configuration(device))return 0xFFFFFFFFu;
+    if(device_count>=MAX_DEVICES)return 0xFFFFFFFFu;
+    const u32 index=device_count++;
+    devices[index]=device;
+    if(device.is_storage&&!storage_ready) {
+        u8 cdb[10]={0x25u,0,0,0,0,0,0,0,0,0};
+        clear_memory(capacity_data,sizeof(capacity_data));
+        if(bulk_transfer(devices[index],device.bulk_out,device.bulk_out_packet,cbw_data,0u,false,0)&&
+           false) { }
+        CommandBlockWrapper cbw={};
+        cbw.signature=CBW_SIGNATURE;cbw.tag=command_tag++;cbw.transfer_length=8u;
+        cbw.flags=0x80u;cbw.lun=0;cbw.command_length=10u;
+        for(u32 i=0;i<10u;++i)cbw.command[i]=cdb[i];
+        clear_memory(cbw_data,sizeof(cbw_data));
+        for(u32 i=0;i<31u;++i)((u8*)&cbw_data)[i]=((u8*)&cbw)[i];
+        u32 actual=0;
+        bool ok=bulk_transfer(devices[index],devices[index].bulk_out,devices[index].bulk_out_packet,cbw_data,31u,false,&actual)&&actual==31u;
+        if(ok)ok=bulk_transfer(devices[index],devices[index].bulk_in,devices[index].bulk_in_packet,capacity_data,8u,true,&actual)&&actual==8u;
+        clear_memory(csw_data,sizeof(csw_data));
+        if(ok)ok=bulk_transfer(devices[index],devices[index].bulk_in,devices[index].bulk_in_packet,csw_data,13u,true,&actual)&&actual==13u;
+        if(ok) {
+            const u32 signature=get32(csw_data),tag=get32(csw_data+4u),residue=get32(csw_data+8u);
+            ok=signature==CSW_SIGNATURE&&tag==cbw.tag&&!csw_data[12]&&!residue;
+        }
+        if(ok) {
+            const u32 last=get32(capacity_data),block_size=get32(capacity_data+4u);
+            if(block_size==512u&&last!=0xFFFFFFFFu) {
+                devices[index].sectors=last+1u;storage_sectors=last+1u;
+                storage_index=index;storage_ready=true;
+            }
+        }
+    }
+    if(devices[index].is_hub)scan_hub(index,depth);
+    return index;
+}
+
+bool scsi_command(UsbDevice& device,const u8* cdb,u8 cdb_length,void* data,u32 length,bool input) {
+    if(!cdb||!cdb_length||cdb_length>16u)return false;
+    CommandBlockWrapper cbw={};
+    cbw.signature=CBW_SIGNATURE;cbw.tag=command_tag++;cbw.transfer_length=length;
+    cbw.flags=input?0x80u:0u;cbw.lun=0u;cbw.command_length=cdb_length;
+    for(u32 i=0;i<16u;++i)cbw.command[i]=i<cdb_length?cdb[i]:0u;
+    clear_memory(cbw_data,sizeof(cbw_data));
+    for(u32 i=0;i<31u;++i)cbw_data[i]=((u8*)&cbw)[i];
+    u32 actual=0;
+    if(!bulk_transfer(device,device.bulk_out,device.bulk_out_packet,cbw_data,31u,false,&actual)||actual!=31u)return false;
+    if(length&&(!bulk_transfer(device,input?device.bulk_in:device.bulk_out,
+        input?device.bulk_in_packet:device.bulk_out_packet,data,length,input,&actual)||actual!=length))return false;
+    clear_memory(csw_data,sizeof(csw_data));
+    if(!bulk_transfer(device,device.bulk_in,device.bulk_in_packet,csw_data,13u,true,&actual)||actual!=13u)return false;
+    return get32(csw_data)==CSW_SIGNATURE&&get32(csw_data+4u)==cbw.tag&&
+           get32(csw_data+8u)==0u&&csw_data[12]==0u;
+}
+
+bool scan_root_ports() {
+    bool found=false;
+    for(u32 port=0;port<port_count;++port) {
+        const u32 offset=operational+EHCI_PORTSC+port*4u;
+        u32 value=mmio_read(offset);
+        if(!(value&PORT_CONNECT))continue;
+        value=(value&~(PORT_RESET|PORT_OWNER))|PORT_POWER|(value&PORT_CHANGE);
+        mmio_write(offset,value);
+        if(!wait_ms(10u))continue;
+        value=mmio_read(offset);
+        value=(value&~PORT_OWNER)|PORT_RESET|(value&PORT_CHANGE);
+        mmio_write(offset,value);
+        if(!wait_ms(50u))continue;
+        value=mmio_read(offset);
+        value=(value&~PORT_RESET)|(value&PORT_CHANGE);
+        mmio_write(offset,value);
+        if(!wait_ms(10u))continue;
+        value=mmio_read(offset);
+        if(!(value&PORT_CONNECT))continue;
+        if(!(value&PORT_ENABLE)) {
+            // EHCI hands full/low-speed root-port devices to a companion UHCI/OHCI.
+            mmio_write(offset,(value|PORT_OWNER|PORT_CHANGE)&~PORT_RESET);
+            continue;
+        }
+        UsbDevice root={};
+        root.speed=USB_HIGH;root.max_packet_zero=8u;
+        const u32 index=enumerate_device(USB_HIGH,0u,0u,0u);
+        if(index!=0xFFFFFFFFu)found=true;
+        (void)root;
+    }
+    return found;
+}
+}
+
+bool usb_ehci_mass_storage_init() {
+    controller_ready=false;storage_ready=false;storage_sectors=0;
+    storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;command_tag=1u;
+    console_write_line("USB EHCI: scanning PCI for USB 2.0 controllers...");
+    u32 bar=0,hcs=0,hcc=0;
+    if(!find_controller(&bar,&hcs,&hcc)) {
+        console_write_line("USB EHCI: no usable EHCI controller found.");
+        return false;
+    }
+    console_write_line("USB EHCI: controller found; initializing asynchronous schedule...");
+    if(!start_controller(hcs)) {
+        console_write_line("USB EHCI: controller initialization failed.");
+        return false;
+    }
+    console_write_line("USB EHCI: scanning high-speed root ports and downstream hubs...");
+    scan_root_ports();
+    if(!storage_ready) {
+        console_write_line("USB EHCI: no supported BOT storage device found.");
+        return false;
+    }
+    console_write_line("USB EHCI: USB 2.0 mass-storage device ready.");
+    return true;
+}
+
+bool usb_ehci_mass_storage_read(u32 lba,u8* buffer) {
+    if(!storage_ready||!buffer||lba>=storage_sectors||storage_index>=device_count)return false;
+    const u8 cdb[10]={0x28u,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,0u,1u};
+    if(!scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,true))return false;
+    for(u32 i=0;i<512u;++i)buffer[i]=sector_bounce[i];
+    return true;
+}
+bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer) {
+    if(!storage_ready||!buffer||lba>=storage_sectors||storage_index>=device_count)return false;
+    for(u32 i=0;i<512u;++i)sector_bounce[i]=buffer[i];
+    const u8 cdb[10]={0x2Au,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,0u,1u};
+    return scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,false);
+}
+u32 usb_ehci_mass_storage_sector_count() { return storage_ready?storage_sectors:0u; }
