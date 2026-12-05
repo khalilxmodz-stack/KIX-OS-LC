@@ -55,6 +55,7 @@ isr_common:
     push %es
     push %fs
     push %gs
+    cld
     movw $0x10, %ax
     movw %ax, %ds
     movw %ax, %es
