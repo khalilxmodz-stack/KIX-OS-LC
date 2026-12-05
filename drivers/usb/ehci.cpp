@@ -265,6 +265,7 @@ bool run_queue(u32 count) {
     bool complete=false;
     for(u32 spin=0;spin<USB_TIMEOUT;++spin) {
         if(!(transfer_descriptors[count-1u].token&(1u<<7))) { complete=true;break; }
+        if(async_queue.token&0x7Cu)break;
         if(!(spin&0x3FFu))pause_cpu();
     }
     asm volatile("":::"memory");
