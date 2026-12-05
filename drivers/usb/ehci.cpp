@@ -472,7 +472,7 @@ bool add_hid_schedule(const UsbDevice& device) {
     slot.qtd.buffer[0]=physical(slot.report);
     slot.qh.horizontal=1u;
     slot.qh.endpoint_characteristics=endpoint_characteristics(device,slot.endpoint,slot.packet,false)|(1u<<14);
-    slot.qh.endpoint_capabilities=endpoint_capabilities(device);
+    slot.qh.endpoint_capabilities=endpoint_capabilities(device)|0x01u;
     slot.qh.current=0u;slot.qh.next=physical(&slot.qtd);slot.qh.alternate=1u;slot.qh.token=0u;
     ++hid_count;
     console_write_line(device.hid_protocol==1u?"USB HID: boot keyboard scheduled on EHCI.":"USB HID: boot mouse scheduled on EHCI.");
