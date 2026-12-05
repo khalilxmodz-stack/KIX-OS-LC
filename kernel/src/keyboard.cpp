@@ -1,5 +1,6 @@
 #include "keyboard.hpp"
 #include "types.hpp"
+#include "usb_hid.hpp"
 
 namespace {
     bool shift_pressed = false;
@@ -57,6 +58,9 @@ namespace {
 
 int keyboard_get_key() {
     for (;;) {
+        usb_poll();
+        const int usb_key=usb_hid_get_key();
+        if(usb_key)return usb_key;
         if ((inb(0x64) & 1u) == 0) {
             asm volatile ("pause");
             continue;
