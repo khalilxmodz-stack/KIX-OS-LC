@@ -258,7 +258,8 @@ u32 endpoint_characteristics(const UsbDevice& device,u8 endpoint,u16 packet,bool
     u32 value=(u32)(device.address&0x7Fu)|((u32)(endpoint&15u)<<8)|(speed<<12);
     if(control)value|=1u<<14;
     value|=((u32)packet&0x7FFu)<<16;
-    value|=1u<<15;
+    // QH_HEAD is reserved for the asynchronous reclamation sentinel only.
+    // Ordinary transfer queue heads must never set bit 15.
     // The C bit is only set for full-/low-speed control endpoints behind a
     // transaction translator; setting it on a high-speed control QH is invalid.
     if(control&&device.speed!=USB_HIGH)value|=1u<<27;
