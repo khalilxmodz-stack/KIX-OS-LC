@@ -133,13 +133,22 @@ bool block_init() {
     active_device = -1;
     using_usb = false;
     using_ehci = false;
-    if (usb_ehci_mass_storage_init()) {
+
+    // Start both host-controller families independently. EHCI may own a
+    // high-speed storage device while a companion UHCI controller owns a
+    // full-/low-speed HID keyboard or mouse.
+    const bool ehci_started = usb_ehci_mass_storage_init();
+    const u32 ehci_sectors = usb_ehci_mass_storage_sector_count();
+    const bool uhci_started = usb_mass_storage_init();
+    const u32 uhci_sectors = usb_mass_storage_sector_count();
+
+    if (ehci_started && ehci_sectors) {
         using_usb = true;
         using_ehci = true;
         block_initialized = true;
         return true;
     }
-    if (usb_mass_storage_init()) {
+    if (uhci_started && uhci_sectors) {
         using_usb = true;
         block_initialized = true;
         return true;
