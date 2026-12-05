@@ -139,6 +139,7 @@ bool block_init() {
     for (int i = 0; i < 4; ++i) {
         if (identify(devices[i])) {
             active_device = i;
+            block_initialized = true;
             return true;
         }
     }
