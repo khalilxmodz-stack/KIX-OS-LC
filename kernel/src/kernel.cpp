@@ -31,7 +31,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_write_line("GDT/TSS/IDT: initialized; Ring 3 selectors ready.");
  console_write_line("Paging: enabled; supervisor-only kernel mappings active.");
  process_manager_init();service_manager_init();
- console_write_line("Process manager: ready (8 slots, round-robin, Ring 3).");
+ console_write_line("Process manager: ready (16 slots, round-robin, Ring 3).");
  console_write_line("Service manager: ready (callback-based services).");
  console_write_line("Timer: PIT at approximately 100 Hz.");
  arch_enable_interrupts();
