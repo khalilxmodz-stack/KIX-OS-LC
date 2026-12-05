@@ -62,7 +62,7 @@ void print_file(const char* path){
 }
 void command_kmod(char* args){
  char* action=args;while(*args&&*args!=' ')++args;
- if(*args==' '){*args++='\\0';while(*args==' ')++args;}else args=(char*)"";
+ if(*args==' '){*args++='\0';while(*args==' ')++args;}else args=(char*)"";
  if(text_equals(action,"list")||!*action)kmod_list();
  else if(text_equals(action,"load")){if(!*args)console_write_line("Usage: kmod load FILE");else kmod_load(args);}
  else if(text_equals(action,"unload")){if(!*args)console_write_line("Usage: kmod unload NAME");else kmod_unload(args);}
