@@ -224,6 +224,9 @@ void editor_run(const char* filename) {
     u32 loaded = 0;
     if (filesystem_read_file(file_name, document, sizeof(document), &loaded)) {
         document_length = loaded;
+    } else if (filesystem_file_exists(file_name)) {
+        console_write_line("nano: file exists but cannot be loaded (directory, disk error, or larger than 8191 bytes).");
+        return;
     } else {
         document[0] = '\0';
     }
