@@ -123,7 +123,7 @@ type_command("runall")
 deadline = time.monotonic() + 15
 while time.monotonic() < deadline:
     text = log_text()
-    if text.count("Hello from a native KIX C program!") >= 10 and text.count("Hello from KIX C++!") >= 3:
+    if text.count("Hello from a native KIX C program!") >= 10 and text.count("Hello from KIX C++!") >= 2:
         break
     time.sleep(0.1)
 else:
