@@ -84,6 +84,17 @@ The IPv4 address, mask and gateway are configured manually and are not persisten
 
 **Transport limitations:** TCP is an early outbound client, not a complete general-purpose TCP implementation. It does not yet provide listening sockets, retransmission queues, congestion control, full flow control, or a socket API for Ring 3 programs. UDP receive buffering is intentionally small. DHCP lease renewal/rebinding and persistent configuration are not implemented. Networking currently supports wired RTL8139-family adapters and the Intel PRO/1000 82540EM-compatible e1000 family; other network controllers are not yet supported.
 
+## KIX OS 0.11-dev — Expanded network drivers and MMIO
+
+- A generic Ethernet interface separates the IPv4/transport stack from individual NIC drivers.
+- RTL8139 remains supported and is selected first when present.
+- Intel PRO/1000 82540EM-compatible Ethernet is supported through PCI BAR0 memory-mapped registers, DMA descriptor rings and polling.
+- The kernel maps PCI MMIO windows into a supervisor-only, uncached 4 MiB virtual window beginning at 0xC0000000. This mapping is shared with process address spaces but is not user-accessible.
+- The e1000 backend supports 32-bit MMIO BARs and 32-bit DMA addresses; 64-bit BAR mapping and 64-bit DMA are not implemented.
+- QEMU CI boots and tests both RTL8139 and e1000 configurations separately, including DHCP lease acquisition, UDP transmission and TCP connection establishment, in addition to Ring 3 process tests.
+
+The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:100E). Real physical adapters have not yet been tested, and other e1000-family IDs should be treated as unverified until tested on hardware.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -103,6 +114,7 @@ Existing storage and editor commands include ls, cd, pwd, mkdir, touch, cat, rm 
 - Page size: 4 KiB.
 - User page tables are allocated lazily for virtual addresses from 1 GiB to 2 GiB.
 - The kernel uses supervisor-only identity mappings for physical addresses below 1 GiB, using x86 4 MiB pages (PSE).
+- PCI MMIO regions are mapped through a shared supervisor-only 4 MiB window at 0xC0000000 with cache-disable/write-through page flags.
 - Process virtual addresses from 1 GiB to 2 GiB are reserved for user mappings. Each process receives its own page directory and code, heap, API and stack page tables.
 - Physical allocations are currently kept in the first 1 GiB so the kernel can access frames through its direct identity map.
 - User pointers passed to the puts syscall are checked against the calling process's present user pages.
@@ -137,7 +149,7 @@ This is an actively developed hobby operating system, not a production-secure ge
 - USB currently targets UHCI 1.1 mass-storage devices; OHCI, EHCI, xHCI and USB hubs are not implemented.
 - ATA is polling PIO with LBA28; DMA and LBA48 are not implemented.
 - FAT32 uses 8.3 short names; VFAT long filenames, Unicode names and journaling are not implemented.
-- Networking currently supports RTL8139-family wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. DNS client queries, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
+- Networking currently supports RTL8139-family and Intel PRO/1000 82540EM-compatible wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. The e1000 driver uses a 32-bit BAR0 mapping; 64-bit BARs and real-hardware validation are not yet supported. DNS client queries, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
 - PCI discovery is implemented, but there is not yet a complete plug-and-play driver model for every existing hardware driver.
 - The GUI, OpenGL, Vulkan and Java/JVM are future optional projects and are not implemented in this development build.
 
@@ -174,7 +186,7 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB and both sample progra
 - boot/ — Multiboot entry and GRUB configuration
 - kernel/include/ — kernel interfaces
 - kernel/src/ — kernel, paging, architecture, process and service managers
-- drivers/ — USB UHCI and ATA drivers
+- drivers/ — RTL8139 and Intel e1000 network drivers, USB UHCI and ATA
 - filesystem/ — FAT32 implementation
 - editor/ — Nano-style editor
 - include/ — KX32 application interface
