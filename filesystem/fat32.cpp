@@ -10,8 +10,6 @@ namespace {
     const u32 MAX_CHAIN_STEPS = 1000000u;
 
     bool mounted = false;
-    u32 volume_start = 0;
-    u32 volume_sectors = 0;
     u32 fat_start = 0;
     u32 fat_sectors = 0;
     u32 data_start = 0;
@@ -85,8 +83,6 @@ namespace {
             return false;
         }
 
-        volume_start = start;
-        volume_sectors = total;
         fat_start = start + reserved;
         fat_sectors = fat_size;
         data_start = start + first_data_offset;
@@ -963,7 +959,11 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
         return true;
     }
 
-    return add_entry(parent, name, 0x20u, first_cluster, length);
+    if (!add_entry(parent, name, 0x20u, first_cluster, length)) {
+        if (first_cluster != 0) free_chain(first_cluster);
+        return false;
+    }
+    return true;
 }
 
 const char* filesystem_current_path() {
