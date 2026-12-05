@@ -7,9 +7,10 @@
 #include "paging.hpp"
 #include "process.hpp"
 #include "service.hpp"
+#include "network.hpp"
 static const u32 MULTIBOOT_BOOTLOADER_MAGIC=0x2BADB002u;
 extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
- console_init();console_write_line("KIX OS 0.7-dev");
+ console_init();console_write_line("KIX OS 0.9-dev");
  console_write_line("Lightweight, terminal-first x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");
@@ -23,6 +24,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_write_line("Service manager: ready (callback-based services).");
  console_write_line("Timer: PIT at approximately 100 Hz.");
  arch_enable_interrupts();
+ network_init();
  console_write_line("Console: VGA text mode");console_write_line("Keyboard: PS/2 polling");
  if(filesystem_init()){console_write("FAT32: mounted via ");console_write_line(filesystem_device_name());}
  else{console_write_line("FAT32: no supported USB UHCI or ATA volume found.");console_write_line("Check USB controller type and FAT32 disk image.");}
