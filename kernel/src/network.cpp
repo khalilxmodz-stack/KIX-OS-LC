@@ -4,6 +4,7 @@
 #include "driver.hpp"
 #include "console.hpp"
 #include "service.hpp"
+#include "block.hpp"
 namespace {
 const u32 MAX_FRAME=1536u,ARP_CACHE_SIZE=8u,IP_HEADER=20u,UDP_MAX_DATA=512u,TCP_RX_SIZE=1024u;
 const u16 DHCP_CLIENT_PORT=68u,DHCP_SERVER_PORT=67u,TCP_LOCAL_PORT=49152u;
@@ -235,11 +236,16 @@ void show_udp(){
  print_text(udp_last,udp_last_length);console_write_line("");udp_received=false;
 }
 }
+namespace {
+bool block_driver_start(){return block_init();}
+}
 bool network_init(){
  pci_init();driver_manager_init();for(u32 i=0;i<ARP_CACHE_SIZE;++i)arp_cache[i]={};
  local_ip=netmask=gateway=dns_server=0;ping_waiting=ping_received=dhcp_offer=dhcp_ack=false;tcp_socket={};
  console_write("PCI: ");print_number(pci_device_count());console_write_line(" devices enumerated.");
- driver_register("RTL8139-compatible Ethernet","network",rtl8139_init);driver_start_all();
+ driver_register("ATA/USB block storage","storage",block_driver_start);
+ driver_register("RTL8139-family Ethernet","network",rtl8139_init);driver_start_all();
+ if(block_sector_count()){console_write("Storage driver: ");console_write_line(block_device_name());}
  if(rtl8139_ready())console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");
  else console_write_line("Network stack: no supported RTL8139-family adapter.");
  return rtl8139_ready();
