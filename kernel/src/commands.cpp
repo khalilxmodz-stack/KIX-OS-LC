@@ -7,6 +7,7 @@
 #include "network.hpp"
 #include "driver.hpp"
 #include "pci.hpp"
+#include "usb_hid.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -93,6 +94,16 @@ void shell_execute(char* line){
  else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
  else if(text_equals(line,"net"))network_command(args);
  else if(text_equals(line,"drivers"))driver_list();
+ else if(text_equals(line,"usb")) {
+  if(text_equals(args,"list")||!*args)usb_hid_list();
+  else if(text_equals(args,"mouse")) {
+   s32 dx=0,dy=0;u8 buttons=0;usb_hid_mouse_read(&dx,&dy,&buttons);
+   console_write("Mouse delta X=");write_number((u32)(dx<0?-dx:dx));
+   console_write(dx<0?"-":" ");console_write(" Y=");
+   write_number((u32)(dy<0?-dy:dy));console_write(dy<0?"-":" ");
+   console_write(" buttons=");write_number(buttons);console_write_line("");
+  } else console_write_line("Usage: usb list | usb mouse");
+ }
  else if(text_equals(line,"pci"))pci_list();
  else if(text_equals(line,"reboot"))reboot_system();
  else if(text_equals(line,"halt"))halt_system();
