@@ -5,7 +5,7 @@ const u32 FIRST_FRAME=256u,PROGRAM_BASE=0x01000000u,PROGRAM_CAPACITY=0x00400000u
 const u64 MAX_PHYSICAL_ADDRESS=0x80000000ull,KERNEL_DIRECT_MAP_LIMIT=0x40000000ull;
 const u32 HEAP_MAGIC=0x4B495848u;
 u32 used_bitmap[BITMAP_WORDS],usable_bitmap[BITMAP_WORDS],allocated_bitmap[BITMAP_WORDS];
-u32 free_frames=0,total_frames=0,heap_reserved=0,heap_used=0;
+u32 free_frames=0,total_frames=0,heap_reserved=0,heap_used=0,next_search_frame=FIRST_FRAME;
 bool program_area_supported=false,program_area_busy=false;
 struct __attribute__((packed)) MultibootInfo{u32 flags,mem_lower,mem_upper,boot_device,command_line,modules_count,modules_address;u32 symbols[4],mmap_length,mmap_address;};
 struct __attribute__((packed)) MemoryMapEntry{u32 size;u64 address,length;u32 type;};
@@ -36,7 +36,7 @@ bool range_is_free(u32 address,u32 length){
 }
 void pmm_initialize(u32 info_address){
  for(u32 i=0;i<BITMAP_WORDS;++i){used_bitmap[i]=0xFFFFFFFFu;usable_bitmap[i]=0;allocated_bitmap[i]=0;}
- free_frames=0;total_frames=0;
+ free_frames=0;total_frames=0;next_search_frame=FIRST_FRAME;
  if(info_address){
   const MultibootInfo* info=(const MultibootInfo*)info_address;
   if((info->flags&(1u<<6))&&info->mmap_address&&info->mmap_length>=24u){
@@ -77,14 +77,29 @@ u32 memory_heap_reserved_bytes(){return heap_reserved;}u32 memory_heap_used_byte
 u32 memory_program_capacity(){return program_area_supported?PROGRAM_CAPACITY:0;}
 void* memory_program_acquire(u32 size){if(!program_area_supported||program_area_busy||!size||size>PROGRAM_CAPACITY)return 0;program_area_busy=true;return(void*)PROGRAM_BASE;}
 void memory_program_release(){program_area_busy=false;}
-u32 pmm_alloc_pages(u32 count){
- if(!count||count>MAX_FRAMES-FIRST_FRAME||count>free_frames)return 0;
- const u32 allocatable=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);u32 start=FIRST_FRAME,run=0;
- for(u32 f=FIRST_FRAME;f<allocatable;++f){if(frame_is_free(f)){if(!run)start=f;++run;if(run==count){for(u32 i=0;i<count;++i){bit_set(used_bitmap,start+i);bit_set(allocated_bitmap,start+i);}free_frames-=count;return start*PAGE_SIZE;}}else run=0;}
+namespace {
+u32 scan_free_run(u32 begin,u32 end,u32 count){
+ u32 start=begin,run=0;
+ for(u32 f=begin;f<end;++f){
+  if(frame_is_free(f)){if(!run)start=f;++run;if(run==count)return start;}
+  else run=0;
+ }
  return 0;
 }
+}
+u32 pmm_alloc_pages(u32 count){
+ const u32 allocatable=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);
+ if(!count||count>allocatable-FIRST_FRAME||count>free_frames)return 0;
+ u32 start=scan_free_run(next_search_frame,allocatable,count);
+ if(!start&&next_search_frame>FIRST_FRAME)start=scan_free_run(FIRST_FRAME,next_search_frame,count);
+ if(!start)return 0;
+ for(u32 i=0;i<count;++i){bit_set(used_bitmap,start+i);bit_set(allocated_bitmap,start+i);}
+ free_frames-=count;next_search_frame=start+count;
+ if(next_search_frame>=allocatable)next_search_frame=FIRST_FRAME;
+ return start*PAGE_SIZE;
+}
 void pmm_free_pages(u32 address,u32 count){
- if((address&(PAGE_SIZE-1u))||!count)return;u32 first=address/PAGE_SIZE;if(first<FIRST_FRAME||first>=MAX_FRAMES||count>MAX_FRAMES-first)return;
+ if((address&(PAGE_SIZE-1u))||!count)return;u32 first=address/PAGE_SIZE;if(first<FIRST_FRAME||first>=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE)||count>(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE)-first)return;
  for(u32 i=0;i<count;++i)if(!bit_is_set(usable_bitmap,first+i)||!bit_is_set(allocated_bitmap,first+i))return;
  for(u32 i=0;i<count;++i){bit_clear(allocated_bitmap,first+i);bit_clear(used_bitmap,first+i);++free_frames;}
 }
