@@ -217,11 +217,13 @@ bool start_controller(u32 hcsparams) {
     async_queue.current=0u;
     async_queue.next=1u;
     async_queue.alternate=1u;
-    async_queue.token=1u<<6;
+    async_queue.token=0u;
     transfer_queue.horizontal=physical(&async_queue)|0x02u;
     transfer_queue.next=1u;
     transfer_queue.alternate=1u;
     mmio_write(operational+EHCI_ASYNCLISTADDR,physical(&async_queue));
+    log_hex("USB EHCI: asynchronous list address=",mmio_read(operational+EHCI_ASYNCLISTADDR));
+    log_hex("USB EHCI: reclamation head address=",physical(&async_queue));
     mmio_write(operational+EHCI_CONFIGFLAG,1u);
     controller_ready=true;
     mmio_write(operational+EHCI_USBCMD,CMD_RUN);
@@ -347,6 +349,7 @@ bool run_queue(u32 count) {
     if(!stopped)console_write_line("USB EHCI: async schedule failed to stop after transfer.");
     if(!complete) {
         console_write_line("USB EHCI: qTD remained active or transfer halted.");
+        log_hex("USB EHCI: ASYNCLISTADDR=",mmio_read(operational+EHCI_ASYNCLISTADDR));
         log_hex("USB EHCI: active USBSTS=",active_status);
         log_hex("USB EHCI: active USBCMD=",active_command);
         log_hex("USB EHCI: active QH current=",active_current);
