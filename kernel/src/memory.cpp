@@ -53,7 +53,7 @@ void pmm_initialize(u32 info_address){
    if((info->flags&(1u<<2))&&info->command_line){const char* s=(const char*)info->command_line;u32 n=0;while(n<4096u&&s[n])++n;reserve_range(info->command_line,n+1u);}
   }else if(info->flags&1u){add_usable_range(0x00100000ull,(u64)info->mem_upper*1024ull);reserve_range(info_address,sizeof(MultibootInfo));}
  }
- if(!free_frames)add_usable_range(0x00100000ull,63ull*1024ull*1024ull);
+
  program_area_supported=(u32)&__kernel_end<PROGRAM_BASE&&range_is_free(PROGRAM_BASE,PROGRAM_CAPACITY);
  if(program_area_supported)reserve_range(PROGRAM_BASE,PROGRAM_CAPACITY);
 }
@@ -72,6 +72,7 @@ void merge_next(HeapBlock* b){
 }
 }
 void memory_init(u32 info){heap_head=0;heap_reserved=0;heap_used=0;program_area_busy=false;pmm_initialize(info);}
+bool memory_is_ready(){return free_frames>=16u&&total_frames>=256u;}
 u32 memory_free_pages(){return free_frames;}u32 memory_total_pages(){return total_frames;}u32 memory_used_pages(){return total_frames-free_frames;}
 u32 memory_heap_reserved_bytes(){return heap_reserved;}u32 memory_heap_used_bytes(){return heap_used;}
 u32 memory_program_capacity(){return program_area_supported?PROGRAM_CAPACITY:0;}
