@@ -43,4 +43,4 @@ jobs:
             build/kix-os.iso
             build/kix-os-usb.img
           if-no-files-found: error
-          compression-level: 0
+          compression-level: 6
