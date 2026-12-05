@@ -2,16 +2,16 @@
 .section .text
 .extern interrupt_dispatch
 .macro ISR_NOERR name, number
-.global \\name
-\\name:
+.global \name
+\name:
     pushl $0
-    pushl $\\number
+    pushl $\number
     jmp isr_common
 .endm
 .macro ISR_ERR name, number
-.global \\name
-\\name:
-    pushl $\\number
+.global \name
+\name:
+    pushl $\number
     jmp isr_common
 .endm
 ISR_NOERR isr0, 0
