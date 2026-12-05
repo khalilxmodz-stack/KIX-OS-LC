@@ -13,7 +13,14 @@ struct __attribute__((packed)) IdtGate{u16 offset_low,selector;u8 zero,attribute
 u64 gdt[6] __attribute__((aligned(8)));
 IdtGate idt[256] __attribute__((aligned(16)));
 Tss32 tss;
-extern "C" void isr0();extern "C" void isr6();extern "C" void isr13();extern "C" void isr14();
+#define DECL_ISR(n) extern "C" void isr##n();
+DECL_ISR(0) DECL_ISR(1) DECL_ISR(2) DECL_ISR(3) DECL_ISR(4) DECL_ISR(5)
+DECL_ISR(6) DECL_ISR(7) DECL_ISR(8) DECL_ISR(9) DECL_ISR(10) DECL_ISR(11)
+DECL_ISR(12) DECL_ISR(13) DECL_ISR(14) DECL_ISR(15) DECL_ISR(16) DECL_ISR(17)
+DECL_ISR(18) DECL_ISR(19) DECL_ISR(20) DECL_ISR(21) DECL_ISR(22) DECL_ISR(23)
+DECL_ISR(24) DECL_ISR(25) DECL_ISR(26) DECL_ISR(27) DECL_ISR(28) DECL_ISR(29)
+DECL_ISR(30) DECL_ISR(31)
+#undef DECL_ISR
 extern "C" void irq0();extern "C" void isr128();extern "C" void isr129();
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 void set_gate(u32 n,void(*handler)(),u8 attr){
@@ -38,6 +45,18 @@ void write_decimal(u32 value){
  while(value&&count<10u){digits[count++]=(char)('0'+value%10u);value/=10u;}
  while(count)console_put_char(digits[--count]);
 }
+void write_hex(u32 value){
+ const char h[]="0123456789ABCDEF";
+ for(i32 shift=28;shift>=0;shift-=4)console_put_char(h[(value>>(u32)shift)&15u]);
+}
+void panic_exception(TrapFrame* frame){
+ console_write("KIX kernel exception vector ");write_decimal(frame->vector);
+ console_write(" error 0x");write_hex(frame->error);
+ console_write(" EIP 0x");write_hex(frame->eip);
+ if(frame->vector==14u){console_write(" CR2 0x");write_hex(arch_read_cr2());}
+ console_write_line("; system halted.");arch_disable_interrupts();
+ for(;;)asm volatile("hlt");
+}
 }
 void arch_init(){
  arch_disable_interrupts();
@@ -48,7 +67,11 @@ void arch_init(){
  asm volatile("lgdt %0\nljmp $0x08, $1f\n1:\nmov $0x10, %%ax\nmov %%ax, %%ds\nmov %%ax, %%es\nmov %%ax, %%fs\nmov %%ax, %%gs\nmov %%ax, %%ss"::"m"(gdtr):"eax","memory");
  asm volatile("mov $0x28, %%ax; ltr %%ax":::"eax","memory");
  for(u32 i=0;i<256u;++i){idt[i].offset_low=0;idt[i].selector=0;idt[i].zero=0;idt[i].attributes=0;idt[i].offset_high=0;}
- set_gate(0,isr0,0x8E);set_gate(6,isr6,0x8E);set_gate(13,isr13,0x8E);set_gate(14,isr14,0x8E);
+ void (*exceptions[32])()={
+  isr0,isr1,isr2,isr3,isr4,isr5,isr6,isr7,isr8,isr9,isr10,isr11,isr12,isr13,isr14,isr15,
+  isr16,isr17,isr18,isr19,isr20,isr21,isr22,isr23,isr24,isr25,isr26,isr27,isr28,isr29,isr30,isr31
+ };
+ for(u32 i=0;i<32u;++i)set_gate(i,exceptions[i],0x8E);
  set_gate(32,irq0,0x8E);set_gate(128,isr128,0xEE);set_gate(129,isr129,0x8E);
  TablePointer idtr={(u16)(sizeof(idt)-1u),(u32)idt};asm volatile("lidt %0"::"m"(idtr):"memory");
  remap_pic();init_pit();
@@ -66,15 +89,14 @@ extern "C" TrapFrame* interrupt_dispatch(TrapFrame* frame){
  }
  if(frame->vector==128u)return process_syscall(frame);
  if(frame->vector==129u)return process_schedule_from_interrupt(frame);
- if(frame->vector==0u||frame->vector==6u||frame->vector==13u||frame->vector==14u){
+ if(frame->vector<32u){
   if((frame->cs&3u)==3u){
-   console_write("User process fault, vector ");write_decimal(frame->vector);
-   if(frame->vector==14u){console_write(" at 0x");const char h[]="0123456789ABCDEF";u32 a=arch_read_cr2();
-    for(i32 s=28;s>=0;s-=4)console_put_char(h[(a>>(u32)s)&15u]);}
+   console_write("User process exception vector ");write_decimal(frame->vector);
+   console_write(" error 0x");write_hex(frame->error);
+   if(frame->vector==14u){console_write(" CR2 0x");write_hex(arch_read_cr2());}
    console_write_line("; terminating process.");return process_fault(frame);
   }
-  console_write_line("KIX kernel exception; system halted.");arch_disable_interrupts();
-  for(;;)asm volatile("hlt");
+  panic_exception(frame);
  }
  return frame;
 }
