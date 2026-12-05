@@ -97,7 +97,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"usb")) {
   if(text_equals(args,"list")||!*args)usb_hid_list();
   else if(text_equals(args,"mouse")) {
-   s32 dx=0,dy=0;u8 buttons=0;usb_hid_mouse_read(&dx,&dy,&buttons);
+   i32 dx=0,dy=0;u8 buttons=0;usb_hid_mouse_read(&dx,&dy,&buttons);
    console_write("Mouse delta X=");write_number((u32)(dx<0?-dx:dx));
    console_write(dx<0?"-":" ");console_write(" Y=");
    write_number((u32)(dy<0?-dy:dy));console_write(dy<0?"-":" ");
