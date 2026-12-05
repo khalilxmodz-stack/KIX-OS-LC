@@ -2,6 +2,7 @@
 #define KIX_MEMORY_HPP
 #include "types.hpp"
 void memory_init(u32 multiboot_info_address);
+bool memory_is_ready();
 u32 memory_free_pages();
 u32 memory_total_pages();
 u32 memory_used_pages();
