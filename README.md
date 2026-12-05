@@ -39,7 +39,7 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 - Process table with up to 8 slots, ready/running/exited states, spawn, kill and reap
 - Service registry with start/stop callbacks and a built-in uptime service
 - Physical page allocator and kernel heap
-- USB 1.1 UHCI + Bulk-Only Transport, ATA PIO LBA28, FAT32 and Nano-style editor
+- USB 1.1 UHCI and USB 2.0 EHCI mass-storage BOT, hub enumeration, ATA PIO LBA28, FAT32 and Nano-style editor
 - KX32 C/C++ sample programs built by the host-side kixcc.sh helper
 - GitHub Actions build, QEMU boot and user-program smoke tests
 
@@ -95,6 +95,19 @@ The IPv4 address, mask and gateway are configured manually and are not persisten
 
 The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:100E). Real physical adapters have not yet been tested, and other e1000-family IDs should be treated as unverified until tested on hardware.
 
+## KIX OS 0.12-dev — USB 2.0, EHCI and hub enumeration
+
+- Adds a PCI EHCI USB 2.0 host-controller driver alongside the existing UHCI 1.1 driver.
+- EHCI supports 32-bit BAR0 MMIO, BIOS/OS legacy ownership handoff, controller reset, the asynchronous schedule, queue heads and queue transfer descriptors.
+- Implements USB control and bulk transfers with endpoint data-toggle tracking and transaction-translator routing fields for full-/low-speed devices behind a high-speed hub.
+- Enumerates high-speed EHCI root-port devices and yields full-/low-speed root-port devices to the EHCI companion controller through PORT_OWNER.
+- Enumerates USB hubs recursively, reads hub and port descriptors/status, powers ports when required, resets enabled downstream ports, assigns unique USB addresses and tracks child speed. Hub enumeration is bounded to four levels.
+- UHCI now enumerates downstream hubs and devices too, including low-speed device transactions and preservation of the selected storage device's address, endpoints and data toggles.
+- Adds EHCI USB Mass Storage Bulk-Only Transport (BOT) with SCSI READ CAPACITY(10), READ(10) and WRITE(10). EHCI is preferred by the block layer; UHCI and then ATA PIO remain fallback options.
+- QEMU CI covers direct EHCI USB 2.0 mass storage, UHCI mass storage behind a hub (including nested hub topology), FAT32 file creation/list/read-back/removal and the existing Ring 3 and network regressions.
+
+**USB validation boundary:** QEMU verifies the listed storage and hub paths. No physical USB controller or device has been validated on real hardware yet. The current drivers are boot-time enumerators, not a full hot-plug/plug-and-play stack.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -146,7 +159,7 @@ This is an actively developed hobby operating system, not a production-secure ge
 - The process table is limited to 8 entries and each process image is limited to 4 MiB.
 - User heap allocation is page-granular and limited to a 4 MiB virtual arena per process.
 - Services are lifecycle callbacks, not yet independent daemon processes.
-- USB currently targets UHCI 1.1 mass-storage devices; OHCI, EHCI, xHCI and USB hubs are not implemented.
+- USB supports UHCI 1.1 and EHCI 2.0 for boot-time mass-storage discovery and BOT. Only control and bulk transfers are implemented; HID keyboards/mice, interrupt and isochronous transfers, UAS, OHCI, xHCI, USB network adapters and runtime hot-plug monitoring are not implemented. EHCI supports 32-bit BAR0 MMIO and 32-bit DMA addresses only. The hub walkers are bounded to four levels and one mass-storage device is exposed through the block layer. QEMU direct-EHCI storage and UHCI hub storage are tested; physical hardware and high-speed-hub transaction-translator combinations still require validation.
 - ATA is polling PIO with LBA28; DMA and LBA48 are not implemented.
 - FAT32 uses 8.3 short names; VFAT long filenames, Unicode names and journaling are not implemented.
 - Networking currently supports RTL8139-family and Intel PRO/1000 82540EM-compatible wired Ethernet, ARP, IPv4, ICMP, DHCP, UDP and an early outbound TCP client. The e1000 driver uses a 32-bit BAR0 mapping; 64-bit BARs and real-hardware validation are not yet supported. DNS client queries, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
@@ -186,7 +199,7 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB and both sample progra
 - boot/ — Multiboot entry and GRUB configuration
 - kernel/include/ — kernel interfaces
 - kernel/src/ — kernel, paging, architecture, process and service managers
-- drivers/ — RTL8139 and Intel e1000 network drivers, USB UHCI and ATA
+- drivers/ — RTL8139 and Intel e1000 network drivers, USB UHCI/EHCI and ATA
 - filesystem/ — FAT32 implementation
 - editor/ — Nano-style editor
 - include/ — KX32 application interface
