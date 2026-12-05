@@ -7,6 +7,7 @@ from pathlib import Path
 monitor_path = Path(sys.argv[1])
 log_path = Path(sys.argv[2])
 usb_only = "--usb-only" in sys.argv[3:]
+expect_companion = "--expect-ehci-companion" in sys.argv[3:]
 
 def log_text():
     try:
@@ -32,6 +33,15 @@ for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready"):
 
 if "FAT32: mounted via USB " not in log_text():
     raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\\n" + log_text()[-5000:])
+
+if expect_companion:
+    for marker in (
+        "USB EHCI: scanning PCI for USB 2.0 controllers...",
+        "USB: scanning PCI for UHCI controller...",
+        "USB: hub detected, ports=",
+    ):
+        if marker not in log_text():
+            raise SystemExit("QEMU companion smoke test: missing marker: " + marker + "\\n" + log_text()[-5000:])
 
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 for _ in range(100):
