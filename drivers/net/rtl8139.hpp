@@ -6,4 +6,8 @@ bool rtl8139_ready();
 bool rtl8139_send(const u8* frame,u32 length);
 void rtl8139_poll();
 const u8* rtl8139_mac();
+u32 rtl8139_rx_packets();
+u32 rtl8139_rx_errors();
+u32 rtl8139_tx_packets();
+u32 rtl8139_tx_errors();
 #endif
