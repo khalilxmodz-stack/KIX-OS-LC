@@ -1,74 +1,75 @@
 # KIX OS
 
-**KIX OS** is a small, custom 32-bit x86 operating system designed for older BIOS-based PCs and USB flash drives.
+**KIX OS** is a custom C++ 32-bit x86 operating system targeting older Legacy BIOS computers and text-mode hardware.
 
-## Target hardware
+## Target
 
-- Intel Pentium 4 / compatible x86 processors
-- 32-bit protected mode
+- Intel Pentium 4 / compatible 32-bit x86
 - 2 GB RAM target
-- Legacy BIOS and MBR boot
-- FAT32 USB storage
-- VGA text console; no graphics card or desktop environment required
+- Legacy BIOS, MBR and GRUB 2 Multiboot 1
+- VGA text console and PS/2 keyboard
+- FAT32 storage
+- No desktop environment or dedicated graphics card
 
 ## Current development status
 
-### KIX OS 0.1 — bootable console milestone
+### KIX OS 0.2-dev
 
-- GRUB 2 Multiboot 1 boot path for Legacy BIOS
-- Freestanding C++ kernel with a small Assembly entry point
-- VGA text output
-- Polled PS/2 keyboard input
-- Initial interactive shell: `help`, `clear`, `about`, `version`, `echo`, `cpu`, `mem`, `reboot`, and `halt`
-- GitHub Actions builds a bootable ISO and a partitioned MBR/FAT32 USB disk image
+- Freestanding C++ kernel and a small Assembly boot entry
+- VGA text console with hardware cursor positioning
+- PS/2 keyboard input, navigation keys and Ctrl shortcuts
+- Multiboot memory-map physical page allocator (4 KiB pages)
+- Kernel heap allocator with split/coalesce support (`kmalloc` / `kfree`)
+- Polling ATA PIO LBA28 block device driver
+- FAT32 mount, directory traversal, file read/write, create and delete
+- Shell commands: `help`, `clear`, `about`, `version`, `echo`, `cpu`, `mem`, `ls`, `cd`, `pwd`, `mkdir`, `touch`, `cat`, `rm`, `nano`, `reboot`, `halt`
+- Nano-style text editor with arrows, Home/End, Delete, Ctrl+S and Ctrl+Q
+- GitHub Actions builds a bootable BIOS ISO and a 512 MiB MBR/FAT32 USB disk image
 
-This milestone is an early kernel shell, **not yet a complete development OS**. FAT32 file operations, a Nano-style editor, program loading, and an in-system C/C++ compiler are future milestones.
+### Current storage limitation
+
+The FAT32 filesystem is connected to the ATA PIO block-device backend. This supports compatible PATA/IDE disks. **USB Mass Storage (UHCI/OHCI/EHCI + Bulk-Only Transport) is not implemented yet**, so the kernel cannot currently access a USB flash drive directly after GRUB hands off control. The USB image created by CI is partitioned and formatted as MBR/FAT32 with GRUB installed, but direct kernel USB access is a future driver milestone.
+
+### Filesystem limitations
+
+- FAT32 short 8.3 filenames are supported; long filename (VFAT LFN) entries are ignored.
+- The editor currently has an 8 KiB in-memory document limit.
+- `rm` deletes files and empty directories only.
+- ATA PIO uses polling and LBA28; DMA and LBA48 are not implemented.
+- Paging, userspace isolation, program execution and the in-system C/C++ compiler are future milestones.
 
 ## Build locally
 
-On Ubuntu/Debian, install:
+On Ubuntu/Debian:
 
 ```sh
 sudo apt-get update
 sudo apt-get install -y build-essential grub-pc-bin grub-common xorriso dosfstools mtools parted
-```
-
-Then run:
-
-```sh
 make
 ```
 
-Build outputs are placed in `build/`:
+Outputs in `build/`:
 
-- `kernel.elf` — Multiboot 1 kernel
-- `kix-os.iso` — bootable BIOS ISO
-- `kix-os-usb.img` — 512 MiB MBR/FAT32 USB disk image
+- `kernel.elf`
+- `kix-os.iso`
+- `kix-os-usb.img`
 
-## Test
-
-Use QEMU or another x86 emulator first:
+Test the ISO in QEMU before using physical hardware:
 
 ```sh
 qemu-system-i386 -cdrom build/kix-os.iso -m 128M
 ```
 
-Do not write the USB image to a physical drive until you have verified the target device. Writing a disk image to a device erases that device.
+Never write a disk image to a physical device until you have checked the target device; writing an image erases it.
 
-## Project layout
+## Layout
 
-- `boot/` — GRUB configuration and Multiboot entry code
-- `kernel/` — freestanding C++ kernel and headers
-- `scripts/` — build and USB-image scripts
-- `.github/workflows/` — automated CI builds
-
-## Design decisions
-
-- Custom kernel; no Linux kernel dependency
-- C++ as the primary implementation language
-- Small Assembly entry stub where the CPU/boot protocol requires it
-- GRUB 2 for the initial bootloader
-- FAT32 as the planned USB filesystem
-- Text-only interface for low-resource hardware
+- `boot/` — Multiboot entry and GRUB
+- `kernel/` — Kernel, memory manager, console, keyboard and shell
+- `drivers/ata/` — ATA PIO block device
+- `filesystem/` — FAT32 implementation
+- `editor/` — Nano-style editor
+- `scripts/` — image builder
+- `.github/workflows/` — CI
 
 Made by **khalilxmodz™**
