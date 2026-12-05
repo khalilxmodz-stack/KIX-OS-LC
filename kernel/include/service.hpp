@@ -10,4 +10,5 @@ bool service_stop(const char* name);
 void service_list();
 void service_timer_tick();
 u32 service_uptime_seconds();
+u32 service_uptime_ticks();
 #endif
