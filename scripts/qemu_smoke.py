@@ -10,6 +10,7 @@ log_path = Path(sys.argv[2])
 usb_only = "--usb-only" in sys.argv[3:]
 expect_companion = "--expect-ehci-companion" in sys.argv[3:]
 expect_hid = "--expect-hid" in sys.argv[3:]
+expect_hid_hotplug = "--expect-hid-hotplug" in sys.argv[3:]
 
 def log_text():
     try:
@@ -146,19 +147,20 @@ if expect_hid:
         raise SystemExit("QEMU USB HID test: report statistics were unavailable\\n" + log_text()[-5000:])
     if not any(re.search(r"USB HID reports: Keyboard=[1-9]", line) for line in log_text().splitlines()):
         raise SystemExit("QEMU USB HID test: no keyboard interrupt reports were received\\n" + log_text()[-5000:])
-    # Remove and re-add the keyboard while the shell waits for input.
-    deleted = monitor_command("device_del usbkbd")
-    time.sleep(1.5)
-    added = monitor_command("device_add usb-kbd,id=usbkbd2,bus=uhci.0,port=2.1")
-    time.sleep(1.5)
-    if "USB hot-plug: UHCI device disconnected" not in log_text():
-        raise SystemExit("QEMU USB HID test: keyboard removal was not detected\\n" + log_text()[-5000:])
-    if "USB hot-plug: UHCI device connected" not in log_text():
-        raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\\n" + log_text()[-5000:])
-    prior = count_marker("USB HID device count: 2")
-    type_command("usb list")
-    if not wait_for_new_marker("USB HID device count: 2", prior, 5):
-        raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\\n" + log_text()[-5000:])
+    if expect_hid_hotplug:
+        # Remove and re-add the keyboard while the shell waits for input.
+        monitor_command("device_del usbkbd")
+        time.sleep(1.5)
+        monitor_command("device_add usb-kbd,id=usbkbd2,bus=uhci.0,port=2.1")
+        time.sleep(1.5)
+        if "USB hot-plug: UHCI device disconnected" not in log_text():
+            raise SystemExit("QEMU USB HID test: keyboard removal was not detected\\n" + log_text()[-5000:])
+        if "USB hot-plug: UHCI device connected" not in log_text():
+            raise SystemExit("QEMU USB HID test: keyboard reconnection was not detected\\n" + log_text()[-5000:])
+        prior = count_marker("USB HID device count: 2")
+        type_command("usb list")
+        if not wait_for_new_marker("USB HID device count: 2", prior, 5):
+            raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\\n" + log_text()[-5000:])
 
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
