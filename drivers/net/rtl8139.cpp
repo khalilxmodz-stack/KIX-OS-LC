@@ -66,6 +66,11 @@ u32 rtl8139_rx_packets(){return rx_packets;}
 u32 rtl8139_rx_errors(){return rx_errors;}
 u32 rtl8139_tx_packets(){return tx_packets;}
 u32 rtl8139_tx_errors(){return tx_errors;}
+u8 rtl8139_command_status(){return ready?in8(io_base+0x37u):0;}
+u16 rtl8139_rx_buffer_address(){return ready?in16((u16)(io_base+0x3Au)):0;}
+u16 rtl8139_interrupt_status(){return ready?in16((u16)(io_base+0x3Eu)):0;}
+u32 rtl8139_rx_config(){return ready?in32((u16)(io_base+0x44u)):0;}
+u32 rtl8139_rx_missed(){return ready?in32((u16)(io_base+0x4Cu)):0;}
 const u8* rtl8139_mac(){return ready?mac_address:0;}
 bool rtl8139_send(const u8* frame,u32 length){
  if(!ready||!frame||length<14u||length>MAX_FRAME)return false;
