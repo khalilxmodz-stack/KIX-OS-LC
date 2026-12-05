@@ -586,13 +586,32 @@ bool scsi_command(UsbDevice& device,const u8* cdb,u8 cdb_length,void* data,u32 l
     clear_memory(cbw_data,sizeof(cbw_data));
     for(u32 i=0;i<31u;++i)cbw_data[i]=((u8*)&cbw)[i];
     u32 actual=0;
-    if(!bulk_transfer(device,device.bulk_out,device.bulk_out_packet,cbw_data,31u,false,&actual)||actual!=31u)return false;
+    if(!bulk_transfer(device,device.bulk_out,device.bulk_out_packet,cbw_data,31u,false,&actual)||actual!=31u) {
+        console_write_line("USB EHCI: BOT command block transfer failed.");
+        return false;
+    }
     if(length&&(!bulk_transfer(device,input?device.bulk_in:device.bulk_out,
-        input?device.bulk_in_packet:device.bulk_out_packet,data,length,input,&actual)||actual!=length))return false;
+        input?device.bulk_in_packet:device.bulk_out_packet,data,length,input,&actual)||actual!=length)) {
+        console_write_line("USB EHCI: BOT data stage failed.");
+        log_hex("USB EHCI: data bytes transferred=",actual);
+        return false;
+    }
     clear_memory(csw_data,sizeof(csw_data));
-    if(!bulk_transfer(device,device.bulk_in,device.bulk_in_packet,csw_data,13u,true,&actual)||actual!=13u)return false;
-    return get32(csw_data)==CSW_SIGNATURE&&get32(csw_data+4u)==cbw.tag&&
-           get32(csw_data+8u)==0u&&csw_data[12]==0u;
+    if(!bulk_transfer(device,device.bulk_in,device.bulk_in_packet,csw_data,13u,true,&actual)||actual!=13u) {
+        console_write_line("USB EHCI: BOT status wrapper transfer failed.");
+        return false;
+    }
+    const u32 signature=get32(csw_data),tag=get32(csw_data+4u),residue=get32(csw_data+8u);
+    if(signature!=CSW_SIGNATURE||tag!=cbw.tag||residue!=0u||csw_data[12]!=0u) {
+        console_write_line("USB EHCI: BOT status wrapper validation failed.");
+        log_hex("USB EHCI: CSW signature=",signature);
+        log_hex("USB EHCI: CSW tag=",tag);
+        log_hex("USB EHCI: expected tag=",cbw.tag);
+        log_hex("USB EHCI: CSW residue=",residue);
+        log_hex("USB EHCI: CSW status=",csw_data[12]);
+        return false;
+    }
+    return true;
 }
 
 bool scan_root_ports() {
@@ -659,8 +678,17 @@ bool usb_ehci_mass_storage_init() {
 bool usb_ehci_mass_storage_read(u32 lba,u8* buffer) {
     if(!storage_ready||!buffer||lba>=storage_sectors||storage_index>=device_count)return false;
     const u8 cdb[10]={0x28u,0u,(u8)(lba>>24),(u8)(lba>>16),(u8)(lba>>8),(u8)lba,0u,0u,0u,1u};
-    if(!scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,true))return false;
+    if(!scsi_command(devices[storage_index],cdb,10u,sector_bounce,512u,true)) {
+        console_write_line("USB EHCI: READ(10) failed.");
+        log_hex("USB EHCI: failed read LBA=",lba);
+        return false;
+    }
     for(u32 i=0;i<512u;++i)buffer[i]=sector_bounce[i];
+    if(lba==0u) {
+        log_hex("USB EHCI: MBR signature=",((u32)buffer[510]<<8)|buffer[511]);
+        log_hex("USB EHCI: MBR partition type=",buffer[450]);
+        log_hex("USB EHCI: MBR first partition LBA=",(u32)buffer[454]|((u32)buffer[455]<<8)|((u32)buffer[456]<<16)|((u32)buffer[457]<<24));
+    }
     return true;
 }
 bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer) {
