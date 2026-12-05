@@ -184,7 +184,16 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  }
  framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;framebuffer_bpp=bpp;
  red_position=info[110u];red_size=info[111u];green_position=info[112u];green_size=info[113u];blue_position=info[114u];blue_size=info[115u];
- if(red_size==0u||green_size==0u||blue_size==0u||red_position+red_size>bpp||green_position+green_size>bpp||blue_position+blue_size>bpp){
+ if(red_size==0u&&green_size==0u&&blue_size==0u){
+  // Some legacy VBE implementations omit the masks although they report RGB.
+  red_position=16u;red_size=8u;green_position=8u;green_size=8u;blue_position=0u;blue_size=8u;
+ }
+ console_write("GUI RGB masks: R=");console_write_number(red_position);console_put_char('+');console_write_number(red_size);
+ console_write(" G=");console_write_number(green_position);console_put_char('+');console_write_number(green_size);
+ console_write(" B=");console_write_number(blue_position);console_put_char('+');console_write_number(blue_size);
+ console_write_line("");
+ if(red_size==0u||green_size==0u||blue_size==0u||red_size>8u||green_size>8u||blue_size>8u||
+    (u32)red_position+red_size>bpp||(u32)green_position+green_size>bpp||(u32)blue_position+blue_size>bpp){
   console_write_line("GUI: invalid RGB masks; using VGA fallback.");
   framebuffer=0;framebuffer_active=false;return false;
  }
@@ -200,7 +209,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  cursor_x=cursor_y=0;
  for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
  draw_terminal_frame();render_body();
- console_write_line("GUI: 32-bit VBE framebuffer active; translucent terminal ready.");
+ console_write_line("GUI: VBE RGB framebuffer active; translucent terminal ready.");
  return true;
 }
 void console_clear(){
