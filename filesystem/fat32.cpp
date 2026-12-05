@@ -938,9 +938,6 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     }
 
     if (exists) {
-        if (!block_read(found.sector_lba, *(u8 (*)[SECTOR_SIZE])0)) {
-            // The directory entry is re-found below after data allocation.
-        }
         FoundEntry refreshed;
         if (!find_entry(parent, name, &refreshed)) {
             if (first_cluster != 0) {
