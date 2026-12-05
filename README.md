@@ -104,9 +104,9 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 - Enumerates USB hubs recursively, reads hub and port descriptors/status, powers ports when required, resets enabled downstream ports, assigns unique USB addresses and tracks child speed. Hub enumeration is bounded to four levels.
 - UHCI now enumerates downstream hubs and devices too, including low-speed device transactions and preservation of the selected storage device's address, endpoints and data toggles.
 - Adds EHCI USB Mass Storage Bulk-Only Transport (BOT) with SCSI READ CAPACITY(10), READ(10) and WRITE(10). EHCI is preferred by the block layer; UHCI and then ATA PIO remain fallback options.
-- QEMU CI covers direct EHCI USB 2.0 mass storage, UHCI mass storage behind a hub (including nested hub topology), FAT32 file creation/list/read-back/removal and the existing Ring 3 and network regressions.
+- QEMU CI covers direct EHCI USB 2.0 mass storage, UHCI mass storage behind nested hubs, ICH9 EHCI-to-UHCI companion handoff with a USB 1.1 hub, FAT32 file creation/list/read-back/removal and the existing Ring 3 and network regressions.
 
-**USB validation boundary:** QEMU verifies the listed storage and hub paths. No physical USB controller or device has been validated on real hardware yet. The current drivers are boot-time enumerators, not a full hot-plug/plug-and-play stack.
+**USB validation boundary:** QEMU verifies direct EHCI storage, nested UHCI hub storage, and full-/low-speed handoff from ICH9 EHCI to its UHCI companions. The EHCI transaction-translator code for full-/low-speed children behind a high-speed hub is implemented but is not yet covered by a QEMU high-speed-hub model test. No physical USB controller or device has been validated on real hardware yet. The current drivers are boot-time enumerators, not a full hot-plug/plug-and-play stack.
 
 ## Terminal commands
 
