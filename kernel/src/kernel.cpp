@@ -10,7 +10,7 @@
 #include "network.hpp"
 static const u32 MULTIBOOT_BOOTLOADER_MAGIC=0x2BADB002u;
 extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
- console_init();console_write_line("KIX OS 0.9-dev");
+ console_init();console_write_line("KIX OS 0.11-dev");
  console_write_line("Lightweight, terminal-first x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");
