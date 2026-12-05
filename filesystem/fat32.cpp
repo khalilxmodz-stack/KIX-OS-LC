@@ -813,6 +813,16 @@ bool filesystem_remove(const char* path) {
     return true;
 }
 
+bool filesystem_file_exists(const char* path) {
+    if (!mounted) {
+        return false;
+    }
+    u32 parent = 0;
+    u8 name[11];
+    FoundEntry found;
+    return resolve_parent(path, &parent, name) && find_entry(parent, name, &found);
+}
+
 bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* bytes_read) {
     if (!mounted || output == 0 || capacity == 0) {
         return false;
