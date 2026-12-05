@@ -62,7 +62,11 @@ echo "[3/6] Linking and validating the kernel..."
     "$BUILD_DIR/console.o" \
     "$BUILD_DIR/keyboard.o" \
     "$BUILD_DIR/commands.o" \
-    "$BUILD_DIR/shell.o"
+    "$BUILD_DIR/shell.o" \
+    "$BUILD_DIR/memory.o" \
+    "$BUILD_DIR/ata.o" \
+    "$BUILD_DIR/fat32.o" \
+    "$BUILD_DIR/nano.o"
 
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
@@ -71,7 +75,7 @@ cp "$ROOT_DIR/boot/grub/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
 echo "[4/6] Creating the bootable BIOS ISO..."
 grub-mkrescue -o "$BUILD_DIR/kix-os.iso" "$ISO_ROOT" >/dev/null 2>&1
 
-echo "[6/6] Creating a separate MBR/FAT32 USB disk image..."
+echo "[5/6] Creating a separate MBR/FAT32 USB disk image..."
 truncate -s 512M "$USB_IMAGE"
 parted -s "$USB_IMAGE" mklabel msdos
 parted -s "$USB_IMAGE" mkpart primary fat32 1MiB 100%
