@@ -6,6 +6,7 @@
 #include "service.hpp"
 #include "network.hpp"
 #include "driver.hpp"
+#include "pci.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -35,6 +36,10 @@ void print_help(){
  console_write_line("  net info          Show network adapter and IPv4 settings");
  console_write_line("  net config IP MASK GATEWAY  Set static IPv4 settings");
  console_write_line("  net ping IP       Send an ICMP echo request");
+ console_write_line("  net dhcp          Acquire IPv4 settings automatically");
+ console_write_line("  net udp IP PORT TEXT  Send a UDP datagram");
+ console_write_line("  net tcp connect IP PORT / send TEXT / recv / close");
+ console_write_line("  pci               List discovered PCI hardware");
  console_write_line("  net drivers       List registered hardware drivers");console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
 void reboot_system(){console_write_line("Restarting...");for(u32 i=0;i<100000u;++i)asm volatile("pause");asm volatile("outb %0, %1"::"a"((unsigned char)0xFE),"Nd"((unsigned short)0x64));for(;;)asm volatile("cli; hlt");}
@@ -67,7 +72,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is a lightweight, open and extensible x86 operating system.");console_write_line("Terminal-first by design; a blue minimal GUI is a future optional layer.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.9-dev (protected memory, PCI, RTL8139 networking)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.10-dev (process contexts, TCP/UDP/DHCP, PCI driver manager)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -88,6 +93,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
  else if(text_equals(line,"net"))network_command(args);
  else if(text_equals(line,"drivers"))driver_list();
+ else if(text_equals(line,"pci"))pci_list();
  else if(text_equals(line,"reboot"))reboot_system();
  else if(text_equals(line,"halt"))halt_system();
  else{console_write("Unknown command: ");console_write_line(line);console_write_line("Type 'help' to see available commands.");}
