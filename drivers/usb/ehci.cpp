@@ -743,7 +743,7 @@ bool hub_topology_changed() {
 void rescan_ehci_topology() {
     if(hotplug_rescanning||!controller_ready)return;
     hotplug_rescanning=true;
-    const u32 old_hid=hid_count;const bool old_storage=storage_ready;
+    const u32 old_hid=hid_count,old_hubs=hub_count;const bool old_storage=storage_ready;
     if(!disable_periodic_schedule()) {
         console_write_line("USB EHCI: hot-plug rescan deferred; periodic schedule is busy.");
         hotplug_rescanning=false;return;
@@ -757,7 +757,7 @@ void rescan_ehci_topology() {
     scan_root_ports();
     if(hid_count)enable_periodic_schedule();
     root_connect_mask=get_root_connection_mask();
-    const bool attached=(hid_count>old_hid)||(storage_ready&&!old_storage);
+    const bool attached=(hid_count>old_hid)||(hub_count>old_hubs)||(storage_ready&&!old_storage);
     usb_hid_hotplug_notice(USB_HID_EHCI,attached);
     hotplug_rescanning=false;
 }
