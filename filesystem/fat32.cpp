@@ -933,9 +933,9 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     const u32 old_cluster = exists ? entry_cluster(found.bytes) : 0;
 
     const u32 bytes_per_cluster = sectors_per_cluster * SECTOR_SIZE;
-    if ((u64)length > (u64)cluster_count * bytes_per_cluster) return false;
     const u32 needed_clusters = length == 0 ? 0u :
-        (u32)(((u64)length + bytes_per_cluster - 1u) / bytes_per_cluster);
+        length / bytes_per_cluster + ((length % bytes_per_cluster) != 0u ? 1u : 0u);
+    if (needed_clusters > cluster_count) return false;
 
     u32 first_cluster = 0;
     u32 previous_cluster = 0;
