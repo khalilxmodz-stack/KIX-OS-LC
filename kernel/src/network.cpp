@@ -20,10 +20,9 @@ u16 checksum(const u8* data,u32 length){
  while(sum>>16)sum=(sum&0xFFFFu)+(sum>>16);
  return(u16)~sum;
 }
-bool same_mac(const u8* a,const u8* b){for(u32 i=0;i<6u;++i)if(a[i]!=b[i])return false;return true;}
 void copy_mac(u8* dst,const u8* src){for(u32 i=0;i<6u;++i)dst[i]=src[i];}
 void print_number(u32 v){char digits[11];u32 n=0;if(!v){console_put_char('0');return;}while(v&&n<10u){digits[n++]=(char)('0'+v%10u);v/=10u;}while(n)console_put_char(digits[--n]);}
-void print_ip(u32 ip){console_write("");print_number((ip>>24)&255u);console_put_char('.');print_number((ip>>16)&255u);console_put_char('.');print_number((ip>>8)&255u);console_put_char('.');print_number(ip&255u);}
+void print_ip(u32 ip){print_number((ip>>24)&255u);console_put_char('.');print_number((ip>>16)&255u);console_put_char('.');print_number((ip>>8)&255u);console_put_char('.');print_number(ip&255u);}
 bool parse_ip(const char* text,u32* result){
  if(!text||!result)return false;u32 value=0,part=0,digits=0,count=0;
  for(;;){char c=*text++;
