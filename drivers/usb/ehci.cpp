@@ -103,6 +103,9 @@ u32 hid_count=0;
 u32 device_count=0, next_address=1, storage_index=0xFFFFFFFFu, command_tag=1;
 u32 storage_sectors=0;
 bool controller_ready=false, storage_ready=false, periodic_ready=false;
+struct HubRecord {bool active;u32 device_index;u8 ports;u16 connected_mask;};
+HubRecord hubs[MAX_DEVICES];u32 hub_count=0;
+u8 root_connect_mask=0;u32 last_hotplug_tick=0;bool hotplug_rescanning=false;
 
 inline u32 mmio_read(u32 address) {
     return *(volatile u32*)address;
@@ -513,6 +516,11 @@ bool scan_hub(u32 device_index,u32 depth) {
     const u8 ports=hub_descriptor[2];
     if(!ports||ports>15u)return false;
     hub.hub_ports=ports;
+    if(hub_count<MAX_DEVICES) {
+        HubRecord& record=hubs[hub_count++];record={};record.active=true;
+        record.device_index=device_index;record.ports=ports;
+    }
+    HubRecord* hub_record=hub_count?&hubs[hub_count-1u]:0;
     for(u32 port=1u;port<=(u32)ports;++port) {
         if(!control_request(hub,0x23u,3u,8u,(u16)port,0,0u,false)) {
             console_write_line("USB EHCI: hub port power request failed.");
@@ -526,6 +534,7 @@ bool scan_hub(u32 device_index,u32 depth) {
         if(!control_request(hub,0xA3u,0u,0u,(u16)port,port_status,4u,true))continue;
         u16 status=get16(port_status),change=get16(port_status+2u);
         if(!(status&1u))continue;
+        if(hub_record)hub_record->connected_mask|=(u16)(1u<<(port-1u));
         if(change&1u)control_request(hub,0x23u,1u,16u,(u16)port,0,0u,false);
         if(!control_request(hub,0x23u,3u,4u,(u16)port,0,0u,false))continue;
         if(!wait_ms(50u))return false;
@@ -692,6 +701,62 @@ bool scsi_command(UsbDevice& device,const u8* cdb,u8 cdb_length,void* data,u32 l
     return true;
 }
 
+bool disable_periodic_schedule() {
+    if(!controller_ready||!periodic_ready)return true;
+    u32 command=mmio_read(operational+EHCI_USBCMD)&~CMD_PERIODIC_ENABLE;
+    mmio_write(operational+EHCI_USBCMD,command);
+    for(u32 spin=0;spin<2000000u;++spin) {
+        if(!(mmio_read(operational+EHCI_USBSTS)&STS_PERIODIC)) {
+            periodic_ready=false;return true;
+        }
+        if(!(spin&0x3FFu))pause_cpu();
+    }
+    return false;
+}
+u8 get_root_connection_mask() {
+    u8 mask=0;
+    for(u32 p=0;p<port_count&&p<8u;++p)
+        if(mmio_read(operational+EHCI_PORTSC+p*4u)&PORT_CONNECT)mask|=(u8)(1u<<p);
+    return mask;
+}
+bool hub_topology_changed() {
+    for(u32 h=0;h<hub_count;++h) {
+        const HubRecord& record=hubs[h];
+        if(!record.active||record.device_index>=device_count)continue;
+        UsbDevice& hub=devices[record.device_index];
+        for(u32 port=1u;port<=(u32)record.ports;++port) {
+            clear_memory(port_status,sizeof(port_status));
+            if(!control_request(hub,0xA3u,0u,0u,(u16)port,port_status,4u,true))continue;
+            const u16 status=get16(port_status),change=get16(port_status+2u);
+            const bool connected=(status&1u)!=0;
+            const bool was_connected=(record.connected_mask&(1u<<(port-1u)))!=0;
+            if(connected!=was_connected||(change&1u))return true;
+        }
+    }
+    return false;
+}
+void rescan_ehci_topology() {
+    if(hotplug_rescanning||!controller_ready)return;
+    hotplug_rescanning=true;
+    const u32 old_hid=hid_count;const bool old_storage=storage_ready;
+    if(!disable_periodic_schedule()) {
+        console_write_line("USB EHCI: hot-plug rescan deferred; periodic schedule is busy.");
+        hotplug_rescanning=false;return;
+    }
+    usb_hid_unregister_controller(USB_HID_EHCI);
+    for(u32 i=0;i<1024u;++i)periodic_frame_list[i]=1u;
+    for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
+    for(u32 i=0;i<MAX_DEVICES;++i)hubs[i]={};
+    hid_count=0;hub_count=0;device_count=0;next_address=1u;
+    storage_index=0xFFFFFFFFu;storage_sectors=0;storage_ready=false;command_tag=1u;
+    scan_root_ports();
+    if(hid_count)enable_periodic_schedule();
+    root_connect_mask=get_root_connection_mask();
+    const bool attached=(hid_count>old_hid)||(storage_ready&&!old_storage);
+    usb_hid_hotplug_notice(USB_HID_EHCI,attached);
+    hotplug_rescanning=false;
+}
+
 bool scan_root_ports() {
     bool found=false;
     for(u32 port=0;port<port_count;++port) {
@@ -731,8 +796,10 @@ bool scan_root_ports() {
 
 bool usb_ehci_mass_storage_init() {
     controller_ready=false;storage_ready=false;storage_sectors=0;periodic_ready=false;
-    storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;command_tag=1u;hid_count=0;
+    storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;command_tag=1u;hid_count=0;hub_count=0;
+    root_connect_mask=0;last_hotplug_tick=0;hotplug_rescanning=false;
     for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
+    for(u32 i=0;i<MAX_DEVICES;++i)hubs[i]={};
     console_write_line("USB EHCI: scanning PCI for USB 2.0 controllers...");
     u32 bar=0,hcs=0,hcc=0;
     if(!find_controller(&bar,&hcs,&hcc)) {
@@ -747,6 +814,7 @@ bool usb_ehci_mass_storage_init() {
     console_write_line("USB EHCI: scanning high-speed root ports and downstream hubs...");
     scan_root_ports();
     if(hid_count&&!enable_periodic_schedule())console_write_line("USB EHCI: HID periodic schedule unavailable.");
+    root_connect_mask=get_root_connection_mask();
     if(!storage_ready&&!hid_count) {
         console_write_line("USB EHCI: no supported storage or HID device found.");
         return false;
@@ -780,8 +848,8 @@ bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer) {
 u32 usb_ehci_mass_storage_sector_count() { return storage_ready?storage_sectors:0u; }
 
 void usb_ehci_poll() {
-    if(!controller_ready||!periodic_ready)return;
-    for(u32 i=0;i<hid_count;++i) {
+    if(!controller_ready)return;
+    if(periodic_ready)for(u32 i=0;i<hid_count;++i) {
         EhciHidSlot& slot=hid_slots[i];if(!slot.active)continue;
         const u32 token=slot.qh.token;
         if(token&(1u<<7))continue;
@@ -794,6 +862,13 @@ void usb_ehci_poll() {
         slot.qtd.token=(1u<<7)|(3u<<10)|(1u<<8)|((u32)slot.packet<<16)|((u32)slot.toggle<<31);
         slot.qtd.buffer[0]=physical(slot.report);
         slot.qh.current=0u;slot.qh.next=physical(&slot.qtd);slot.qh.alternate=1u;
+        slot.qh.token=0u;slot.qh.buffer[0]=physical(slot.report);
         asm volatile("":::"memory");
+    }
+    const u32 now=service_uptime_ticks();
+    if((u32)(now-last_hotplug_tick)>=10u&&!hotplug_rescanning) {
+        last_hotplug_tick=now;
+        if(get_root_connection_mask()!=root_connect_mask||hub_topology_changed())
+            rescan_ehci_topology();
     }
 }
