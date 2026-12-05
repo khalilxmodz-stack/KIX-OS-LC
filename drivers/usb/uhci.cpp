@@ -69,9 +69,9 @@ bool reset_port(u16 port){
  u16 v=in16(port);if(!(v&1u))return false;
  out16(port,(u16)(v|0x0200u));
  if(!wait_frames(50u))return false;
- v=in16(port);out16(port,(u16)(v&~0x0200u));
+ v=in16(port);out16(port,(u16)((v&~0x0200u)|0x0002u));
  if(!wait_frames(10u))return false;
- v=in16(port);if(!(v&1u)||!(v&2u))return false;out16(port,(u16)(v|0x000Cu));return true;
+ v=in16(port);if(!(v&1u)||!(v&4u))return false;out16(port,(u16)(v|0x000Au));return true;
 }
 u32 token_len(u32 n){return n?((n-1u)&0x7FFu):0x7FFu;}
 u32 token(u8 pid,u8 addr,u8 ep,u8 toggle,u32 len){return pid|((u32)(addr&0x7Fu)<<8)|((u32)(ep&15u)<<15)|((u32)(toggle&1u)<<19)|(token_len(len)<<21);}
@@ -92,7 +92,7 @@ bool submit(u32 count){
 bool control(u8 addr,u8 mps,const Setup& s,void* data,u32 len,bool input){
  if(!mps||len>sizeof(descriptor))return false;u32 n=0;
  prepare(n++,0x2Du,addr,0,0,(void*)&s,8u,false);u8 tog=1;u32 off=0;
- while(off<len){u32 chunk=len-off<mps?len-off:mps;if(n>=MAX_TDS-1u)return false;prepare(n++,input?0x69u:0xE1u,addr,0,tog,(u8*)data+off,chunk,input);off+=chunk;tog^=1u;}
+ while(off<len){u32 chunk=len-off<mps?len-off:mps;if(n>=MAX_TDS-1u)return false;prepare(n++,input?0x69u:0xE1u,addr,0,tog,(u8*)data+off,chunk,false);off+=chunk;tog^=1u;}
  prepare(n++,(!len||!input)?0x69u:0xE1u,addr,0,1,0,0,false);return submit(n);
 }
 bool request(u8 addr,u8 mps,u8 type,u8 req,u16 value,u16 index,void* data,u16 len,bool input){
@@ -102,12 +102,12 @@ bool bulk(u8 ep,u16 mps,void* data,u32 len,bool input){
  if(!mps||mps>512u||len>65536u)return false;
  u8 epnum=ep&15u,*buf=(u8*)data,tog=input?toggle_in:toggle_out;u32 off=0,n=0;
  if(!len)prepare(n++,input?0x69u:0xE1u,address,epnum,tog,0,0,input);
- while(off<len&&n<MAX_TDS){u32 chunk=len-off<mps?len-off:mps;prepare(n++,input?0x69u:0xE1u,address,epnum,tog,buf+off,chunk,input);off+=chunk;tog^=1u;}
+ while(off<len&&n<MAX_TDS){u32 chunk=len-off<mps?len-off:mps;prepare(n++,input?0x69u:0xE1u,address,epnum,tog,buf+off,chunk,false);off+=chunk;tog^=1u;}
  if(off!=len||!submit(n))return false;
- u32 done=0;bool short_packet=false;
- for(u32 i=0;i<n;++i){u32 actual=actual_len(tds[i]);u32 e=(tds[i].token>>21)&0x7FFu;u32 expected=e==0x7FFu?0u:e+1u;done+=actual;if(actual<expected){short_packet=true;break;}}
+ u32 done=0;
+ for(u32 i=0;i<n;++i){u32 actual=actual_len(tds[i]);u32 e=(tds[i].token>>21)&0x7FFu;u32 expected=e==0x7FFu?0u:e+1u;if(actual!=expected)return false;done+=actual;}
  if(input)toggle_in=tog;else toggle_out=tog;
- return !len||done==len||(input&&short_packet);
+ return !len||done==len;
 }
 bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
  CBW cbw;cbw.signature=CBW_SIG;cbw.tag=tag_counter++;cbw.transfer_length=size;cbw.flags=input?0x80u:0u;cbw.lun=0;cbw.command_length=clen;

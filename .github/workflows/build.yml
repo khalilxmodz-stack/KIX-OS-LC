@@ -37,7 +37,7 @@ jobs:
 
       - name: QEMU USB and native-program smoke test
         run: |
-          mkdir -p build
+          rm -f qemu-monitor.sock qemu-debug.log
           qemu-system-i386 \
             -machine pc -m 128M \
             -cdrom build/kix-os.iso \
@@ -45,8 +45,8 @@ jobs:
             -device piix3-usb-uhci,id=uhci \
             -device usb-storage,drive=usbdrive \
             -display none -serial none \
-            -monitor unix:build/qemu-monitor.sock,server,nowait \
-            -debugcon file:build/qemu-debug.log \
+            -monitor unix:qemu-monitor.sock,server,nowait \
+            -debugcon file:qemu-debug.log \
             -global isa-debugcon.iobase=0xe9 &
           QEMU_PID=$!
           cleanup() {
@@ -54,7 +54,15 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 55s python3 scripts/qemu_smoke.py build/qemu-monitor.sock build/qemu-debug.log
+          timeout 55s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log
+
+      - name: Upload QEMU debug log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kix-os-0.5-qemu-debug
+          path: qemu-debug.log
+          if-no-files-found: ignore
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -64,7 +72,6 @@ jobs:
             build/kernel.elf
             build/HELLO.KX
             build/HELLOCPP.KX
-            build/qemu-debug.log
             build/kix-os.iso
             build/kix-os-usb.img
           if-no-files-found: error
