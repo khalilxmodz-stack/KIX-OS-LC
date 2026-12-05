@@ -7,7 +7,7 @@ namespace {
 const u32 RX_RING_SIZE=32768u,RX_ALLOC_PAGES=9u,TX_ALLOC_PAGES=2u,MAX_FRAME=1536u,TX_BUFFER_SIZE=2048u;
 u16 io_base=0;u32 rx_memory=0,tx_memory=0,rx_offset=0,tx_slot=0;
 u8 mac_address[6];bool ready=false;
-u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;
+u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;\nu32 poll_calls=0,poll_empty=0,last_hw_write=0;u16 last_rx_status=0,last_rx_size=0;
 inline u8 in8(u16 port){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline u16 in16(u16 port){u16 v;asm volatile("inw %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
 inline u32 in32(u16 port){u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
@@ -34,7 +34,7 @@ void release_dma(){
 }
 }
 bool rtl8139_init(){
- ready=false;io_base=0;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;
+ ready=false;io_base=0;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;poll_calls=poll_empty=last_hw_write=0;last_rx_status=last_rx_size=0;
  PciDevice device;bool found=false;
  const u16 compatible[][2]={{0x10ECu,0x8139u},{0x1113u,0x1211u},{0x1186u,0x1300u},{0x1259u,0x2503u},{0x10BDu,0x0320u}};
  for(u32 i=0;i<sizeof(compatible)/sizeof(compatible[0]);++i){
@@ -71,7 +71,7 @@ u8 rtl8139_command_status(){return ready?in8(io_base+0x37u):0;}
 u16 rtl8139_rx_buffer_address(){return ready?in16((u16)(io_base+0x3Au)):0;}
 u16 rtl8139_interrupt_status(){return ready?in16((u16)(io_base+0x3Eu)):0;}
 u32 rtl8139_rx_config(){return ready?in32((u16)(io_base+0x44u)):0;}
-u32 rtl8139_rx_missed(){return ready?in32((u16)(io_base+0x4Cu)):0;}
+u32 rtl8139_rx_missed(){return ready?in32((u16)(io_base+0x4Cu)):0;}\nu32 rtl8139_poll_calls(){return poll_calls;}\nu32 rtl8139_poll_empty(){return poll_empty;}\nu32 rtl8139_rx_cursor(){return last_hw_write;}\nu16 rtl8139_last_rx_status(){return last_rx_status;}\nu16 rtl8139_last_rx_size(){return last_rx_size;}
 const u8* rtl8139_mac(){return ready?mac_address:0;}
 bool rtl8139_send(const u8* frame,u32 length){
  if(!ready||!frame||length<14u||length>MAX_FRAME)return false;
