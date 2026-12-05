@@ -142,13 +142,13 @@ if not wait_for("Service started.", 4):
 # Verify a relocatable ELF32 kernel module executes and unloads in Ring 0.
 type_command("kmod load HELLO.KO")
 if not wait_for("HELLO MODULE: loaded inside KIX kernel Ring 0.", 5):
-    raise SystemExit("QEMU smoke test: ELF32 Ring 0 module did not load\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU smoke test: ELF32 Ring 0 module did not load\n" + log_text()[-7000:])
 type_command("kmod list")
 if not wait_for("HELLO.KO  RING 0  base=0x", 4):
-    raise SystemExit("QEMU smoke test: loaded kernel module was not listed\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU smoke test: loaded kernel module was not listed\n" + log_text()[-7000:])
 type_command("kmod unload HELLO.KO")
 if not wait_for("HELLO MODULE: clean shutdown.", 5):
-    raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\n" + log_text()[-7000:])
 
 # Exercise USB block writes and read-back through FAT32 on either UHCI or EHCI.
 type_command("touch usbtest.txt")
