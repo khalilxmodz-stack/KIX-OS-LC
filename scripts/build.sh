@@ -19,7 +19,7 @@ echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
 echo "[2/7] Compiling freestanding C++ kernel..."
-for source in console keyboard commands shell kernel memory program arch paging process service; do
+for source in console keyboard commands shell kernel memory program arch paging process service pci driver network; do
     "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/$source.cpp" -o "$BUILD_DIR/$source.o"
 done
 "$CXX" "${COMMON_FLAGS[@]}" -Wno-misleading-indentation -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
@@ -35,7 +35,8 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/console.o" "$BUILD_DIR/keyboard.o" "$BUILD_DIR/commands.o" \
     "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" \
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/process.o" \
-    "$BUILD_DIR/service.o" "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
+    "$BUILD_DIR/service.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/network.o" \
+    "$BUILD_DIR/rtl8139.o" "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
     "$BUILD_DIR/nano.o" "$BUILD_DIR/uhci.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
