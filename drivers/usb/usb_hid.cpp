@@ -17,7 +17,7 @@ int key_queue[KEY_QUEUE_SIZE];
 u32 key_read=0,key_write=0;
 i32 mouse_dx=0,mouse_dy=0;
 u8 mouse_buttons=0;
-u32 hotplug_events=0;
+u32 hotplug_events=0,keyboard_reports=0,mouse_reports=0;
 
 bool contains_key(const u8* report,u8 key) {
     for(u32 i=2;i<8u;++i)if(report[i]==key)return true;
@@ -113,6 +113,7 @@ void usb_hid_report(int slot,const u8* report,u32 length) {
     if(slot<0||(u32)slot>=MAX_HID_DEVICES||!devices[slot].active||!report)return;
     HidDevice& device=devices[slot];
     if(device.protocol==1u&&length>=8u) {
+        ++keyboard_reports;
         const u8 modifiers=report[0];
         if(!contains_key(device.previous,0x39u)&&contains_key(report,0x39u))
             device.caps_lock=!device.caps_lock;
@@ -124,6 +125,7 @@ void usb_hid_report(int slot,const u8* report,u32 length) {
         }
         for(u32 i=0;i<8u;++i)device.previous[i]=report[i];
     } else if(device.protocol==2u&&length>=3u) {
+        ++mouse_reports;
         mouse_buttons=report[0];
         mouse_dx+=(i8)report[1];
         mouse_dy+=(i8)report[2];
@@ -151,6 +153,21 @@ void usb_hid_hotplug_notice(u8 controller,bool attached) {
     console_write_line(attached?"device connected; topology rescanned.":"device disconnected; topology rescanned.");
 }
 u32 usb_hid_hotplug_event_count() { return hotplug_events; }
+void usb_hid_stats() {
+    console_write("USB HID reports: Keyboard=");
+    char digits[11];u32 n=0,value=keyboard_reports;
+    if(!value)console_put_char('0');
+    else {while(value&&n<10u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    console_write(" Mouse=");
+    n=0;value=mouse_reports;
+    if(!value)console_put_char('0');
+    else {while(value&&n<10u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    console_write(" Hotplug=");
+    n=0;value=hotplug_events;
+    if(!value)console_put_char('0');
+    else {while(value&&n<10u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    console_write_line("");
+}
 void usb_hid_list() {
     console_write_line("USB HID DEVICES");
     for(u32 i=0;i<MAX_HID_DEVICES;++i)if(devices[i].active) {
