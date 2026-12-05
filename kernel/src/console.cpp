@@ -195,7 +195,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
   return false;
  }
  framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;framebuffer_bpp=bpp;
- red_position=info[110u];red_size=info[111u];green_position=info[112u];green_size=info[113u];blue_position=info[114u];blue_size=info[115u];
+ red_position=info[112u];red_size=info[113u];green_position=info[114u];green_size=info[115u];blue_position=info[116u];blue_size=info[117u];
  if(red_size==0u&&green_size==0u&&blue_size==0u){
   // Some legacy VBE implementations omit the masks although they report RGB.
   if(bpp==16u){red_position=11u;red_size=5u;green_position=5u;green_size=6u;blue_position=0u;blue_size=5u;}
