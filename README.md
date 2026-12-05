@@ -43,6 +43,29 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 - KX32 C/C++ sample programs built by the host-side kixcc.sh helper
 - GitHub Actions build, QEMU boot and user-program smoke tests
 
+## KIX OS 0.8-dev — Kernel hardening and memory
+
+- User address spaces allocate page tables on demand across the 1–2 GiB user virtual region instead of being limited to three fixed tables.
+- User code and the API page are mapped read-only; process heap and stack pages remain writable. The kernel keeps CR0.WP enabled.
+- Mapping and unmapping update the TLB when the affected address space is active.
+- Range validation and bounded copy helpers move data between Ring 3 and the kernel without directly dereferencing untrusted user pointers.
+- The puts system call validates user memory and has a strict 2 KiB limit.
+- The physical allocator uses next-fit contiguous-run search to reduce repeated scans from the beginning of RAM.
+- Legacy x86 exception gates are installed for vectors 0–31, with error code, EIP and page-fault address diagnostics.
+- Freeing a process heap allocation releases its physical pages; the allocator can reuse freed virtual ranges.
+
+## KIX OS 0.9-dev — Drivers and networking
+
+- PCI configuration-mechanism-1 enumeration and device lookup.
+- A small driver registry with startup state and a drivers shell command.
+- RTL8139 PCI 10/100 Ethernet driver using bus-master DMA, a 32 KiB receive ring, four transmit buffers and polling I/O.
+- Ethernet frame handling, ARP request/reply and a small ARP cache.
+- IPv4 configuration stored in RAM, IPv4 header validation and ICMP echo request/reply support.
+- Commands: net info, net drivers, net poll, net config IP MASK GATEWAY and net ping IP.
+- QEMU CI attaches an emulated RTL8139 adapter and verifies driver startup plus IPv4 configuration.
+
+The IPv4 address, mask and gateway are configured manually and are not persistent across reboot. Networking is an initial wired-Ethernet implementation, not a complete Internet stack.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -60,6 +83,7 @@ Existing storage and editor commands include ls, cd, pwd, mkdir, touch, cat, rm 
 ## Memory and process model
 
 - Page size: 4 KiB.
+- User page tables are allocated lazily for virtual addresses from 1 GiB to 2 GiB.
 - The kernel uses supervisor-only identity mappings for physical addresses below 1 GiB, using x86 4 MiB pages (PSE).
 - Process virtual addresses from 1 GiB to 2 GiB are reserved for user mappings. Each process receives its own page directory and code, heap, API and stack page tables.
 - Physical allocations are currently kept in the first 1 GiB so the kernel can access frames through its direct identity map.
@@ -95,7 +119,19 @@ This is an actively developed hobby operating system, not a production-secure ge
 - USB currently targets UHCI 1.1 mass-storage devices; OHCI, EHCI, xHCI and USB hubs are not implemented.
 - ATA is polling PIO with LBA28; DMA and LBA48 are not implemented.
 - FAT32 uses 8.3 short names; VFAT long filenames, Unicode names and journaling are not implemented.
+- Networking currently supports RTL8139 wired Ethernet, ARP, static IPv4 and ICMP only. DHCP, DNS, TCP, UDP, IPv6, Wi-Fi and USB network adapters are not implemented. The NIC is polled rather than interrupt-driven.
+- PCI discovery is implemented, but there is not yet a complete plug-and-play driver model for every existing hardware driver.
 - The GUI, OpenGL, Vulkan and Java/JVM are future optional projects and are not implemented in this development build.
+
+## Network setup
+
+Example static configuration for a typical QEMU user-mode network:
+
+    net config 10.0.2.15 255.255.255.0 10.0.2.2
+    net info
+    net ping 10.0.2.2
+
+Use values appropriate for the connected LAN when running on real hardware. Network configuration is not saved to disk.
 
 ## Build the operating system
 
