@@ -68,8 +68,8 @@ jobs:
             -cdrom build/kix-os.iso \
             -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
             -device piix3-usb-uhci,id=uhci \
-            -device usb-hub,id=hub,bus=uhci.0,port=1 \
-            -device usb-storage,bus=hub.0,port=1,drive=usbdrive \
+            -device usb-hub,id=hub,bus=usb-bus.0,port=1 \
+            -device usb-storage,bus=usb-bus.0,port=1.1,drive=usbdrive \
             -display none -serial none \
             -monitor unix:qemu-hub-monitor.sock,server,nowait \
             -debugcon file:qemu-hub-debug.log \
