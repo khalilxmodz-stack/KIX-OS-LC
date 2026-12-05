@@ -191,7 +191,7 @@ u16 tcp_checksum(u32 source,u32 destination,const u8* segment,u32 length){return
 bool tcp_send_segment(u8 flags,const u8* payload,u32 length,u32 sequence){
  if(!tcp_socket.remote_ip||length>512u)return false;u8 segment[20u+512u];for(u32 i=0;i<20u+length;++i)segment[i]=0;
  write16(segment,tcp_socket.local_port);write16(segment+2,tcp_socket.remote_port);write32(segment+4,sequence);write32(segment+8,tcp_socket.recv_next);
- segment[12]=0x50;segment[13]=flags;write16(segment+14,4096u);
+ segment[12]=0x50;segment[13]=flags;const u32 available=TCP_RX_SIZE-tcp_socket.rx_length;write16(segment+14,(u16)(available>65535u?65535u:available));
  for(u32 i=0;i<length;++i)segment[20u+i]=payload[i];
  write16(segment+16,tcp_checksum(local_ip,tcp_socket.remote_ip,segment,20u+length));
  return ipv4_send(tcp_socket.remote_ip,6u,segment,20u+length);
@@ -209,9 +209,12 @@ void tcp_input(u32 source,u32 destination,const u8* segment,u32 length){
  if(tcp_socket.state<4u)return;
  if((flags&0x10u)&&ack>=tcp_socket.last_ack){tcp_socket.last_ack=ack;tcp_socket.acked=true;}
  if(payload_len&&seq==tcp_socket.recv_next){
-  u32 copy=payload_len;if(copy>TCP_RX_SIZE-tcp_socket.rx_length)copy=TCP_RX_SIZE-tcp_socket.rx_length;
+  const u32 available=TCP_RX_SIZE-tcp_socket.rx_length;
+  u32 copy=payload_len;if(copy>available)copy=available;
   for(u32 i=0;i<copy;++i)tcp_socket.rx[tcp_socket.rx_length++]=segment[header+i];
-  tcp_socket.recv_next+=payload_len;tcp_send_segment(0x10u,0,0,tcp_socket.send_next);
+  // Acknowledge only bytes copied into the receive buffer; let the peer retry the rest.
+  tcp_socket.recv_next+=copy;
+  tcp_send_segment(0x10u,0,0,tcp_socket.send_next);
  }
  if(flags&0x01u){if(seq+payload_len==tcp_socket.recv_next)++tcp_socket.recv_next;tcp_send_segment(0x10u,0,0,tcp_socket.send_next);if(tcp_socket.state==4u)tcp_socket.state=5u;}
 }
@@ -222,20 +225,29 @@ bool tcp_connect(u32 ip,u16 port){
  tcp_socket={};tcp_socket.remote_ip=ip;tcp_socket.local_port=next_ephemeral++;if(next_ephemeral<49152u)next_ephemeral=49152u;
  tcp_socket.remote_port=port;tcp_socket.send_next=0x4B580000u^service_uptime_ticks()^local_ip;tcp_socket.last_ack=tcp_socket.send_next;
  tcp_socket.state=1u;tcp_socket.acked=false;
- if(!tcp_send_segment(0x02u,0,0,tcp_socket.send_next))return false;
- ++tcp_socket.send_next;u32 start=service_uptime_ticks();
- while(service_uptime_ticks()-start<500u&&tcp_socket.state==1u&&!tcp_socket.reset)network_poll();
- if(tcp_socket.state==4u){console_write_line("TCP: connection established.");return true;}
- tcp_socket.state=0;console_write_line("TCP: connection failed or timed out.");return false;
+ const u32 syn_sequence=tcp_socket.send_next;
+ if(!tcp_send_segment(0x02u,0,0,syn_sequence))return false;
+ ++tcp_socket.send_next;
+ for(u32 attempt=0;attempt<3u&&tcp_socket.state==1u&&!tcp_socket.reset;++attempt){
+  const u32 start=service_uptime_ticks(),timeout=100u<<(attempt);
+  while(service_uptime_ticks()-start<timeout&&tcp_socket.state==1u&&!tcp_socket.reset)network_poll();
+  if(tcp_socket.state==4u){console_write_line("TCP: connection established.");return true;}
+  if(tcp_socket.reset)break;
+  if(attempt<2u)tcp_send_segment(0x02u,0,0,syn_sequence);
+ }
+ tcp_socket.state=0;console_write_line("TCP: connection failed after SYN retries.");return false;
 }
 bool tcp_send_text(const char* text){
  if(tcp_socket.state!=4u||!text)return false;u8 data[512];u32 length=0;while(text[length]&&length<sizeof(data)){data[length]=(u8)text[length];++length;}
  if(!length)return false;const u32 sequence=tcp_socket.send_next;tcp_socket.acked=false;
- if(!tcp_send_segment(0x18u,data,length,sequence))return false;
- tcp_socket.send_next+=length;u32 start=service_uptime_ticks();
- while(service_uptime_ticks()-start<300u&&tcp_socket.last_ack<tcp_socket.send_next)network_poll();
- if(tcp_socket.last_ack>=tcp_socket.send_next){console_write_line("TCP: data acknowledged.");return true;}
- console_write_line("TCP: data sent; acknowledgement timed out.");return false;
+ tcp_socket.send_next+=length;
+ for(u32 attempt=0;attempt<3u;++attempt){
+  if(!tcp_send_segment(0x18u,data,length,sequence))return false;
+  const u32 start=service_uptime_ticks(),timeout=100u<<(attempt);
+  while(service_uptime_ticks()-start<timeout&&tcp_socket.last_ack<tcp_socket.send_next)network_poll();
+  if(tcp_socket.last_ack>=tcp_socket.send_next){console_write_line("TCP: data acknowledged.");return true;}
+ }
+ console_write_line("TCP: data acknowledgement timed out after retransmissions.");return false;
 }
 void tcp_close(){
  if(tcp_socket.state==4u||tcp_socket.state==5u){tcp_send_segment(0x11u,0,0,tcp_socket.send_next);++tcp_socket.send_next;tcp_socket.state=6u;}
