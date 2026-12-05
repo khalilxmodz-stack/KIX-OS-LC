@@ -33,10 +33,14 @@ void release_dma(){
 }
 bool rtl8139_init(){
  ready=false;io_base=0;rx_offset=0;tx_slot=0;
- PciDevice device;
- if(!pci_find_device(0x10ECu,0x8139u,&device)){console_write_line("RTL8139: not detected.");return false;}
- if(!(device.bar0&1u)){console_write_line("RTL8139: BAR0 is not an I/O region.");return false;}
- io_base=(u16)(device.bar0&0xFFFCu);if(!io_base)return false;
+ PciDevice device;bool found=false;
+ const u16 compatible[][2]={{0x10ECu,0x8139u},{0x1113u,0x1211u},{0x1186u,0x1300u},{0x1259u,0x2503u},{0x10BDu,0x0320u}};
+ for(u32 i=0;i<sizeof(compatible)/sizeof(compatible[0]);++i){
+  if(pci_find_device(compatible[i][0],compatible[i][1],&device)){found=true;break;}
+ }
+ if(!found){console_write_line("RTL8139: no supported family device detected.");return false;}
+ if(!(device.bars[0]&1u)){console_write_line("RTL8139: BAR0 is not an I/O region.");return false;}
+ io_base=(u16)(device.bars[0]&0xFFFCu);if(!io_base)return false;
  u16 command=(u16)pci_config_read32(&device,0x04u);
  pci_config_write16(&device,0x04u,(u16)(command|0x0005u));
  if(!reset_chip()){console_write_line("RTL8139: reset timeout.");return false;}
@@ -50,7 +54,7 @@ bool rtl8139_init(){
  out16(io_base+0x3Cu,0u);
  out8(io_base+0x37u,0x0Cu);
  ready=true;
- console_write_line("RTL8139: device ready; 10/100 Ethernet polling mode.");
+ console_write_line("RTL8139-family: 10/100 Ethernet adapter ready (polling mode).");
  return true;
 }
 bool rtl8139_ready(){return ready;}
