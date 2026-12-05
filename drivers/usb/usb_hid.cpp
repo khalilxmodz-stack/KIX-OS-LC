@@ -15,7 +15,7 @@ struct HidDevice {
 HidDevice devices[MAX_HID_DEVICES];
 int key_queue[KEY_QUEUE_SIZE];
 u32 key_read=0,key_write=0;
-s32 mouse_dx=0,mouse_dy=0;
+i32 mouse_dx=0,mouse_dy=0;
 u8 mouse_buttons=0;
 
 bool contains_key(const u8* report,u8 key) {
@@ -134,7 +134,7 @@ int usb_hid_get_key() {
     key_read=(key_read+1u)%KEY_QUEUE_SIZE;
     return value;
 }
-void usb_hid_mouse_read(s32* dx,s32* dy,u8* buttons) {
+void usb_hid_mouse_read(i32* dx,i32* dy,u8* buttons) {
     if(dx)*dx=mouse_dx;
     if(dy)*dy=mouse_dy;
     if(buttons)*buttons=mouse_buttons;
