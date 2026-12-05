@@ -1,5 +1,6 @@
 #include "block.hpp"
 #include "types.hpp"
+#include "console.hpp"
 namespace {
 const u16 PCI_ADDRESS=0x0CF8,PCI_DATA=0x0CFC;
 const u32 MAX_TDS=128u,USB_TIMEOUT=6000000u;
@@ -66,12 +67,12 @@ bool start_controller(){
 }
 bool reset_port(u16 port){
  if(in8(port)==0xFFu)return false;
- u16 v=in16(port);if(!(v&1u))return false;
+ u16 v=in16(port);if(!(v&1u)){console_write_line("USB: root port has no connected device.");return false;}
  out16(port,(u16)(v|0x0200u));
- if(!wait_frames(50u))return false;
+ if(!wait_frames(50u)){console_write_line("USB: UHCI frame timer stalled during port reset.");return false;}
  v=in16(port);out16(port,(u16)((v&~0x0200u)|0x0002u));
- if(!wait_frames(10u))return false;
- v=in16(port);if(!(v&1u)||!(v&4u))return false;out16(port,(u16)(v|0x000Au));return true;
+ if(!wait_frames(10u)){console_write_line("USB: UHCI frame timer stalled after port reset.");return false;}
+ v=in16(port);if(!(v&1u)||!(v&4u)){console_write_line("USB: root port did not enable after reset.");return false;}out16(port,(u16)(v|0x000Au));return true;
 }
 u32 token_len(u32 n){return n?((n-1u)&0x7FFu):0x7FFu;}
 u32 token(u8 pid,u8 addr,u8 ep,u8 toggle,u32 len){return pid|((u32)(addr&0x7Fu)<<8)|((u32)(ep&15u)<<15)|((u32)(toggle&1u)<<19)|(token_len(len)<<21);}
@@ -137,26 +138,28 @@ bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
    if(attr==2u&&packet&&packet<=512u){if(a&0x80u){ep_in=a;ep_in_size=packet;found_in=true;}else{ep_out=a;ep_out_size=packet;found_out=true;}}
   }off+=n;
  }
- if(!config||!found_in||!found_out)return false;
- if(!request(addr,mps,0,9u,config,0,0,0,false))return false;
- address=addr;toggle_in=0;toggle_out=0;return capacity_read();
+ if(!config||!found_in||!found_out){console_write_line("USB: no BOT bulk IN/OUT endpoints found.");return false;}
+ if(!request(addr,mps,0,9u,config,0,0,0,false)){console_write_line("USB: SET_CONFIGURATION failed.");return false;}
+ address=addr;toggle_in=0;toggle_out=0;
+ if(!capacity_read()){console_write_line("USB: SCSI READ CAPACITY failed.");return false;}
+ return true;
 }
 bool enumerate(u16 port){
  if(!reset_port(port))return false;address=0;
  Setup s={0x80u,6u,0x0100u,0,8u};for(u32 i=0;i<8u;++i)descriptor[i]=0;
- if(!control(0,8,s,descriptor,8u,true))return false;
+ if(!control(0,8,s,descriptor,8u,true)){console_write_line("USB: device descriptor header request failed.");return false;}
  u8 mps=descriptor[7];if(mps!=8u&&mps!=16u&&mps!=32u&&mps!=64u)return false;
  s.length=18u;for(u32 i=0;i<18u;++i)descriptor[i]=0;
- if(!control(0,mps,s,descriptor,18u,true)||descriptor[0]<18u||descriptor[1]!=1u)return false;
- if(!request(0,mps,0,5u,1u,0,0,0,false))return false;
+ if(!control(0,mps,s,descriptor,18u,true)||descriptor[0]<18u||descriptor[1]!=1u){console_write_line("USB: full device descriptor request failed.");return false;}
+ if(!request(0,mps,0,5u,1u,0,0,0,false)){console_write_line("USB: SET_ADDRESS request failed.");return false;}
  if(!wait_frames(3u))return false;
  address=1;
  s.type=0x80u;s.request=6u;s.value=0x0200u;s.index=0;s.length=9u;
  for(u32 i=0;i<9u;++i)descriptor[i]=0;
- if(!control(address,mps,s,descriptor,9u,true))return false;
+ if(!control(address,mps,s,descriptor,9u,true)){console_write_line("USB: configuration descriptor header failed.");return false;}
  u32 total=(u32)descriptor[2]|((u32)descriptor[3]<<8);if(total<9u||total>sizeof(descriptor))return false;
  s.length=(u16)total;for(u32 i=0;i<total;++i)descriptor[i]=0;
- if(!control(address,mps,s,descriptor,total,true))return false;
+ if(!control(address,mps,s,descriptor,total,true)){console_write_line("USB: full configuration descriptor failed.");return false;}
  return config_storage(address,mps,descriptor,total);
 }
 bool scsi(u32 lba,u8* buffer,bool write){
@@ -171,8 +174,13 @@ bool scsi(u32 lba,u8* buffer,bool write){
 }
 bool usb_mass_storage_init(){
  device_ready=false;hc_ready=false;sectors=0;address=0;
- if(!find_controller()||!start_controller())return false;
- if(!enumerate((u16)(io_base+0x10u))&&!enumerate((u16)(io_base+0x12u)))return false;
+ console_write_line("USB: scanning PCI for UHCI controller...");
+ if(!find_controller()){console_write_line("USB: no UHCI controller found.");return false;}
+ console_write_line("USB: UHCI controller found; starting schedule...");
+ if(!start_controller()){console_write_line("USB: UHCI controller start failed.");return false;}
+ console_write_line("USB: scanning root ports...");
+ if(!enumerate((u16)(io_base+0x10u))&&!enumerate((u16)(io_base+0x12u))){console_write_line("USB: no compatible mass-storage device initialized.");return false;}
+ console_write_line("USB: mass-storage device ready.");
  device_ready=true;return true;
 }
 bool usb_mass_storage_read(u32 lba,u8* buffer){return scsi(lba,buffer,false);}
