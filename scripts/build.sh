@@ -19,7 +19,7 @@ echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
 echo "[2/7] Compiling freestanding C++ kernel..."
-for source in console keyboard commands shell kernel memory program arch paging process service pci driver network; do
+for source in console keyboard commands shell kernel memory program arch paging process service pci driver network kmod; do
     "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/$source.cpp" -o "$BUILD_DIR/$source.o"
 done
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/net/rtl8139.cpp" -o "$BUILD_DIR/rtl8139.o"
@@ -35,6 +35,8 @@ done
 echo "[3/7] Building sample KIX C and C++ programs..."
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello.c" "$BUILD_DIR/HELLO.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello_cpp.cpp" "$BUILD_DIR/HELLOCPP.KX"
+chmod +x "$ROOT_DIR/scripts/kixmodcc.sh"
+bash "$ROOT_DIR/scripts/kixmodcc.sh" "$ROOT_DIR/modules/hello.cpp" "$BUILD_DIR/HELLO.KO"
 echo "[4/7] Linking and validating the kernel..."
 "$LD" -m elf_i386 -T "$ROOT_DIR/linker.ld" -nostdlib -o "$BUILD_DIR/kernel.elf" \
     "$BUILD_DIR/boot.o" "$BUILD_DIR/interrupts.o" "$BUILD_DIR/kernel.o" \
@@ -43,7 +45,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/process.o" \
     "$BUILD_DIR/service.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/network.o" \
     "$BUILD_DIR/rtl8139.o" "$BUILD_DIR/e1000.o" "$BUILD_DIR/ethernet.o" "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
-    "$BUILD_DIR/nano.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o"
+    "$BUILD_DIR/nano.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
 cp "$ROOT_DIR/boot/grub/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
@@ -68,6 +70,7 @@ cp "$BUILD_DIR/kernel.elf" "$MOUNT_DIR/boot/kernel.elf"
 cp "$ROOT_DIR/boot/grub/grub.cfg" "$MOUNT_DIR/boot/grub/grub.cfg"
 cp "$BUILD_DIR/HELLO.KX" "$MOUNT_DIR/HELLO.KX"
 cp "$BUILD_DIR/HELLOCPP.KX" "$MOUNT_DIR/HELLOCPP.KX"
+cp "$BUILD_DIR/HELLO.KO" "$MOUNT_DIR/HELLO.KO"
 grub-install --target=i386-pc --boot-directory="$MOUNT_DIR/boot" \
     --modules="part_msdos fat multiboot normal configfile" --no-floppy --recheck "$LOOP_DEVICE"
 sync
@@ -79,5 +82,6 @@ echo "Build complete:"
 echo "  $BUILD_DIR/kernel.elf"
 echo "  $BUILD_DIR/HELLO.KX"
 echo "  $BUILD_DIR/HELLOCPP.KX"
+echo "  $BUILD_DIR/HELLO.KO"
 echo "  $BUILD_DIR/kix-os.iso"
 echo "  $USB_IMAGE"
