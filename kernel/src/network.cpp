@@ -133,12 +133,12 @@ void dhcp_options(u8* out,u32* length,u8 message){
  }
  out[n++]=255;*length=n;
 }
-void dhcp_send(u8 message){
+bool dhcp_send(u8 message){
  u8 packet[320];for(u32 i=0;i<sizeof(packet);++i)packet[i]=0;
  packet[0]=1;packet[1]=1;packet[2]=6;write32(packet+4,dhcp_xid);write16(packet+10,0x8000u);
  const u8* mac=rtl8139_mac();for(u32 i=0;i<6u;++i)packet[28u+i]=mac[i];
  write32(packet+236,DHCP_MAGIC);u32 options=0;dhcp_options(packet+240,&options,message);
- udp_send_raw(local_ip,0xFFFFFFFFu,DHCP_CLIENT_PORT,DHCP_SERVER_PORT,packet,240u+options,true);
+ return udp_send_raw(local_ip,0xFFFFFFFFu,DHCP_CLIENT_PORT,DHCP_SERVER_PORT,packet,240u+options,true);
 }
 void dhcp_input(const u8* data,u32 length){
  if(length<240u||data[0]!=2u||data[1]!=1u||data[2]!=6u||read32(data+4)!=dhcp_xid||read32(data+236)!=DHCP_MAGIC)return;
@@ -160,10 +160,12 @@ bool dhcp_client(){
  dhcp_xid=0x4B580000u^(service_uptime_ticks()<<8)^((u32)rtl8139_mac()[5]<<16);
  if(!dhcp_xid)dhcp_xid=1;dhcp_offer=dhcp_ack=false;offered_ip=dhcp_server=0;
  local_ip=0;netmask=gateway=dns_server=0;
- dhcp_send(1u);u32 start=service_uptime_ticks();
+ if(!dhcp_send(1u)){console_write_line("DHCP: DISCOVER transmit failed.");return false;}
+ console_write_line("DHCP: DISCOVER sent.");u32 start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_offer)network_poll();
  if(!dhcp_offer){console_write_line("DHCP: no offer received (timeout).");return false;}
- dhcp_send(3u);start=service_uptime_ticks();
+ if(!dhcp_send(3u)){console_write_line("DHCP: REQUEST transmit failed.");return false;}
+ console_write_line("DHCP: REQUEST sent.");start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_ack)network_poll();
  if(!dhcp_ack){console_write_line("DHCP: request was not acknowledged.");local_ip=0;return false;}
  console_write("DHCP: lease acquired: ");print_ip(local_ip);console_write_line("");return true;
@@ -263,7 +265,8 @@ void network_receive_frame(const u8* frame,u32 length){
  if(type!=0x0800u||length<34u)return;const u8* ip=frame+14;const u32 ihl=(u32)(ip[0]&15u)*4u;const u32 total=read16(ip+2);
  if((ip[0]>>4)!=4u||ihl<20u||total<ihl||total>length-14u||checksum(ip,ihl)!=0)return;
  const u32 source=read32(ip+12),destination=read32(ip+16);const u8 protocol=ip[9];
- if(destination!=local_ip&&!(protocol==17u&&destination==0xFFFFFFFFu&&total>=8u))return;
+ const bool dhcp_candidate=protocol==17u&&total>=ihl+8u&&read16(ip+ihl+2u)==DHCP_CLIENT_PORT;
+ if(destination!=local_ip&&!(dhcp_candidate&&local_ip==0)&&!(protocol==17u&&destination==0xFFFFFFFFu&&total>=8u))return;
  if(protocol==17u){udp_input(source,destination,ip+ihl,total-ihl);return;}
  if(protocol==6u){tcp_input(source,destination,ip+ihl,total-ihl);return;}
  if(protocol!=1u||total<ihl+8u||(read16(ip+6)&0x1FFFu))return;
