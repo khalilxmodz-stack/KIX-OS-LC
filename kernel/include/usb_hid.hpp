@@ -13,7 +13,7 @@ void usb_hid_unregister(int slot);
 void usb_hid_unregister_controller(u8 controller);
 void usb_hid_report(int slot,const u8* report,u32 length);
 int usb_hid_get_key();
-void usb_hid_mouse_read(s32* dx,s32* dy,u8* buttons);
+void usb_hid_mouse_read(i32* dx,i32* dy,u8* buttons);
 u32 usb_hid_device_count();
 void usb_hid_list();
 
