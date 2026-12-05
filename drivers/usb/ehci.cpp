@@ -731,7 +731,11 @@ bool hub_topology_changed() {
             const u16 status=get16(port_status),change=get16(port_status+2u);
             const bool connected=(status&1u)!=0;
             const bool was_connected=(record.connected_mask&(1u<<(port-1u)))!=0;
-            if(connected!=was_connected||(change&1u))return true;
+            bool connection_change=false;
+            if(change&1u) {
+                connection_change=control_request(hub,0x23u,1u,16u,(u16)port,0,0u,false);
+            }
+            if(connected!=was_connected||connection_change)return true;
         }
     }
     return false;
