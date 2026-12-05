@@ -1,8 +1,12 @@
 #include "block.hpp"
 
+bool usb_ehci_mass_storage_init();
+bool usb_ehci_mass_storage_read(u32 lba,u8* buffer);
+bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer);
+u32 usb_ehci_mass_storage_sector_count();
 bool usb_mass_storage_init();
-bool usb_mass_storage_read(u32 lba, u8* buffer);
-bool usb_mass_storage_write(u32 lba, const u8* buffer);
+bool usb_mass_storage_read(u32 lba,u8* buffer);
+bool usb_mass_storage_write(u32 lba,const u8* buffer);
 u32 usb_mass_storage_sector_count();
 
 namespace {
@@ -23,6 +27,7 @@ namespace {
     AtaDevice devices[4];
     int active_device = -1;
     bool using_usb = false;
+    bool using_ehci = false;
     bool block_initialized = false;
 
     inline u8 inb(u16 port) {
@@ -127,6 +132,13 @@ bool block_init() {
     if (block_initialized) return using_usb || active_device >= 0;
     active_device = -1;
     using_usb = false;
+    using_ehci = false;
+    if (usb_ehci_mass_storage_init()) {
+        using_usb = true;
+        using_ehci = true;
+        block_initialized = true;
+        return true;
+    }
     if (usb_mass_storage_init()) {
         using_usb = true;
         block_initialized = true;
@@ -149,7 +161,7 @@ bool block_init() {
 
 bool block_read(u32 lba, u8* buffer) {
     if (buffer == 0) return false;
-    if (using_usb) return usb_mass_storage_read(lba, buffer);
+    if (using_usb) return using_ehci ? usb_ehci_mass_storage_read(lba,buffer) : usb_mass_storage_read(lba,buffer);
     if (active_device < 0) return false;
     AtaDevice& device = devices[active_device];
     if (!select_lba28(device, lba)) return false;
@@ -165,7 +177,7 @@ bool block_read(u32 lba, u8* buffer) {
 
 bool block_write(u32 lba, const u8* buffer) {
     if (buffer == 0) return false;
-    if (using_usb) return usb_mass_storage_write(lba, buffer);
+    if (using_usb) return using_ehci ? usb_ehci_mass_storage_write(lba,buffer) : usb_mass_storage_write(lba,buffer);
     if (active_device < 0) return false;
     AtaDevice& device = devices[active_device];
     if (!select_lba28(device, lba)) return false;
@@ -180,12 +192,12 @@ bool block_write(u32 lba, const u8* buffer) {
 }
 
 u32 block_sector_count() {
-    if (using_usb) return usb_mass_storage_sector_count();
+    if (using_usb) return using_ehci ? usb_ehci_mass_storage_sector_count() : usb_mass_storage_sector_count();
     return active_device < 0 ? 0 : devices[active_device].sectors;
 }
 
 const char* block_device_name() {
-    if (using_usb) return "USB UHCI BOT";
+    if (using_usb) return using_ehci ? "USB EHCI 2.0 BOT" : "USB UHCI BOT";
     if (active_device < 0) return "none";
     return "ATA PIO";
 }
