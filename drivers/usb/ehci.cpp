@@ -701,6 +701,7 @@ bool scsi_command(UsbDevice& device,const u8* cdb,u8 cdb_length,void* data,u32 l
     return true;
 }
 
+bool scan_root_ports();
 bool disable_periodic_schedule() {
     if(!controller_ready||!periodic_ready)return true;
     u32 command=mmio_read(operational+EHCI_USBCMD)&~CMD_PERIODIC_ENABLE;
