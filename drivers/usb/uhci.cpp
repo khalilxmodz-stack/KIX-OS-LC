@@ -31,7 +31,7 @@ struct __attribute__((aligned(16))) UhciHidSlot {
 struct HubRecord {bool active,low_speed;u8 address,mps,ports;u16 connected_mask;};
 UhciHidSlot hid_slots[MAX_HID_ENDPOINTS];u32 hid_count=0;
 HubRecord hubs[MAX_HUBS];u32 hub_count=0;
-u32 last_hotplug_tick=0;u32 hotplug_events=0;
+u32 last_hotplug_tick=0;u8 root_connect_mask=0;bool hotplug_rescanning=false;
 inline u8 in8(u16 p){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 inline u16 in16(u16 p){u16 v;asm volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 inline void out8(u16 p,u8 v){asm volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -320,6 +320,47 @@ bool enumerate(u16 port) {
  if(!reset_port(port))return false;
  return enumerate_current(0u);
 }
+u8 get_root_connection_mask() {
+ u8 mask=0;
+ if(in16((u16)(io_base+0x10u))&1u)mask|=1u;
+ if(in16((u16)(io_base+0x12u))&1u)mask|=2u;
+ return mask;
+}
+bool hub_topology_changed() {
+ for(u32 h=0;h<hub_count;++h) {
+  HubRecord& hub=hubs[h];if(!hub.active)continue;
+  address=hub.address;low_speed=hub.low_speed;
+  for(u32 port=1;port<=(u32)hub.ports;++port) {
+   for(u32 b=0;b<4u;++b)hub_port_status[b]=0;
+   if(!request(hub.address,hub.mps,0xA3u,0u,0u,(u16)port,hub_port_status,4u,true))continue;
+   const u16 status=(u16)hub_port_status[0]|((u16)hub_port_status[1]<<8);
+   const u16 change=(u16)hub_port_status[2]|((u16)hub_port_status[3]<<8);
+   const bool connected=(status&1u)!=0;
+   const bool was_connected=(hub.connected_mask&(1u<<(port-1u)))!=0;
+   if(connected!=was_connected||(change&1u))return true;
+  }
+ }
+ return false;
+}
+void rescan_uhci_topology() {
+ if(hotplug_rescanning||!hc_ready)return;
+ hotplug_rescanning=true;
+ const u32 old_hid=hid_count;
+ const bool old_storage=device_ready;
+ usb_hid_unregister_controller(USB_HID_UHCI);
+ queue.horizontal=1u;queue.element=1u;
+ hid_count=0;hub_count=0;device_ready=false;sectors=0;
+ next_address=1u;address=0;low_speed=false;storage_address=0u;
+ for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
+ for(u32 i=0;i<MAX_HUBS;++i)hubs[i]={};
+ enumerate((u16)(io_base+0x10u));
+ enumerate((u16)(io_base+0x12u));
+ root_connect_mask=get_root_connection_mask();
+ const bool attached=(hid_count>old_hid)||(device_ready&&!old_storage);
+ usb_hid_hotplug_notice(USB_HID_UHCI,attached);
+ hotplug_rescanning=false;
+}
+
 bool scsi(u32 lba,u8* buffer,bool write){
  if(!device_ready||!buffer||lba>=sectors)return false;
  address=storage_address;low_speed=storage_low_speed;
@@ -347,6 +388,7 @@ bool usb_mass_storage_init(){
  console_write_line("USB: scanning root ports and downstream hubs...");
  enumerate((u16)(io_base+0x10u));
  enumerate((u16)(io_base+0x12u));
+ root_connect_mask=get_root_connection_mask();
  if(!device_ready&&!hid_count){console_write_line("USB: no compatible storage or HID device initialized.");return false;}
  if(device_ready)console_write_line("USB: mass-storage device ready.");
  console_write("USB HID endpoints scheduled: ");console_write_line(hid_count?"yes":"none");
@@ -373,10 +415,10 @@ void usb_uhci_poll() {
   slot.qh.element=(u32)&slot.td&0xFFFFFFF0u;
  }
  const u32 now=service_uptime_ticks();
- if((u32)(now-last_hotplug_tick)>=10u) {
+ if((u32)(now-last_hotplug_tick)>=10u&&!hotplug_rescanning) {
   last_hotplug_tick=now;
-  // Root and downstream connection-state polling is added below; this path
-  // deliberately performs no enumeration from the timer interrupt.
+  if(get_root_connection_mask()!=root_connect_mask||hub_topology_changed())
+   rescan_uhci_topology();
  }
 }
 
