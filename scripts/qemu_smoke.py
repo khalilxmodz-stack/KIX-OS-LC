@@ -94,9 +94,9 @@ type_command("service start uptime")
 if not wait_for("Service started.", 4):
     raise SystemExit("QEMU smoke test: service start command failed\n" + log_text()[-5000:])
 
-# The workflow attaches a QEMU-emulated RTL8139 adapter.
-if "RTL8139-family: 10/100 Ethernet adapter ready (polling mode)." not in log_text():
-    raise SystemExit("QEMU smoke test: RTL8139-compatible driver did not initialize\\n" + log_text()[-5000:])
+# The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
+if "Ethernet adapter: " not in log_text():
+    raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\\n" + log_text()[-5000:])
 type_command("net info")
 if not wait_for("Network driver: RTL8139 compatible Ethernet active", 4) or not wait_for("MAC:", 4):
     raise SystemExit("QEMU smoke test: network status command failed\\n" + log_text()[-5000:])
