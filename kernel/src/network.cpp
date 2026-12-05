@@ -105,6 +105,8 @@ void show_network(){
  console_write("TCP: ");console_write_line(tcp_socket.state==4u?"ESTABLISHED":tcp_socket.state==1u?"SYN-SENT":tcp_socket.state==5u?"CLOSE-WAIT":tcp_socket.state==6u?"CLOSED/FIN":"IDLE");
  console_write("NIC RX packets/errors: ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_rx_errors());console_write_line("");
  console_write("NIC TX packets/errors: ");print_number(rtl8139_tx_packets());console_put_char('/');print_number(rtl8139_tx_errors());console_write_line("");
+ console_write("RTL8139 CR/CBR/ISR: ");print_number(rtl8139_command_status());console_put_char('/');print_number(rtl8139_rx_buffer_address());console_put_char('/');print_number(rtl8139_interrupt_status());console_write_line("");
+ console_write("RTL8139 RCR/RxMissed: ");print_number(rtl8139_rx_config());console_put_char('/');print_number(rtl8139_rx_missed());console_write_line("");
 }
 void send_ipv4_echo(u32 target,const u8* target_mac,u16 sequence){
  u8 f[14u+20u+40u];for(u32 i=0;i<sizeof(f);++i)f[i]=0;
@@ -165,7 +167,9 @@ bool dhcp_client(){
  if(!dhcp_send(1u)){console_write_line("DHCP: DISCOVER transmit failed.");return false;}
  console_write_line("DHCP: DISCOVER sent.");u32 start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_offer)network_poll();
- if(!dhcp_offer){console_write("DHCP: no offer; NIC RX/TX packets ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_tx_packets());console_write_line("");return false;}
+ if(!dhcp_offer){console_write("DHCP: no offer; NIC RX/TX packets ");print_number(rtl8139_rx_packets());console_put_char('/');print_number(rtl8139_tx_packets());console_write_line("");
+  console_write("DHCP: CR/CBR/ISR ");print_number(rtl8139_command_status());console_put_char('/');print_number(rtl8139_rx_buffer_address());console_put_char('/');print_number(rtl8139_interrupt_status());console_write_line("");
+  console_write("DHCP: RCR/RxMissed ");print_number(rtl8139_rx_config());console_put_char('/');print_number(rtl8139_rx_missed());console_write_line("");return false;}
  if(!dhcp_send(3u)){console_write_line("DHCP: REQUEST transmit failed.");return false;}
  console_write_line("DHCP: REQUEST sent.");start=service_uptime_ticks();
  while(service_uptime_ticks()-start<500u&&!dhcp_ack)network_poll();
