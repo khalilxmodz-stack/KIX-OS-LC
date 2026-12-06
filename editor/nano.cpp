@@ -18,6 +18,8 @@ namespace {
     bool gui_active = false;
     bool gui_quit_pending = false;
     bool gui_draw_valid = false;
+    bool gui_layout_dirty = false;
+    bool gui_drawn_modified = false;
     u32 gui_drawn_cursor_line = 0;
     u32 gui_drawn_top_line = 0;
     u32 gui_drawn_left_column = 0;
@@ -337,6 +339,8 @@ bool editor_gui_open(const char* filename) {
     }
 
     gui_draw_valid = false;
+    gui_layout_dirty = false;
+    gui_drawn_modified = false;
     gui_active = true;
     return true;
 }
@@ -404,6 +408,8 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
     gui_drawn_cursor_line = cursor_line;
     gui_drawn_top_line = top_line;
     gui_drawn_left_column = left_column;
+    gui_drawn_modified = modified;
+    gui_layout_dirty = false;
     gui_draw_valid = true;
 
     console_gui_fill_rect(x, y, width, height, 0x081626u);
@@ -468,7 +474,8 @@ void editor_gui_draw_update(u32 x, u32 y, u32 width, u32 height) {
         desired_left = cursor_column - columns + 1u;
     }
 
-    if (!gui_draw_valid || desired_top != gui_drawn_top_line ||
+    if (gui_layout_dirty || !gui_draw_valid ||
+        desired_top != gui_drawn_top_line ||
         desired_left != gui_drawn_left_column ||
         gui_drawn_cursor_line < desired_top ||
         gui_drawn_cursor_line >= desired_top + rows) {
@@ -488,6 +495,14 @@ void editor_gui_draw_update(u32 x, u32 y, u32 width, u32 height) {
         const u32 caret_x = x + 6u + (cursor_column - desired_left) * 8u;
         const u32 caret_y = y + 22u + (cursor_line - desired_top) * 12u + 10u;
         console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
+    }
+
+    if (modified != gui_drawn_modified) {
+        console_gui_fill_rect(x + width - 24u, y + 1u, 20u, 16u, 0x123554u);
+        if (modified) {
+            console_gui_draw_text(x + width - 20u, y + 3u, "*", 0xFFD27Au);
+        }
+        gui_drawn_modified = modified;
     }
 
     editor_gui_draw_footer(x, y, width, height);
@@ -515,6 +530,11 @@ void editor_gui_key(int key) {
     }
 
     gui_quit_pending = false;
+    if (key == '\n' ||
+        (key == KEY_DELETE && cursor < document_length && document[cursor] == '\n') ||
+        (key == '\b' && cursor > 0u && document[cursor - 1u] == '\n')) {
+        gui_layout_dirty = true;
+    }
     if (key == KEY_LEFT) {
         if (cursor > 0) --cursor;
     } else if (key == KEY_RIGHT) {
@@ -565,4 +585,5 @@ void editor_gui_close() {
     gui_active = false;
     gui_quit_pending = false;
     gui_draw_valid = false;
+    gui_layout_dirty = false;
 }

@@ -249,7 +249,6 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
     bool handled = false;
 
     if (just_pressed) {
-        const u32 swatch_y = canvas_y - 21u;
         if (mouse_y >= palette_y - 2u && mouse_y < palette_y + 17u &&
             mouse_x >= palette_x - 2u) {
             const u32 relative = mouse_x - palette_x;
