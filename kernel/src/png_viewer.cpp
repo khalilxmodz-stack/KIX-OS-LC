@@ -732,16 +732,6 @@ const char* png_viewer_filename() {
 bool png_viewer_apply_wallpaper() {
     if (!active || !loaded || !image_width || !image_height) return false;
     console_gui_set_wallpaper_image(rgb_data, image_width, image_height);
-    char settings[52];
-    settings[0] = 'P';
-    u32 length = 0;
-    while (filename[length] && length + 2u < sizeof(settings)) {
-        settings[length + 1u] = filename[length];
-        ++length;
-    }
-    settings[length + 1u] = '\0';
-    const bool saved = length && filesystem_write_file("KIXBG.CFG", settings, length + 1u);
-    set_status(saved ? "Wallpaper applied and saved." :
-        "Wallpaper applied; settings could not be saved.");
+    set_status("Wallpaper applied for this session; it resets on reboot.");
     return true;
 }

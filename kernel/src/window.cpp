@@ -501,16 +501,13 @@ void draw_wallpaper_settings(const Window& window, u32 x, u32 y, u32 width, u32 
 void apply_wallpaper_theme(Window& window, u32 theme) {
     if (theme >= WALLPAPER_PRESET_COUNT) return;
     console_gui_set_wallpaper_theme(theme);
-    const char config[3] = {'T', (char)('0' + theme), '\0'};
-    const bool saved = filesystem_ready() && filesystem_write_file("KIXBG.CFG", config, 2u);
-    copy_text(window.status, sizeof(window.status), saved ?
-        "Wallpaper changed and saved." :
-        "Wallpaper changed; mount FAT32 to save it.");
+    copy_text(window.status, sizeof(window.status),
+        "Wallpaper changed for this session; it resets on reboot.");
 }
 
 void apply_wallpaper_choice(Window& window, u32 choice) {
     static const char* images[WALLPAPER_IMAGE_COUNT] = {
-        "KIX-NEBULA.PNG", "KIX-DAWN.PNG", "KIX-FOREST.PNG", "KIX-CIRCUIT.PNG"
+        "NEBULA.PNG", "DAWN.PNG", "FOREST.PNG", "CIRCUIT.PNG"
     };
     if (choice < WALLPAPER_PRESET_COUNT) {
         apply_wallpaper_theme(window, choice);
@@ -772,23 +769,6 @@ void window_manager_init() {
     focused_window = -1;
     dragging_window = -1;
     previous_buttons = 0;
-}
-
-void window_manager_load_settings() {
-    if (!filesystem_ready()) return;
-    char settings[64] = {};
-    u32 bytes = 0;
-    if (!filesystem_read_file("KIXBG.CFG", settings, sizeof(settings) - 1u, &bytes) || !bytes) return;
-    if (settings[0] == 'T' && bytes >= 2u &&
-        settings[1] >= '0' && settings[1] <= '4') {
-        console_gui_set_wallpaper_theme((u32)(settings[1] - '0'));
-    } else if (settings[0] == 'P' && bytes > 1u && bytes < sizeof(settings)) {
-        settings[bytes] = '\0';
-        if (png_viewer_open(settings + 1u)) {
-            (void)png_viewer_apply_wallpaper();
-            png_viewer_close();
-        }
-    }
 }
 
 bool window_open_app(WindowApplication application, const char* argument) {
