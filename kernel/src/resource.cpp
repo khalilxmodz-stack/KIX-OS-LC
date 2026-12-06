@@ -72,6 +72,7 @@ bool complete_destroy(u32 index,u32 generation,u32 owner,u32 old_references){
             if(active_objects)--active_objects;
         }else{
             slot.references=old_references?old_references:1u;
+            total_references+=slot.references;
             slot.state=RESOURCE_ACTIVE;
         }
     }
