@@ -33,7 +33,7 @@ void _start(const KixProgramAPI* api) {
     }
     api->puts("GUI_VALID_BUFFER_PASS\n");
 
-    result = api->gui_blit(window, (const unsigned char*)0x60000000u, 160u, 144u);
+    result = api->gui_blit(window, (const unsigned char*)0x50000000u, 160u, 144u);
     if (result != 0) api->puts("GUI_BAD_POINTER_REJECTED\n");
     else api->puts("GUI_BAD_POINTER_ACCEPTED\n");
 
