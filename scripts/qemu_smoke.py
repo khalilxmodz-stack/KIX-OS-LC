@@ -329,7 +329,7 @@ type_command("close")
 type_command("png SMOKE.PNG")
 send_key("esc")
 type_command("windows")
-if not wait_for("PNG Image Viewer - SMOKE.PNG", 5):
+if not wait_for("PNG Image Viewer - smoke.png", 5):
     raise SystemExit("QEMU PNG test: RGBA PNG could not be decoded or opened\\n" + log_text()[-7000:])
 type_command("close")
 print("QEMU apps launcher, Paint launch and PNG decode smoke tests passed.")
