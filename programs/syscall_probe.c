@@ -24,6 +24,21 @@ void _start(const KixProgramAPI* api) {
     if (!own_pid || !own_handle) ++failures;
     if (call_syscall(8u, 0u) != own_pid) ++failures;
     if (call_syscall(9u, 0u) != own_handle) ++failures;
+
+    /* DF is user-modifiable. Verify the syscall return frame clears it. */
+    u32 df_return_pid = 0, returned_flags = 0;
+    __asm__ volatile(
+        "std\n\t"
+        "movl $8, %%eax\n\t"
+        "xorl %%ebx, %%ebx\n\t"
+        "int $0x80\n\t"
+        "pushfl\n\t"
+        "popl %1\n\t"
+        "cld"
+        : "=a"(df_return_pid), "=r"(returned_flags)
+        :
+        : "ebx", "memory", "cc");
+    if (df_return_pid != own_pid || (returned_flags & (1u << 10))) ++failures;
     if (!api->can_access(own_handle, KIX_PROCESS_ACCESS_QUERY)) ++failures;
     if (api->can_access(own_handle, KIX_PROCESS_ACCESS_TERMINATE)) ++failures;
     if (api->can_access(stale_handle, KIX_PROCESS_ACCESS_QUERY)) ++failures;

@@ -165,7 +165,10 @@ bool process_dispatch_valid(const Process& p,u32 slot){
 }
 void sanitize_user_frame(TrapFrame* frame){
  if(!frame)return;
- frame->eflags&=~((3u<<12)|(1u<<14)|(1u<<17));
+ // Ring 3 must not return with DF set: kernel C/C++ code relies on the
+ // ABI guarantee that string instructions run in the forward direction.
+ // Clear IOPL, DF, NT, RF, VM and AC; force the reserved bit and IF.
+ frame->eflags&=~((3u<<12)|(1u<<10)|(1u<<14)|(1u<<16)|(1u<<17)|(1u<<18));
  frame->eflags|=(1u<<1)|(1u<<9);
  frame->ds=frame->es=frame->fs=frame->gs=0x23u;
 }
@@ -443,6 +446,15 @@ void process_list(){
 void process_reap(){if(current_index>=0)return;for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].state==PROCESS_DEAD)(void)destroy_process(processes[i]);}
 bool process_self_test(){
  if(current_index>=0)return false;
+ {
+  TrapFrame untrusted={};
+  const u32 forbidden=(3u<<12)|(1u<<10)|(1u<<14)|(1u<<16)|(1u<<17)|(1u<<18);
+  untrusted.eflags=forbidden;
+  sanitize_user_frame(&untrusted);
+  if((untrusted.eflags&forbidden)||!(untrusted.eflags&(1u<<9))||
+     !(untrusted.eflags&(1u<<1))||untrusted.ds!=0x23u||
+     untrusted.es!=0x23u||untrusted.fs!=0x23u||untrusted.gs!=0x23u)return false;
+ }
  for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used)return false;
  u32 kernel_probe=2u;
  asm volatile("int $0x80":"+a"(kernel_probe):"b"(0x58u):"memory","cc");
