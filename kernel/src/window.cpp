@@ -952,9 +952,13 @@ bool window_open_app(WindowApplication application, const char* argument) {
 
 void window_render_all() {
     if (!console_gui_available()) return;
+    const u32 width = console_gui_screen_width();
+    const u32 height = console_gui_screen_height();
+    console_gui_begin_window_update(0u, 0u, width, height);
     for (u32 i = 0; i < window_count; ++i) {
         draw_window(windows[i], focused_window == (i32)i);
     }
+    console_gui_end_window_update();
 }
 
 void window_render_region(u32 x, u32 y, u32 width, u32 height) {

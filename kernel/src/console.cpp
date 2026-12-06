@@ -1,6 +1,7 @@
 #include "console.hpp"
 #include "font8x8.hpp"
 #include "paging.hpp"
+#include "memory.hpp"
 
 void window_render_all();
 void window_render_region(u32 x, u32 y, u32 width, u32 height);
@@ -20,6 +21,8 @@ u32 cursor_x=0,cursor_y=0,terminal_columns=VGA_WIDTH,terminal_rows=VGA_HEIGHT;
 u8 terminal_color=0x0Bu;
 bool framebuffer_active=false;
 volatile u8* framebuffer=0;
+volatile u8* framebuffer_device=0;
+u8* framebuffer_backbuffer=0;
 u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;
 u8 framebuffer_bpp=32u;
 u8 red_position=16u,red_size=8u,green_position=8u,green_size=8u,blue_position=0u,blue_size=8u;
@@ -36,6 +39,31 @@ u32 wallpaper_width=0u,wallpaper_height=0u;
 bool wallpaper_image_active=false;
 
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
+void flush_rect(u32 x,u32 y,u32 width,u32 height){
+ if(!framebuffer_backbuffer||!framebuffer_device||!width||!height||
+    x>=framebuffer_width||y>=framebuffer_height)return;
+ if(width>framebuffer_width-x)width=framebuffer_width-x;
+ if(height>framebuffer_height-y)height=framebuffer_height-y;
+ const u32 bytes_per_pixel=framebuffer_bpp/8u;
+ const u32 row_bytes=width*bytes_per_pixel;
+ for(u32 row=0;row<height;++row){
+  const u32 offset=(y+row)*framebuffer_pitch+x*bytes_per_pixel;
+  const u8* source=(const u8*)framebuffer+offset;
+  volatile u8* destination=framebuffer_device+offset;
+  if(bytes_per_pixel==4u&&!(offset&3u)&&!(framebuffer_pitch&3u)){
+   const u32* src32=(const u32*)source;
+   volatile u32* dst32=(volatile u32*)destination;
+   for(u32 pixel=0;pixel<width;++pixel)dst32[pixel]=src32[pixel];
+  }else{
+   for(u32 byte=0;byte<row_bytes;++byte)destination[byte]=source[byte];
+  }
+ }
+}
+void flush_full(){flush_rect(0u,0u,framebuffer_width,framebuffer_height);}
+void flush_if_unclipped(u32 x,u32 y,u32 width,u32 height){
+ if(!gui_clip_active)flush_rect(x,y,width,height);
+}
+
 u16 make_cell(u8 value,u8 color){return(u16)value|((u16)color<<8);}
 void update_hardware_cursor(){
  if(framebuffer_active)return;
@@ -76,6 +104,7 @@ void mouse_pointer_restore(){
  for(u32 row=0;row<7u;++row)for(u32 col=0;col<5u;++col)
   put_pixel(mouse_x+col,mouse_y+row,mouse_underlay[row*5u+col]);
  mouse_pointer_drawn=false;
+ if(!gui_clip_active)flush_rect(mouse_x,mouse_y,5u,7u);
 }
 void mouse_pointer_draw(){
  if(!framebuffer_active||mouse_pointer_drawn)return;
@@ -87,6 +116,7 @@ void mouse_pointer_draw(){
    put_pixel(x,y,pack_rgb(225u,248u,255u));
  }
  mouse_pointer_drawn=true;
+ if(!gui_clip_active)flush_rect(mouse_x,mouse_y,5u,7u);
 }
 void blend_pixel(u32 x,u32 y,u8 r,u8 g,u8 b,u8 alpha){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
@@ -267,11 +297,12 @@ void scroll_if_needed(){
   for(u32 col=0;col<terminal_columns;++col)cells[(row-1u)*MAX_COLUMNS+col]=cells[row*MAX_COLUMNS+col];
  for(u32 col=0;col<terminal_columns;++col)cells[(terminal_rows-1u)*MAX_COLUMNS+col]={' ',terminal_color};
  cursor_y=terminal_rows-1u;render_body();
+ if(framebuffer_active)flush_rect(body_x,body_y,terminal_columns*8u,terminal_rows*12u);
 }
 }
 
 void console_init(){
- framebuffer_active=false;framebuffer=0;cursor_x=cursor_y=0;
+ framebuffer_active=false;framebuffer=0;framebuffer_device=0;framebuffer_backbuffer=0;cursor_x=cursor_y=0;
  terminal_columns=VGA_WIDTH;terminal_rows=VGA_HEIGHT;terminal_color=0x0Bu;
  console_clear();
 }
@@ -310,7 +341,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
   console_write_line("GUI: framebuffer mapping failed; using VGA fallback.");
   return false;
  }
- framebuffer=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;framebuffer_bpp=bpp;
+ framebuffer=(volatile u8*)mapped;framebuffer_device=(volatile u8*)mapped;framebuffer_width=width;framebuffer_height=height;framebuffer_pitch=pitch;framebuffer_bpp=bpp;
  red_position=info[112u];red_size=info[113u];green_position=info[114u];green_size=info[115u];blue_position=info[116u];blue_size=info[117u];
  if(red_size==0u&&green_size==0u&&blue_size==0u){
   // Some legacy VBE implementations omit the masks although they report RGB.
@@ -324,7 +355,15 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  if(red_size==0u||green_size==0u||blue_size==0u||red_size>8u||green_size>8u||blue_size>8u||
     (u32)red_position+red_size>bpp||(u32)green_position+green_size>bpp||(u32)blue_position+blue_size>bpp){
   console_write_line("GUI: invalid RGB masks; using VGA fallback.");
-  framebuffer=0;framebuffer_active=false;return false;
+  framebuffer=0;framebuffer_device=0;framebuffer_active=false;return false;
+ }
+ framebuffer_backbuffer=(u8*)kmalloc((u32)bytes);
+ if(framebuffer_backbuffer){
+  framebuffer=(volatile u8*)framebuffer_backbuffer;
+  console_write_line("GUI: off-screen backbuffer enabled.");
+ }else{
+  framebuffer=framebuffer_device;
+  console_write_line("GUI: direct framebuffer fallback (backbuffer allocation failed).");
  }
  framebuffer_active=true;mouse_x=framebuffer_width/2u;mouse_y=framebuffer_height/2u;
  panel_width=(framebuffer_width*88u)/100u;panel_height=(framebuffer_height*82u)/100u;
@@ -337,18 +376,19 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  if(!terminal_columns||!terminal_rows){framebuffer_active=false;framebuffer=0;return false;}
  cursor_x=cursor_y=0;
  for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
- draw_terminal_frame();render_body();
+ draw_terminal_frame();render_body();flush_full();
  console_write("GUI: VBE RGB");console_write_number(bpp);console_write_line("-bit framebuffer active; translucent terminal ready.");
  return true;
 }
 void console_clear(){
  mouse_pointer_restore();cursor_x=cursor_y=0;
  for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
- if(framebuffer_active){draw_terminal_frame();render_body();render_cursor();window_render_all();}
+ if(framebuffer_active){draw_terminal_frame();render_body();render_cursor();flush_full();window_render_all();}
  else for(u32 i=0;i<VGA_WIDTH*VGA_HEIGHT;++i)VGA_MEMORY[i]=make_cell(' ',terminal_color);
  update_hardware_cursor();mouse_pointer_draw();
 }
 void console_put_char(char value){
+ const u32 old_x=cursor_x,old_y=cursor_y;
  mouse_pointer_restore();
  if(framebuffer_active)render_cell(cursor_x,cursor_y);
  outb(0x00E9u,(u8)value);
@@ -362,14 +402,26 @@ void console_put_char(char value){
   }
   ++cursor_x;if(cursor_x>=terminal_columns){cursor_x=0;++cursor_y;}
  }
- scroll_if_needed();render_cursor();update_hardware_cursor();mouse_pointer_draw();
+ scroll_if_needed();render_cursor();update_hardware_cursor();
+ if(framebuffer_active){
+  flush_rect(body_x+old_x*8u,body_y+old_y*12u,8u,12u);
+  if(cursor_x<terminal_columns&&cursor_y<terminal_rows)
+   flush_rect(body_x+cursor_x*8u,body_y+cursor_y*12u,8u,12u);
+ }
+ mouse_pointer_draw();
 }
 void console_backspace(){
+ const u32 old_x=cursor_x,old_y=cursor_y;
  mouse_pointer_restore();
  if(cursor_x==0u){if(cursor_y==0u){render_cursor();mouse_pointer_draw();return;}--cursor_y;cursor_x=terminal_columns-1u;}
  else --cursor_x;
  cells[cursor_y*MAX_COLUMNS+cursor_x]={' ',terminal_color};
- render_cell(cursor_x,cursor_y);render_cursor();update_hardware_cursor();mouse_pointer_draw();
+ render_cell(cursor_x,cursor_y);render_cursor();update_hardware_cursor();
+ if(framebuffer_active){
+  flush_rect(body_x+old_x*8u,body_y+old_y*12u,8u,12u);
+  flush_rect(body_x+cursor_x*8u,body_y+cursor_y*12u,8u,12u);
+ }
+ mouse_pointer_draw();
 }
 void console_write_number(u32 value){
  char digits[11];u32 count=0;if(!value){console_put_char('0');return;}
@@ -386,8 +438,14 @@ void console_set_color(u8 color){terminal_color=color;}
 void console_set_cursor(u32 x,u32 y){
  mouse_pointer_restore();
  if(x>=terminal_columns)x=terminal_columns-1u;if(y>=terminal_rows)y=terminal_rows-1u;
+ const u32 old_x=cursor_x,old_y=cursor_y;
  if(framebuffer_active)render_cell(cursor_x,cursor_y);
- cursor_x=x;cursor_y=y;render_cursor();update_hardware_cursor();mouse_pointer_draw();
+ cursor_x=x;cursor_y=y;render_cursor();update_hardware_cursor();
+ if(framebuffer_active){
+  flush_rect(body_x+old_x*8u,body_y+old_y*12u,8u,12u);
+  flush_rect(body_x+cursor_x*8u,body_y+cursor_y*12u,8u,12u);
+ }
+ mouse_pointer_draw();
 }
 void console_get_cursor(u32* x,u32* y){if(x)*x=cursor_x;if(y)*y=cursor_y;}
 void console_fill_row(u32 row,char value){
@@ -395,7 +453,9 @@ void console_fill_row(u32 row,char value){
  mouse_pointer_restore();
  for(u32 col=0;col<terminal_columns;++col)cells[row*MAX_COLUMNS+col]={(u8)value,terminal_color};
  for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
- render_cursor();mouse_pointer_draw();
+ render_cursor();
+ if(framebuffer_active)flush_rect(body_x,body_y+row*12u,terminal_columns*8u,12u);
+ mouse_pointer_draw();
 }
 
 void console_mouse_update(i32 dx,i32 dy,u8 buttons){
@@ -426,7 +486,7 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
   if((u32)y+panel_height>framebuffer_height)y=(i32)(framebuffer_height-panel_height);
   if((u32)x!=panel_x||(u32)y!=panel_y){
    panel_x=(u32)x;panel_y=(u32)y;body_x=panel_x+20u;body_y=panel_y+52u;
-   draw_terminal_frame();render_body();window_render_all();
+   draw_terminal_frame();render_body();flush_full();window_render_all();
   }
  }
  mouse_pointer_draw();
@@ -438,18 +498,23 @@ u32 console_gui_screen_height(){return framebuffer_active?framebuffer_height:0u;
 void console_gui_fill_rect(u32 x,u32 y,u32 width,u32 height,u32 rgb){
  if(!framebuffer_active)return;
  fill_rect(x,y,width,height,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+ flush_if_unclipped(x,y,width,height);
 }
 void console_gui_blend_rect(u32 x,u32 y,u32 width,u32 height,u32 rgb,u8 alpha){
  if(!framebuffer_active)return;
  blend_rect(x,y,width,height,(u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb,alpha);
+ flush_if_unclipped(x,y,width,height);
 }
 void console_gui_draw_text(u32 x,u32 y,const char* text,u32 rgb){
  if(!framebuffer_active)return;
  draw_text(x,y,text,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+ u32 count=0;while(text[count]&&x+count*8u+8u<=framebuffer_width)++count;
+ flush_if_unclipped(x,y,count*8u,12u);
 }
 void console_gui_draw_char(u32 x,u32 y,char value,u32 rgb){
  if(!framebuffer_active)return;
  draw_char(x,y,value,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+ flush_if_unclipped(x,y,8u,12u);
 }
 
 void console_gui_blit_rgb24_scaled(u32 x, u32 y, u32 width, u32 height,
@@ -464,6 +529,7 @@ void console_gui_blit_rgb24_scaled(u32 x, u32 y, u32 width, u32 height,
    put_pixel(x+col,y+row,pack_rgb(input[offset],input[offset+1u],input[offset+2u]));
   }
  }
+ flush_if_unclipped(x,y,width,height);
 }
 void console_gui_blit_rgb24_scaled_clipped(u32 x, u32 y, u32 width, u32 height,
     const u8* source, u32 source_width, u32 source_height,
@@ -494,6 +560,7 @@ void console_gui_blit_rgb24_scaled_clipped(u32 x, u32 y, u32 width, u32 height,
    put_pixel(col,row,pack_rgb(input[offset],input[offset+1u],input[offset+2u]));
   }
  }
+ flush_rect(left,top,right-left,bottom-top);
 }
 
 void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
@@ -515,6 +582,7 @@ void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
      put_pixel(target_x+px,target_y+py,color);
   }
  }
+ flush_if_unclipped(x,y,region_width*scale,region_height*scale);
 }
 
 void console_gui_redraw(){
@@ -538,7 +606,11 @@ void console_gui_begin_window_update(u32 x,u32 y,u32 width,u32 height){
 }
 void console_gui_end_window_update(){
  if(!framebuffer_active)return;
+ const u32 left=gui_clip_left,top=gui_clip_top;
+ const u32 width=gui_clip_right>left?gui_clip_right-left:0u;
+ const u32 height=gui_clip_bottom>top?gui_clip_bottom-top:0u;
  gui_clip_active=false;
+ flush_rect(left,top,width,height);
  mouse_pointer_draw();
 }
 
@@ -553,6 +625,7 @@ void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
  render_body_region(x,y,x+width,y+height);
  window_render_region(x,y,width,height);
  gui_clip_active=false;
+ flush_rect(x,y,width,height);
  mouse_pointer_draw();
 }
 u32 console_gui_wallpaper_theme(){return background_theme;}
