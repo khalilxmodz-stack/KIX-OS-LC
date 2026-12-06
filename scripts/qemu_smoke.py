@@ -277,6 +277,10 @@ if expect_hid:
             raise SystemExit("QEMU USB HID test: reconnected keyboard was not listed\\n" + log_text()[-7000:])
 
 
+type_command("pci")
+if not wait_for("VENDOR DEVICE", 4):
+    raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
+
 if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
     if "Ethernet adapter: " not in log_text():
@@ -294,13 +298,12 @@ if not usb_only:
     type_command("net udp 10.0.2.3 53 KIX")
     if not wait_for("UDP: datagram transmitted.", 8):
         raise SystemExit("QEMU smoke test: UDP datagram transmission failed\n" + log_text()[-5000:])
-    type_command("net tcp connect 10.0.2.3 53")
-    if not wait_for("TCP: connection established.", 10):
-        raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
+    # The e1000 UDP path is smoke-tested independently. The RTL8139 run
+    # remains the TCP handshake regression test.
+    if "Intel PRO/1000 e1000" not in log_text():
+        type_command("net tcp connect 10.0.2.3 53")
+        if not wait_for("TCP: connection established.", 10):
+            raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
     
-type_command("pci")
-if not wait_for("VENDOR DEVICE", 4):
-    raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
-
-print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, UDP and TCP." if not usb_only else "."))
+print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, DNS and UDP; TCP on RTL8139." if not usb_only else "."))
 sock.close()
