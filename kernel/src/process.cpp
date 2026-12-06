@@ -403,7 +403,7 @@ bool process_self_test(){
  u32 kernel_probe=2u;
  asm volatile("int $0x80":"+a"(kernel_probe):"b"(0x58u):"memory","cc");
  if(kernel_probe!=2u)return false;
- const u32 baseline=memory_free_pages();const u8 image[1]={0x90u};
+ const u32 baseline=memory_free_pages(),resource_baseline=resource_active_count();const u8 image[1]={0x90u};
  const u32 batch=8u,cycles=256u;
  ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0},previous_frames[8]={0};
  for(u32 cycle=0;cycle<cycles;++cycle){
@@ -418,6 +418,10 @@ bool process_self_test(){
    if(!process_handle_is_valid(handles[created])||!owners[created]||!owned_frames[created]||
       owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
       !pmm_user_owner_page_count(owners[created]))identity_ok=false;
+   if(created==0u){
+    const u32 heap_object=user_alloc(*p,PAGE_SIZE+64u);
+    if(!heap_object||resource_active_count()!=resource_baseline+1u)identity_ok=false;
+   }
    if(previous_handles[created]&&
       (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])||
        pmm_user_owner_is_registered(previous_handles[created])||
@@ -455,9 +459,10 @@ bool process_self_test(){
    if(handles[i]&&process_handle_is_valid(handles[i]))clean=false;
    if(owners[i]&&!pmm_user_owner_is_clean(owners[i]))clean=false;
   }
-  if(created!=batch||!identity_ok||!clean||memory_free_pages()!=baseline)return false;
+  if(created!=batch||!identity_ok||!clean||memory_free_pages()!=baseline||
+     resource_active_count()!=resource_baseline)return false;
  }
- return memory_free_pages()==baseline;
+ return memory_free_pages()==baseline&&resource_active_count()==resource_baseline;
 }
 void process_timer_tick(){
  for(u32 i=0;i<MAX_PROCESSES;++i){
