@@ -85,8 +85,7 @@ bool release_address_space_resource(u32 owner,void* raw,u32 size){
  if(!raw||size!=sizeof(AddressSpace))return false;
  AddressSpace* space=(AddressSpace*)raw;
  if(space->owner!=owner)return false;
- if(!space->directory)return true;
- if(paging_active_directory()==space->directory)paging_switch(paging_kernel_directory());
+ if(space->directory&&paging_active_directory()==space->directory)paging_switch(paging_kernel_directory());
  return paging_destroy_address_space(space);
 }
 bool release_kernel_stack_resource(u32 owner,void* raw,u32 size){
@@ -110,7 +109,7 @@ bool destroy_process(Process& p){
   if(paging_active_directory()==p.space.directory)paging_switch(paging_kernel_directory());
   if(!paging_destroy_address_space(&p.space))return false;
  }
- if(owner){
+ if(owner&&pmm_user_owner_is_registered(owner)){
   (void)pmm_free_user_pages_by_owner(owner);
   if(!pmm_user_owner_is_clean(owner))return false;
  }
@@ -312,11 +311,12 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
   p.parent_pid=processes[(u32)current_index].pid;
   p.parent_handle=processes[(u32)current_index].handle;
  }
- copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
- if(!paging_create_address_space(&p.space,p.owner)){destroy_process(p);return 0;}
+ copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;p.space.owner=p.owner;
+ // Register the address-space lifetime before allocating its page directory.
  p.address_space_resource=resource_create(p.owner,RESOURCE_TYPE_ADDRESS_SPACE,
       &p.space,sizeof(p.space),release_address_space_resource);
  if(!p.address_space_resource){destroy_process(p);return 0;}
+ if(!paging_create_address_space(&p.space,p.owner)){destroy_process(p);return 0;}
  p.code_count=(memory_size+PAGE_SIZE-1u)/PAGE_SIZE;
  for(u32 i=0;i<p.code_count;++i){
   p.code_frames[i]=pmm_alloc_user_pages(p.owner,1u);if(!p.code_frames[i]){destroy_process(p);return 0;}
@@ -326,11 +326,13 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  for(u32 i=0;i<image_size;++i)((u8*)p.code_frames[i/PAGE_SIZE])[i%PAGE_SIZE]=image[i];
 
  p.api_page=pmm_alloc_user_pages(p.owner,1u);p.user_stack[0]=pmm_alloc_user_pages(p.owner,1u);p.user_stack[1]=pmm_alloc_user_pages(p.owner,1u);
- p.kernel_stack=pmm_alloc_pages(KERNEL_STACK_PAGES);
- if(!p.api_page||!p.user_stack[0]||!p.user_stack[1]||!p.kernel_stack){destroy_process(p);return 0;}
+ if(!p.api_page||!p.user_stack[0]||!p.user_stack[1]){destroy_process(p);return 0;}
+ // Register stack ownership before reserving its physical pages.
  p.kernel_stack_resource=resource_create(p.owner,RESOURCE_TYPE_KERNEL_STACK,
       &p.kernel_stack,sizeof(p.kernel_stack),release_kernel_stack_resource);
  if(!p.kernel_stack_resource){destroy_process(p);return 0;}
+ p.kernel_stack=pmm_alloc_pages(KERNEL_STACK_PAGES);
+ if(!p.kernel_stack){destroy_process(p);return 0;}
  zero_bytes((void*)p.user_stack[0],PAGE_SIZE);zero_bytes((void*)p.user_stack[1],PAGE_SIZE);
  zero_bytes((void*)p.kernel_stack,KERNEL_STACK_PAGES*PAGE_SIZE);
  if(!paging_map_user_flags(&p.space,USER_API_PAGE,p.api_page,false)||
@@ -462,11 +464,56 @@ bool process_self_test(){
  const u32 baseline=memory_free_pages(),resource_baseline=resource_active_count();const u8 image[1]={0x90u};
  // Inject failure at each allocation stage during process construction and
  // verify that all acquired resources return to their original state.
- for(u32 fail_after=0;fail_after<7u;++fail_after){
+ for(u32 fail_after=0;fail_after<8u;++fail_after){
   pmm_test_inject_failure(PMM_FAULT_ALLOC,fail_after);
   const u32 failed_pid=process_create("allocation-fault",image,sizeof(image),PAGE_SIZE,0u);
   pmm_test_clear_failures();
   if(failed_pid||memory_free_pages()!=baseline||resource_active_count()!=resource_baseline)return false;
+ }
+ for(u32 fail_after=0;fail_after<2u;++fail_after){
+  resource_test_inject_failure(RESOURCE_FAULT_CREATE,fail_after);
+  const u32 failed_pid=process_create("resource-create-fault",image,sizeof(image),PAGE_SIZE,0u);
+  resource_test_clear_failures();
+  if(failed_pid||memory_free_pages()!=baseline||resource_active_count()!=resource_baseline){
+   console_write_line("PROCTEST_DETAIL: Resource Object creation rollback leaked state.");
+   return false;
+  }
+ }
+ {
+  const u32 pid=process_create("owner-release-fault",image,sizeof(image),PAGE_SIZE,0u);
+  if(!pid)return false;
+  resource_test_inject_failure(RESOURCE_FAULT_OWNER_RELEASE,0u);
+  const bool first_kill=process_kill(pid);
+  resource_test_clear_failures();
+  if(first_kill||!process_kill(pid)||memory_free_pages()!=baseline||
+     resource_active_count()!=resource_baseline){
+   console_write_line("PROCTEST_DETAIL: owner-release failure recovery failed.");
+   return false;
+  }
+ }
+ {
+  const u32 pid=process_create("stack-release-fault",image,sizeof(image),PAGE_SIZE,0u);
+  if(!pid)return false;
+  pmm_test_inject_failure(PMM_FAULT_FREE,0u);
+  const bool first_kill=process_kill(pid);
+  pmm_test_clear_failures();
+  if(first_kill||!process_kill(pid)||memory_free_pages()!=baseline||
+     resource_active_count()!=resource_baseline){
+   console_write_line("PROCTEST_DETAIL: Kernel Stack release recovery failed.");
+   return false;
+  }
+ }
+ {
+  const u32 pid=process_create("directory-release-fault",image,sizeof(image),PAGE_SIZE,0u);
+  if(!pid)return false;
+  pmm_test_inject_failure(PMM_FAULT_FREE,1u);
+  const bool first_kill=process_kill(pid);
+  pmm_test_clear_failures();
+  if(first_kill||!process_kill(pid)||memory_free_pages()!=baseline||
+     resource_active_count()!=resource_baseline){
+   console_write_line("PROCTEST_DETAIL: Page Directory release recovery failed.");
+   return false;
+  }
  }
  const u32 batch=8u,cycles=256u;
  ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0},previous_frames[8]={0};

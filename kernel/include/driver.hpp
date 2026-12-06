@@ -13,5 +13,9 @@ bool driver_start(const char* name);
 bool driver_stop(const char* name);
 void driver_start_all();
 void driver_list();
+u32 driver_resource_alloc_pages(u32 pages);
+bool driver_resource_free_pages(u32 address,u32 pages);
+bool driver_resource_map_mmio(u32 physical_address,u32 length,u32* virtual_address);
+bool driver_resource_unmap_mmio(u32 virtual_address,u32 length);
 bool driver_self_test();
 #endif
