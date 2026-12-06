@@ -133,7 +133,7 @@ for program in ["hello.kx"] * 9 + ["hellocpp.kx"]:
     type_command("spawn " + program)
     if not wait_for_new_marker("Process created, PID", before, 5):
         raise SystemExit("QEMU smoke test: queued process was not created\\n" + log_text()[-6000:])
-    matches = re.findall(r"Process created, PID (\\d+)", log_text())
+    matches = re.findall("Process created, PID ([0-9]+)", log_text())
     if not matches:
         raise SystemExit("QEMU smoke test: created process PID was not reported\\n" + log_text()[-6000:])
     queued_pids.append(int(matches[-1]))
