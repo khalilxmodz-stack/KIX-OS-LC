@@ -3,6 +3,7 @@
 #include "memory.hpp"
 #include "console.hpp"
 #include "paging.hpp"
+#include "driver.hpp"
 extern void network_receive_frame(const u8* frame,u32 length);
 namespace {
 const u32 RX_COUNT=32u,TX_COUNT=8u,MAX_FRAME=1536u;
@@ -27,13 +28,13 @@ void print_number(u32 value){
 volatile RxDescriptor* rx_desc(){return (volatile RxDescriptor*)rx_ring;}
 volatile TxDescriptor* tx_desc(){return (volatile TxDescriptor*)tx_ring;}
 void release_dma(){
- if(rx_ring)pmm_free_pages(rx_ring,1);if(tx_ring)pmm_free_pages(tx_ring,1);
- if(rx_buffers)pmm_free_pages(rx_buffers,RX_COUNT);if(tx_buffers)pmm_free_pages(tx_buffers,TX_COUNT);
+ if(rx_ring)driver_resource_free_pages(rx_ring,1);if(tx_ring)driver_resource_free_pages(tx_ring,1);
+ if(rx_buffers)driver_resource_free_pages(rx_buffers,RX_COUNT);if(tx_buffers)driver_resource_free_pages(tx_buffers,TX_COUNT);
  rx_ring=tx_ring=rx_buffers=tx_buffers=0;
 }
 bool allocate_dma(){
- rx_ring=pmm_alloc_pages(1);tx_ring=pmm_alloc_pages(1);
- rx_buffers=pmm_alloc_pages(RX_COUNT);tx_buffers=pmm_alloc_pages(TX_COUNT);
+ rx_ring=driver_resource_alloc_pages(1);tx_ring=driver_resource_alloc_pages(1);
+ rx_buffers=driver_resource_alloc_pages(RX_COUNT);tx_buffers=driver_resource_alloc_pages(TX_COUNT);
  if(!rx_ring||!tx_ring||!rx_buffers||!tx_buffers){release_dma();return false;}
  for(u32 i=0;i<4096u;++i){((u8*)rx_ring)[i]=0;((u8*)tx_ring)[i]=0;}
  for(u32 i=0;i<RX_COUNT*4096u;++i)((u8*)rx_buffers)[i]=0;
@@ -57,7 +58,7 @@ bool e1000_init(){
  const u32 bar_type=(device.bars[0]>>1)&3u;
  if(bar_type==2u)return false; // 64-bit BARs are not implemented by this 32-bit driver.
  const u32 physical_base=device.bars[0]&~0x0Fu;
- if(!physical_base||!paging_map_mmio(physical_base,0x20000u,&mmio_base))return false;
+ if(!physical_base||!driver_resource_map_mmio(physical_base,0x20000u,&mmio_base))return false;
  const u16 command=(u16)pci_config_read32(&device,0x04u);
  pci_config_write16(&device,0x04u,(u16)(command|0x0006u));
  if(!reset_device()){mmio_base=0;console_write_line("Intel e1000: reset timed out.");return false;}

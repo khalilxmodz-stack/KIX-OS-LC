@@ -2,6 +2,7 @@
 #include "pci.hpp"
 #include "memory.hpp"
 #include "console.hpp"
+#include "driver.hpp"
 extern void network_receive_frame(const u8* frame,u32 length);
 namespace {
 const u32 RX_RING_SIZE=32768u,RX_ALLOC_PAGES=9u,TX_ALLOC_PAGES=2u,MAX_FRAME=1536u,TX_BUFFER_SIZE=2048u;
@@ -29,8 +30,8 @@ bool reset_chip(){
  return false;
 }
 void release_dma(){
- if(rx_memory)pmm_free_pages(rx_memory,RX_ALLOC_PAGES);
- if(tx_memory)pmm_free_pages(tx_memory,TX_ALLOC_PAGES);
+ if(rx_memory)driver_resource_free_pages(rx_memory,RX_ALLOC_PAGES);
+ if(tx_memory)driver_resource_free_pages(tx_memory,TX_ALLOC_PAGES);
  rx_memory=tx_memory=0;
 }
 }
@@ -50,7 +51,7 @@ bool rtl8139_init(){
  out8(io_base+0x52u,0x00u);
  for(u32 i=0;i<10000u;++i)asm volatile("pause");
  if(!reset_chip()){console_write_line("RTL8139: reset timeout.");return false;}
- rx_memory=pmm_alloc_pages(RX_ALLOC_PAGES);tx_memory=pmm_alloc_pages(TX_ALLOC_PAGES);
+ rx_memory=driver_resource_alloc_pages(RX_ALLOC_PAGES);tx_memory=driver_resource_alloc_pages(TX_ALLOC_PAGES);
  if(!rx_memory||!tx_memory){release_dma();console_write_line("RTL8139: DMA buffer allocation failed.");return false;}
  for(u32 i=0;i<6u;++i)mac_address[i]=in8(io_base+i);
  out32(io_base+0x30u,rx_memory);

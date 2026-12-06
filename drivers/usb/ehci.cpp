@@ -6,6 +6,7 @@
 #include "service.hpp"
 #include "types.hpp"
 #include "usb_hid.hpp"
+#include "driver.hpp"
 
 namespace {
 const u32 EHCI_CAP_LENGTH=0x00u;
@@ -195,17 +196,21 @@ bool find_controller(u32* bar_out,u32* hcs_out,u32* hcc_out) {
         const u32 command=pci_config_read32(&pci,0x04u);
         pci_config_write16(&pci,0x04u,(u16)(command|0x0006u));
         u32 virtual_bar=0;
-        if(!paging_map_mmio(physical_bar,0x1000u,&virtual_bar)) {
+        if(!driver_resource_map_mmio(physical_bar,0x1000u,&virtual_bar)) {
             console_write_line("USB EHCI: could not map controller MMIO.");
             continue;
         }
         registers=(volatile u32*)virtual_bar;
         const u32 cap_length=*(volatile u8*)((u8*)registers+EHCI_CAP_LENGTH);
-        if(cap_length<0x10u||cap_length>0x40u)continue;
+        if(cap_length<0x10u||cap_length>0x40u){
+            driver_resource_unmap_mmio(virtual_bar,0x1000u);registers=0;continue;
+        }
         operational=virtual_bar+cap_length;
         const u32 hcs=mmio_read(virtual_bar+EHCI_HCSPARAMS);
         const u32 hcc=mmio_read(virtual_bar+EHCI_HCCPARAMS);
-        if(!take_bios_ownership(pci,hcc))continue;
+        if(!take_bios_ownership(pci,hcc)){
+            driver_resource_unmap_mmio(virtual_bar,0x1000u);registers=0;continue;
+        }
         *bar_out=physical_bar;*hcs_out=hcs;*hcc_out=hcc;
         return true;
     }

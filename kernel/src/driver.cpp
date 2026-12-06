@@ -122,6 +122,11 @@ bool cleanup_driver_instance(Driver& driver,ResourceHandle object){
     if(!resource_release(object,DRIVER_RESOURCE_OWNER))return false;
     driver.resource=0;return true;
 }
+bool driver_has_owned_resources(ResourceHandle owner){
+    for(u32 i=0;i<MAX_DRIVER_RESOURCES;++i)
+        if(owned_resources[i].used&&owned_resources[i].owner==owner)return true;
+    return false;
+}
 bool driver_resource_destroy(u32 owner,void* raw,u32 size){
     if(owner!=DRIVER_RESOURCE_OWNER||!raw||size!=sizeof(Driver))return false;
     Driver* driver=(Driver*)raw;
@@ -260,7 +265,8 @@ bool driver_start(const char* name){
     }
     active_driver_owner=object;const bool started=start&&start();active_driver_owner=0;
     if(!started){
-        driver.started=driver.stop!=0;
+        // Never free device-visible memory when a failed driver has no safe stop hook.
+        driver.started=driver.stop!=0||driver_has_owned_resources(object);
         (void)cleanup_driver_instance(driver,object);
         const u32 flags=irq_save();driver.state=DRIVER_FAILED;irq_restore(flags);return false;
     }

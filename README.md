@@ -171,7 +171,17 @@ This is additional hardening for the current single-core hobby kernel, not a for
 - restest covers creation failure injection, wrong-owner checks, retain/release sequencing, failed destructor rollback, reentrant access during DESTROYING, owner-wide revocation, stale-handle rejection, 512 create/retain/release cycles and timer-interrupt preemption between test batches.
 - Resource-manager metadata operations save and restore the processor interrupt state around critical sections. This is IRQ-safe for the current single-core kernel; it is not an SMP spinlock or a claim of multi-core safety.
 
-Resource object slots are fixed at 128 and retired rather than wrapping their 24-bit generations. The current users are process-owned Ring 3 heap allocations; the kernel stack, page directory and driver lifecycles still have dedicated subsystem cleanup paths and can be migrated to Resource Objects incrementally.
+## KIX OS 0.17-dev — Unified process and driver resource lifecycles
+
+- Process address spaces register an ADDRESS_SPACE Resource Object before the page directory is allocated; Kernel Stack Resource Objects are registered before their physical pages are reserved.
+- Failed process construction can unwind empty, partially constructed, and fully constructed address spaces and stacks through the same destructors.
+- Driver Resource Objects act as roots for their DMA and MMIO child objects. Driver callbacks acquire resources under their root handle.
+- Driver shutdown stops hardware first, then revokes child objects in reverse creation order, so DMA memory is not released while a device may still be using it.
+- RTL8139 and e1000 DMA rings/buffers are Resource Objects. e1000 and EHCI BAR mappings are Resource Objects with an MMIO unmap destructor.
+- MMIO mappings can be unmapped, TLB-invalidated, and reclaimed from the shared mapping window.
+- Resource fault injection supports failures after a chosen number of successful creates, retains, releases, or owner-wide release attempts. Process and driver tests cover allocation rollback, failed stack/page-directory/DMA release, failed owner cleanup, retry, and leak accounting.
+
+Resource object slots remain fixed at 128 and are retired rather than wrapping their 24-bit generations. Driver-owned DMA/MMIO resources and process address spaces/stacks are tracked through Resource Objects. Drivers without a safe stop callback intentionally retain device-visible resources after partial startup failure rather than freeing memory while hardware may still use it. This provides explicit kernel lifetime management, not a security boundary for Ring 0 code or drivers.
 
 ## Terminal commands
 
