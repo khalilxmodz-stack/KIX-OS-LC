@@ -3,6 +3,7 @@
 #include "paging.hpp"
 
 void window_render_all();
+void window_render_region(u32 x, u32 y, u32 width, u32 height);
 bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons);
 bool window_region_covered(u32 x, u32 y, u32 width, u32 height);
 
@@ -509,7 +510,7 @@ void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
  gui_clip_active=true;
  draw_terminal_frame();
  render_body_region(x,y,x+width,y+height);
- window_render_all();
+ window_render_region(x,y,width,height);
  gui_clip_active=false;
  mouse_pointer_draw();
 }

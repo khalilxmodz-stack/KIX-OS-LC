@@ -795,6 +795,23 @@ void window_render_all() {
     }
 }
 
+void window_render_region(u32 x, u32 y, u32 width, u32 height) {
+    if (!console_gui_available() || !width || !height) return;
+    const u32 right = x + width;
+    const u32 bottom = y + height;
+    for (u32 i = 0; i < window_count; ++i) {
+        const Window& window = windows[i];
+        const u32 left_edge = window.x > 3u ? window.x - 3u : 0u;
+        const u32 top_edge = window.y > 3u ? window.y - 3u : 0u;
+        const u32 right_edge = window.x + window.width + 3u;
+        const u32 bottom_edge = window.y + window.height + 3u;
+        if (x < right_edge && right > left_edge &&
+            y < bottom_edge && bottom > top_edge) {
+            draw_window(window, focused_window == (i32)i);
+        }
+    }
+}
+
 bool window_region_covered(u32 x, u32 y, u32 width, u32 height) {
     if (!width || !height) return false;
     const u32 right = x + width;
