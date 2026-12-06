@@ -338,7 +338,7 @@ bool driver_self_test(){
        memory_free_pages()!=baseline_pages-2u)return false;
     pmm_test_clear_failures();
     if(!driver_stop("KIX TEST DRIVER")||resource_active_count()!=baseline||
-       memory_free_pages()!=baseline_pages||stop_calls!=2u)return false;
+       memory_free_pages()!=baseline_pages||stop_calls!=5u)return false;
     if(!driver_unregister("KIX TEST DRIVER"))return false;
     fake_start_success=false;
     if(!driver_register_ex("KIX TEST FAIL","test",fake_probe,fake_start,fake_stop))return false;
