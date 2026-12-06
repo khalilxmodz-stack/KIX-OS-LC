@@ -6,6 +6,7 @@ const u64 MAX_PHYSICAL_ADDRESS=0x80000000ull,KERNEL_DIRECT_MAP_LIMIT=0x40000000u
 const u32 HEAP_MAGIC=0x4B495848u;
 u32 used_bitmap[BITMAP_WORDS],usable_bitmap[BITMAP_WORDS],allocated_bitmap[BITMAP_WORDS];
 u8 user_owner[MAX_FRAMES];
+u32 user_owned_pages[256];
 u32 free_frames=0,total_frames=0,heap_reserved=0,heap_used=0,next_search_frame=FIRST_FRAME;
 bool program_area_supported=false,program_area_busy=false;
 struct __attribute__((packed)) MultibootInfo{
@@ -47,6 +48,7 @@ bool range_is_free(u32 address,u32 length){
 void pmm_initialize(u32 info_address){
  for(u32 i=0;i<BITMAP_WORDS;++i){used_bitmap[i]=0xFFFFFFFFu;usable_bitmap[i]=0;allocated_bitmap[i]=0;}
  for(u32 i=0;i<MAX_FRAMES;++i)user_owner[i]=0;
+ for(u32 i=0;i<256u;++i)user_owned_pages[i]=0;
  free_frames=0;total_frames=0;next_search_frame=FIRST_FRAME;
  if(info_address){
   const MultibootInfo* info=(const MultibootInfo*)info_address;
@@ -105,7 +107,7 @@ u32 pmm_alloc_pages(u32 count){
  u32 start=scan_free_run(next_search_frame,allocatable,count);
  if(!start&&next_search_frame>FIRST_FRAME)start=scan_free_run(FIRST_FRAME,next_search_frame,count);
  if(!start)return 0;
- for(u32 i=0;i<count;++i){bit_set(used_bitmap,start+i);bit_set(allocated_bitmap,start+i);}
+ for(u32 i=0;i<count;++i){bit_set(used_bitmap,start+i);bit_set(allocated_bitmap,start+i);user_owner[start+i]=0;}
  free_frames-=count;next_search_frame=start+count;
  if(next_search_frame>=allocatable)next_search_frame=FIRST_FRAME;
  return start*PAGE_SIZE;
@@ -115,6 +117,7 @@ u32 pmm_alloc_user_pages(u32 owner,u32 count){
  const u32 address=pmm_alloc_pages(count);if(!address)return 0;
  const u32 first=address/PAGE_SIZE;
  for(u32 i=0;i<count;++i)user_owner[first+i]=(u8)owner;
+ user_owned_pages[owner]+=count;
  return address;
 }
 u32 pmm_page_user_owner(u32 address){
@@ -126,6 +129,7 @@ u32 pmm_page_user_owner(u32 address){
 bool pmm_page_is_user_owned(u32 address,u32 owner){
  return owner!=0u&&owner<=255u&&pmm_page_user_owner(address)==owner;
 }
+u32 pmm_user_owner_page_count(u32 owner){return owner&&owner<=255u?user_owned_pages[owner]:0u;}
 bool pmm_free_user_pages(u32 address,u32 count,u32 owner){
  if(!owner||owner>255u||(address&(PAGE_SIZE-1u))||!count)return false;
  const u32 first=address/PAGE_SIZE,limit=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);
@@ -135,10 +139,12 @@ bool pmm_free_user_pages(u32 address,u32 count,u32 owner){
   if(!bit_is_set(usable_bitmap,frame)||!bit_is_set(used_bitmap,frame)||
      !bit_is_set(allocated_bitmap,frame)||user_owner[frame]!=(u8)owner)return false;
  }
+ if(user_owned_pages[owner]<count)return false;
  for(u32 i=0;i<count;++i){
   const u32 frame=first+i;user_owner[frame]=0;bit_clear(allocated_bitmap,frame);
   bit_clear(used_bitmap,frame);++free_frames;
  }
+ user_owned_pages[owner]-=count;
  return true;
 }
 u32 pmm_free_user_pages_by_owner(u32 owner){
@@ -147,11 +153,11 @@ u32 pmm_free_user_pages_by_owner(u32 owner){
  for(u32 frame=FIRST_FRAME;frame<limit;++frame){
   if(user_owner[frame]!=(u8)owner)continue;
   if(bit_is_set(usable_bitmap,frame)&&bit_is_set(used_bitmap,frame)&&bit_is_set(allocated_bitmap,frame)){
-   user_owner[frame]=0;bit_clear(allocated_bitmap,frame);bit_clear(used_bitmap,frame);
-   ++free_frames;++released;
-  }else user_owner[frame]=0;
+   bit_clear(allocated_bitmap,frame);bit_clear(used_bitmap,frame);++free_frames;++released;
+  }
+  user_owner[frame]=0;
  }
- return released;
+ user_owned_pages[owner]=0;return released;
 }
 bool pmm_page_is_allocated(u32 address){
  if((address&(PAGE_SIZE-1u))||address>=KERNEL_DIRECT_MAP_LIMIT)return false;
@@ -167,10 +173,17 @@ bool pmm_range_is_allocated(u32 address,u32 count){
  for(u32 i=0;i<count;++i)if(!pmm_page_is_allocated((first+i)*PAGE_SIZE))return false;
  return true;
 }
-void pmm_free_pages(u32 address,u32 count){
- if((address&(PAGE_SIZE-1u))||!count)return;u32 first=address/PAGE_SIZE;if(first<FIRST_FRAME||first>=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE)||count>(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE)-first)return;
- for(u32 i=0;i<count;++i)if(!bit_is_set(usable_bitmap,first+i)||!bit_is_set(allocated_bitmap,first+i)||user_owner[first+i]!=0u)return;
+bool pmm_free_pages(u32 address,u32 count){
+ if((address&(PAGE_SIZE-1u))||!count)return false;
+ const u32 first=address/PAGE_SIZE,limit=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);
+ if(first<FIRST_FRAME||first>=limit||count>limit-first)return false;
+ for(u32 i=0;i<count;++i){
+  const u32 frame=first+i;
+  if(!bit_is_set(usable_bitmap,frame)||!bit_is_set(used_bitmap,frame)||
+     !bit_is_set(allocated_bitmap,frame)||user_owner[frame]!=0u)return false;
+ }
  for(u32 i=0;i<count;++i){bit_clear(allocated_bitmap,first+i);bit_clear(used_bitmap,first+i);++free_frames;}
+ return true;
 }
 void* kmalloc(u32 size){
  if(!size)size=1u;u32 aligned=align16(size);if(!aligned)return 0;

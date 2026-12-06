@@ -125,6 +125,12 @@ type_command("run hellocpp.kx")
 if not wait_for("Hello from KIX C++!"):
     raise SystemExit("QEMU smoke test: Ring 3 C++ program did not run\n" + log_text()[-5000:])
 
+type_command("run syscall.kx")
+if not wait_for("SYSCALL_BOUNDARY_PASS", 8):
+    raise SystemExit("QEMU syscall test: boundary regression failed\n" + log_text()[-7000:])
+if "SYSCALL_BOUNDARY_FAIL" in log_text():
+    raise SystemExit("QEMU syscall test: invalid syscall behavior detected\n" + log_text()[-7000:])
+
 # Queue ten processes at once to exercise the enlarged 16-slot process table.
 # Capture actual PIDs because earlier stress tests deliberately consume PID values.
 queued_pids = []

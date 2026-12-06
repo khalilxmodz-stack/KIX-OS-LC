@@ -13,7 +13,7 @@ u32 paging_kernel_directory();
 u32 paging_active_directory();
 void paging_switch(u32 directory);
 bool paging_create_address_space(AddressSpace* space, u32 owner);
-void paging_destroy_address_space(AddressSpace* space);
+bool paging_destroy_address_space(AddressSpace* space);
 bool paging_map_user(AddressSpace* space, u32 virtual_address, u32 physical_address);
 bool paging_map_user_flags(AddressSpace* space, u32 virtual_address, u32 physical_address, bool writable);
 bool paging_unmap_user(AddressSpace* space, u32 virtual_address, u32* physical_address);
