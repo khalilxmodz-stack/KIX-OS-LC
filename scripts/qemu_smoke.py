@@ -360,13 +360,8 @@ if not wait_for("No application windows are open.", 5):
 print("QEMU GUI application open/close smoke test passed.")
 
 # Verify the application launcher can launch Paint and that the PNG decoder
-# can load a real RGBA PNG from the FAT32 test volume.
-type_command("asm")
-type_command("windows")
-if not wait_for("Assembly Studio - UNTITLED.ASM", 5):
-    raise SystemExit("QEMU Assembly Studio test: editor window did not open\\n" + log_text()[-7000:])
-type_command("close")
-
+# can load a real RGBA PNG from the FAT32 test volume. Assembly Studio was
+# already opened and verified with APPTEST.ASM in the application loop above.
 type_command("apps")
 send_key("6")
 send_key("esc")
