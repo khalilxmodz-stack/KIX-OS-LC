@@ -387,5 +387,5 @@ if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
 
     
-print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, GUI application window open/close" per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI" + (", USB storage" if not usb_only else "") + (", USB HID and hot-plug" if expect_hid else "") + ".")
+print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, GUI application window open/close" + (", USB storage" if not usb_only else "") + (", USB HID and hot-plug" if expect_hid else "") + ".")
 sock.close()
