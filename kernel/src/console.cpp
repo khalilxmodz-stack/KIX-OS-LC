@@ -110,9 +110,9 @@ void blend_rect(u32 x,u32 y,u32 width,u32 height,u8 r,u8 g,u8 b,u8 alpha){
  for(u32 row=0;row<height;++row)for(u32 col=0;col<width;++col)blend_pixel(x+col,y+row,r,g,b,alpha);
 }
 void draw_char(u32 x,u32 y,char character,u32 color){
- if(!framebuffer_active||x+8u>framebuffer_width||y+8u>framebuffer_height)return;
+ if(!framebuffer_active||x+8u>framebuffer_width||y+12u>framebuffer_height)return;
  const u8 ch=(u8)character<128u?(u8)character:(u8)'?';
- for(u32 row=0;row<8u;++row){const u8 bits=kix_font8x8[ch][row];for(u32 col=0;col<8u;++col)if(bits&(1u<<col))put_pixel(x+col,y+row,color);}
+ for(u32 row=0;row<12u;++row){const u32 source_row=(row*8u)/12u;const u8 bits=kix_font8x8[ch][source_row];for(u32 col=0;col<8u;++col)if(bits&(1u<<col))put_pixel(x+col,y+row,color);}
 }
 void draw_text(u32 x,u32 y,const char* text,u32 color){
  if(!text)return;
@@ -245,7 +245,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  if(panel_width<320u||panel_height<180u){framebuffer_active=false;framebuffer=0;return false;}
  panel_x=(framebuffer_width-panel_width)/2u;panel_y=(framebuffer_height-panel_height)/2u;
  body_x=panel_x+20u;body_y=panel_y+52u;body_width=panel_width-40u;body_height=panel_height-80u;
- terminal_columns=body_width/8u;terminal_rows=body_height/8u;
+ terminal_columns=body_width/8u;terminal_rows=body_height/12u;
  if(terminal_columns>MAX_COLUMNS)terminal_columns=MAX_COLUMNS;if(terminal_rows>MAX_ROWS)terminal_rows=MAX_ROWS;
  if(!terminal_columns||!terminal_rows){framebuffer_active=false;framebuffer=0;return false;}
  cursor_x=cursor_y=0;
