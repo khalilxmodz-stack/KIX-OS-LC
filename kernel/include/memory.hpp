@@ -16,6 +16,7 @@ bool pmm_validate_user_pages(u32 address, u32 count, u32 owner);
 bool pmm_free_user_pages(u32 address, u32 count, u32 owner);
 u32 pmm_free_user_pages_by_owner(u32 owner);
 u32 pmm_user_owner_page_count(u32 owner);
+bool pmm_user_owner_is_clean(u32 owner);
 bool pmm_page_is_allocated(u32 address);
 bool pmm_range_is_allocated(u32 address, u32 count);
 bool pmm_free_pages(u32 address, u32 count);
