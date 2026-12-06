@@ -154,7 +154,7 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 - Syscalls 8–11 provide get-PID, get-handle, access-check and handle-based termination. They use fixed scalar arguments; pointer-bearing calls continue to use bounded user-copy helpers.
 - Process-owned physical frames are released only after a complete owner-list preflight validates every node, bitmap state and link. User heap release validates all frames before unmapping and freeing; duplicate or wrong-owner page releases are rejected.
 - The scheduler verifies the process generation, address-space identity, privilege selectors, user entry address and stack mapping before dispatching a saved Ring 3 context. Invalid queued contexts are marked dead rather than resumed.
-- `proctest` runs 128 batches of eight process lifecycles (1,024 creations) and checks monotonic PIDs, generation handles, stale-reference rejection, parent/child access policy and restoration of the baseline free-page count.
+- `proctest` runs 256 batches of eight process lifecycles (2,048 creations) and checks monotonic PIDs, generation handles, stale-reference rejection, parent/child access policy and restoration of the baseline free-page count.
 - The QEMU syscall probe checks stale/forged handles, invalid rights, self-termination denial, invalid pointers, double-free attempts and repeated heap allocate/free cycles. QEMU repeats Ring 3 invalid-opcode faults to check recovery after each crash.
 
 This is additional hardening for the current single-core hobby kernel, not a formal security proof. The process table remains fixed at 16 slots, physical-memory ownership remains page-granular, and the kernel still trusts Ring 0 code and drivers.
