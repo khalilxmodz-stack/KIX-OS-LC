@@ -15,5 +15,6 @@ void console_set_color(u8 color);
 void console_set_cursor(u32 x, u32 y);
 void console_get_cursor(u32* x, u32* y);
 void console_fill_row(u32 row, char value);
+void console_mouse_update(i32 dx,i32 dy,u8 buttons);
 
 #endif
