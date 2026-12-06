@@ -15,6 +15,7 @@ enum WindowApplication {
 };
 
 void window_manager_init();
+void window_manager_load_settings();
 bool window_open_app(WindowApplication application, const char* argument);
 void window_render_all();
 bool window_region_covered(u32 x, u32 y, u32 width, u32 height);

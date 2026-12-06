@@ -16,6 +16,7 @@ namespace {
     bool modified = false;
     char status_message[80];
     bool gui_active = false;
+    bool assembly_mode = false;
     bool gui_quit_pending = false;
     bool gui_draw_valid = false;
     bool gui_layout_dirty = false;
@@ -80,6 +81,21 @@ namespace {
 
     void set_status(const char* message) {
         copy_text(status_message, sizeof(status_message), message);
+    }
+
+    u32 editor_line_color(u32 line_number) {
+        if (!assembly_mode) return 0xBBD9EBu;
+        u32 index = index_for_line(line_number);
+        while (index < document_length &&
+               (document[index] == ' ' || document[index] == '\t')) ++index;
+        if (index >= document_length) return 0xBBD9EBu;
+        if (document[index] == ';' || document[index] == '#') return 0x79C98Du;
+        if (document[index] == '.') return 0xC5A4FFu;
+        u32 end = index;
+        while (end < document_length && document[end] != '\n' &&
+               document[end] != ' ' && document[end] != '\t') ++end;
+        if (end < document_length && document[end] == ':') return 0xFFD27Au;
+        return 0x91DFFFu;
     }
 
     void draw_editor() {
@@ -236,6 +252,7 @@ void editor_run(const char* filename) {
         return;
     }
 
+    assembly_mode = false;
     copy_text(file_name, sizeof(file_name), filename);
     document_length = 0;
     cursor = 0;
@@ -364,7 +381,7 @@ namespace {
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
             console_gui_draw_char(x + 6u + column * 8u, line_y,
-                document[index], 0xBBD9EBu);
+                document[index], editor_line_color(top_line + row));
             ++index;
             ++column;
         }
@@ -374,7 +391,8 @@ namespace {
         const u32 footer_y = y + height - 27u;
         console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
         console_gui_draw_text(x + 6u, footer_y + 3u,
-            "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
+            assembly_mode ? "Ctrl-S Save  Ctrl-Q Close  GAS Intel x86" :
+                "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
         console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
         console_gui_draw_text(x + 6u, y + height - 11u,
             status_message[0] ? status_message : (modified ? "Modified" : "Ready"),
@@ -414,7 +432,7 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
 
     console_gui_fill_rect(x, y, width, height, 0x081626u);
     console_gui_fill_rect(x, y, width, 19u, 0x123554u);
-    console_gui_draw_text(x + 6u, y + 3u, "KIX NANO", 0xA9DFFFu);
+    console_gui_draw_text(x + 6u, y + 3u, assembly_mode ? "KIX ASM STUDIO" : "KIX NANO", 0xA9DFFFu);
     console_gui_draw_text(x + 90u, y + 3u, file_name, 0xE5F4FFu);
     if (modified) {
         console_gui_draw_text(x + width - 20u, y + 3u, "*", 0xFFD27Au);
@@ -435,7 +453,7 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
             console_gui_draw_char(x + 6u + column * 8u, line_y,
-                document[index], 0xBBD9EBu);
+                document[index], editor_line_color(line_number));
             ++index;
             ++column;
         }
@@ -564,6 +582,16 @@ void editor_gui_key(int key) {
     }
 }
 
+
+bool editor_gui_open_assembly(const char* filename) {
+    if (!editor_gui_open(filename)) return false;
+    assembly_mode = true;
+    gui_draw_valid = false;
+    gui_layout_dirty = true;
+    set_status("Assembly source: GNU AS Intel syntax. Ctrl-S saves.");
+    return true;
+}
+
 bool editor_gui_is_active() {
     return gui_active;
 }
@@ -583,6 +611,7 @@ bool editor_gui_request_close() {
 
 void editor_gui_close() {
     gui_active = false;
+    assembly_mode = false;
     gui_quit_pending = false;
     gui_draw_valid = false;
     gui_layout_dirty = false;

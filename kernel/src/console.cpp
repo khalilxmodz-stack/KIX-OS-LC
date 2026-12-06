@@ -29,6 +29,11 @@ u8 previous_mouse_buttons=0;
 bool terminal_dragging=false;
 bool gui_clip_active=false;
 u32 gui_clip_left=0,gui_clip_top=0,gui_clip_right=0,gui_clip_bottom=0;
+u32 background_theme=0u;
+const u32 WALLPAPER_MAX_WIDTH=512u,WALLPAPER_MAX_HEIGHT=512u;
+u8 wallpaper_pixels[WALLPAPER_MAX_WIDTH*WALLPAPER_MAX_HEIGHT*3u];
+u32 wallpaper_width=0u,wallpaper_height=0u;
+bool wallpaper_image_active=false;
 
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 u16 make_cell(u8 value,u8 color){return(u16)value|((u16)color<<8);}
@@ -158,11 +163,47 @@ void draw_background(){
  const u32 end_x=gui_clip_active?gui_clip_right:framebuffer_width;
  const u32 end_y=gui_clip_active?gui_clip_bottom:framebuffer_height;
  for(u32 y=start_y;y<end_y;++y){
-  const u32 vertical=(y*28u)/(framebuffer_height?framebuffer_height:1u);
+  const u32 vertical=(y*255u)/(framebuffer_height?framebuffer_height:1u);
   for(u32 x=start_x;x<end_x;++x){
+   if(wallpaper_image_active&&wallpaper_width&&wallpaper_height){
+    const u32 sx=(x*wallpaper_width)/(framebuffer_width?framebuffer_width:1u);
+    const u32 sy=(y*wallpaper_height)/(framebuffer_height?framebuffer_height:1u);
+    const u32 offset=((sy<wallpaper_height?sy:wallpaper_height-1u)*wallpaper_width+
+        (sx<wallpaper_width?sx:wallpaper_width-1u))*3u;
+    put_pixel(x,y,pack_rgb(wallpaper_pixels[offset],wallpaper_pixels[offset+1u],wallpaper_pixels[offset+2u]));
+    continue;
+   }
    const u32 center_distance=(x>framebuffer_width/2u?x-framebuffer_width/2u:framebuffer_width/2u-x);
    const u32 glow=framebuffer_width?(18u-(center_distance*18u)/(framebuffer_width/2u+1u)):0u;
-   const u8 r=(u8)(3u+vertical/4u),g=(u8)(13u+vertical+glow/3u),b=(u8)(37u+vertical*2u+glow);
+   u8 r=(u8)(3u+vertical/9u),g=(u8)(13u+vertical/9u+glow/3u),b=(u8)(37u+vertical/6u+glow);
+   if(background_theme==1u){
+    r=(u8)(2u+vertical/22u);g=(u8)(7u+vertical/18u);b=(u8)(25u+vertical/3u);
+    const u32 star=(x*73856093u)^(y*19349663u)^((x+y)*83492791u);
+    if((star%1103u)<3u){r=190u;g=224u;b=255u;}
+   }else if(background_theme==2u){
+    r=(u8)(18u+vertical/2u);g=(u8)(16u+vertical/5u);b=(u8)(55u+vertical/7u);
+    const i32 dx=(i32)x-(i32)(framebuffer_width*3u/4u);
+    const i32 dy=(i32)y-(i32)(framebuffer_height*2u/5u);
+    if(dx*dx+dy*dy<(i32)(framebuffer_height/9u)*(i32)(framebuffer_height/9u)){
+     r=255u;g=190u;b=112u;
+    }
+    const u32 ridge=framebuffer_height*2u/3u+
+        ((x*37u+(x/19u)*23u)%((framebuffer_height/7u)+1u));
+    if(y>ridge){r=22u;g=27u;b=53u;}
+    else if(y>framebuffer_height*3u/4u){r=39u;g=30u;b=63u;}
+   }else if(background_theme==3u){
+    r=(u8)(3u+vertical/16u);g=(u8)(22u+vertical/3u);b=(u8)(31u+vertical/7u);
+    const u32 ridge=framebuffer_height*3u/5u+
+        ((x*29u+(x/31u)*17u)%((framebuffer_height/5u)+1u));
+    if(y>ridge){r=5u;g=30u;b=26u;}
+    if((x%83u)<5u&&y>framebuffer_height/2u){r=9u;g=54u;b=38u;}
+    if((x%83u)<13u&&(x%83u)>4u&&y>framebuffer_height/2u+30u){r=8u;g=43u;b=34u;}
+   }else if(background_theme==4u){
+    r=(u8)(12u+vertical/12u);g=(u8)(5u+vertical/15u);b=(u8)(31u+vertical/2u);
+    if((x%64u)==0u||(y%48u)==0u){r=32u;g=46u;b=91u;}
+    if(((x/24u+y/13u)%17u)<2u){r=25u;g=29u;b=76u;}
+    if((y+framebuffer_height/3u-(x/5u))%97u<2u){r=40u;g=140u;b=176u;}
+   }
    put_pixel(x,y,pack_rgb(r,g,b));
   }
  }
@@ -514,3 +555,18 @@ void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
  gui_clip_active=false;
  mouse_pointer_draw();
 }
+u32 console_gui_wallpaper_theme(){return background_theme;}
+bool console_gui_wallpaper_has_image(){return wallpaper_image_active;}
+void console_gui_set_wallpaper_theme(u32 theme){
+ background_theme=theme<5u?theme:0u;
+ wallpaper_image_active=false;wallpaper_width=wallpaper_height=0u;
+ if(framebuffer_active)console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
+}
+void console_gui_set_wallpaper_image(const u8* rgb,u32 width,u32 height){
+ if(!rgb||!width||!height||width>WALLPAPER_MAX_WIDTH||height>WALLPAPER_MAX_HEIGHT)return;
+ const u32 bytes=width*height*3u;
+ for(u32 i=0;i<bytes;++i)wallpaper_pixels[i]=rgb[i];
+ wallpaper_width=width;wallpaper_height=height;wallpaper_image_active=true;
+ if(framebuffer_active)console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
+}
+
