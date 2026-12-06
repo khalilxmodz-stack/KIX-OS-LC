@@ -168,7 +168,9 @@ if not wait_for("GUI_CLOSE_PASS", 6):
 prompt_before_3d = count_marker("KIX:/>")
 type_command("run cube3d.kx")
 if not wait_for("KIX3D_FRAME_PASS", 8):
-    raise SystemExit("QEMU 3D test: Ring 3 wireframe renderer did not present a frame\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU 3D test: Ring 3 perspective renderer did not present a frame\\n" + log_text()[-7000:])
+if not wait_for("KIX3D_SOLID_PIPELINE_PASS", 8):
+    raise SystemExit("QEMU 3D test: solid triangle and depth-buffer pipeline did not run\\n" + log_text()[-7000:])
 if not wait_for("KIX3D_DONE", 8):
     raise SystemExit("QEMU 3D test: Ring 3 renderer did not complete its frame sequence\\n" + log_text()[-7000:])
 if not wait_for_new_marker("KIX:/>", prompt_before_3d, 6):
@@ -356,6 +358,11 @@ print("QEMU GUI application open/close smoke test passed.")
 
 # Verify the application launcher can launch Paint and that the PNG decoder
 # can load a real RGBA PNG from the FAT32 test volume.
+type_command("asm")
+if not wait_for("Assembly Studio - UNTITLED.ASM", 5):
+    raise SystemExit("QEMU Assembly Studio test: editor window did not open\\n" + log_text()[-7000:])
+type_command("close")
+
 type_command("apps")
 send_key("6")
 send_key("esc")

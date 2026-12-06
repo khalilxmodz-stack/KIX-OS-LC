@@ -83,19 +83,75 @@ namespace {
         copy_text(status_message, sizeof(status_message), message);
     }
 
-    u32 editor_line_color(u32 line_number) {
-        if (!assembly_mode) return 0xBBD9EBu;
-        u32 index = index_for_line(line_number);
-        while (index < document_length &&
-               (document[index] == ' ' || document[index] == '\t')) ++index;
-        if (index >= document_length) return 0xBBD9EBu;
-        if (document[index] == ';' || document[index] == '#') return 0x79C98Du;
-        if (document[index] == '.') return 0xC5A4FFu;
-        u32 end = index;
-        while (end < document_length && document[end] != '\n' &&
-               document[end] != ' ' && document[end] != '\t') ++end;
-        if (end < document_length && document[end] == ':') return 0xFFD27Au;
-        return 0x91DFFFu;
+    bool assembly_word_char(char value) {
+        return (value >= 'a' && value <= 'z') ||
+            (value >= 'A' && value <= 'Z') ||
+            (value >= '0' && value <= '9') || value == '_' || value == '.';
+    }
+
+    char assembly_lower(char value) {
+        return value >= 'A' && value <= 'Z' ? (char)(value + ('a' - 'A')) : value;
+    }
+
+    bool assembly_token_is(u32 start, u32 end, const char* token) {
+        u32 i = 0;
+        while (token[i] && start + i < end) {
+            if (assembly_lower(document[start + i]) != token[i]) return false;
+            ++i;
+        }
+        return token[i] == '\0' && start + i == end;
+    }
+
+    u32 assembly_token_color(u32 position) {
+        if (!assembly_mode || position >= document_length) return 0xBBD9EBu;
+        const u32 start_line = line_start(position);
+        const u32 end_line = line_end(start_line);
+        for (u32 i = start_line; i < end_line; ++i) {
+            if ((document[i] == ';' || document[i] == '#') && position >= i)
+                return 0x78C98Du;
+        }
+        if (!assembly_word_char(document[position])) return 0xBBD9EBu;
+        u32 token_start = position;
+        u32 token_end = position + 1u;
+        while (token_start > start_line && assembly_word_char(document[token_start - 1u]))
+            --token_start;
+        while (token_end < end_line && assembly_word_char(document[token_end]))
+            ++token_end;
+        if (token_end < end_line && document[token_end] == ':') return 0xFFD27Au;
+        if (document[token_start] == '.') return 0xC5A4FFu;
+        if (document[token_start] >= '0' && document[token_start] <= '9') return 0xE6B86Cu;
+
+        static const char* registers[] = {
+            "eax","ebx","ecx","edx","esi","edi","esp","ebp",
+            "ax","bx","cx","dx","si","di","sp","bp",
+            "al","ah","bl","bh","cl","ch","dl","dh",
+            "cs","ds","es","ss","fs","gs","eip","eflags"
+        };
+        static const char* instructions[] = {
+            "mov","movzx","movsx","lea","add","adc","sub","sbb",
+            "inc","dec","mul","imul","div","idiv","and","or","xor",
+            "not","neg","shl","shr","sar","rol","ror","cmp","test",
+            "jmp","je","jne","jz","jnz","ja","jae","jb","jbe",
+            "jg","jge","jl","jle","call","ret","push","pop",
+            "pusha","popa","int","iret","nop","hlt","cli","sti",
+            "rep","repe","repne","movsb","stosb","lodsb"
+        };
+        for (u32 i = 0; i < sizeof(registers) / sizeof(registers[0]); ++i)
+            if (assembly_token_is(token_start, token_end, registers[i])) return 0xE7B36Au;
+        for (u32 i = 0; i < sizeof(instructions) / sizeof(instructions[0]); ++i)
+            if (assembly_token_is(token_start, token_end, instructions[i])) return 0x77DFFFu;
+        return 0xBBD9EBu;
+    }
+
+    void format_line_number(u32 value, char* output, u32 capacity) {
+        char reverse[11];
+        u32 count = 0, out = 0;
+        do {
+            reverse[count++] = (char)('0' + value % 10u);
+            value /= 10u;
+        } while (value && count < sizeof(reverse));
+        while (count && out + 1u < capacity) output[out++] = reverse[--count];
+        output[out] = '\0';
     }
 
     void draw_editor() {
@@ -369,8 +425,16 @@ namespace {
         if (line_number < top_line) return;
         const u32 row = line_number - top_line;
         const u32 line_y = y + 22u + row * 12u;
+        const u32 text_offset = assembly_mode ? 50u : 6u;
         console_gui_fill_rect(x + 3u, line_y, width - 6u, 12u,
             (cursor_line == line_number) ? 0x102A43u : 0x081626u);
+        if (assembly_mode) {
+            char line_text[12];
+            format_line_number(line_number + 1u, line_text, sizeof(line_text));
+            console_gui_fill_rect(x + 3u, line_y, 42u, 12u, 0x0B1B2Bu);
+            console_gui_draw_text(x + 6u, line_y, line_text, 0x6F91AAu);
+            console_gui_fill_rect(x + 45u, line_y, 1u, 12u, 0x24425Bu);
+        }
         u32 index = index_for_line(line_number);
         u32 skipped = 0;
         while (index < document_length && document[index] != '\n' &&
@@ -380,8 +444,8 @@ namespace {
         }
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
-            console_gui_draw_char(x + 6u + column * 8u, line_y,
-                document[index], editor_line_color(top_line + row));
+            console_gui_draw_char(x + text_offset + column * 8u, line_y,
+                document[index], assembly_token_color(index));
             ++index;
             ++column;
         }
@@ -391,7 +455,7 @@ namespace {
         const u32 footer_y = y + height - 27u;
         console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
         console_gui_draw_text(x + 6u, footer_y + 3u,
-            assembly_mode ? "Ctrl-S Save  Ctrl-Q Close  GAS Intel x86" :
+            assembly_mode ? "Ctrl-S Save  Ctrl-Q Close  | GNU AS Intel | Line numbers" :
                 "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
         console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
         console_gui_draw_text(x + 6u, y + height - 11u,
@@ -405,7 +469,8 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         return;
     }
 
-    const u32 columns = (width - 12u) / 8u;
+    const u32 text_offset = assembly_mode ? 50u : 6u;
+    const u32 columns = width > text_offset + 6u ? (width - text_offset - 6u) / 8u : 1u;
     const u32 rows = height > 54u ? (height - 54u) / 12u : 1u;
     u32 cursor_line = 0;
     u32 cursor_column = 0;
@@ -438,38 +503,16 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         console_gui_draw_text(x + width - 20u, y + 3u, "*", 0xFFD27Au);
     }
 
-    u32 index = index_for_line(top_line);
     for (u32 row = 0; row < rows; ++row) {
-        const u32 line_y = y + 22u + row * 12u;
-        console_gui_fill_rect(x + 3u, line_y, width - 6u, 12u,
-            (cursor_line == top_line + row) ? 0x102A43u : 0x081626u);
-
-        u32 skipped = 0;
-        while (index < document_length && document[index] != '\n' &&
-               skipped < left_column) {
-            ++index;
-            ++skipped;
-        }
-        u32 column = 0;
-        while (index < document_length && document[index] != '\n' && column < columns) {
-            console_gui_draw_char(x + 6u + column * 8u, line_y,
-                document[index], editor_line_color(top_line + row));
-            ++index;
-            ++column;
-        }
-        while (index < document_length && document[index] != '\n') {
-            ++index;
-        }
-        if (index < document_length && document[index] == '\n') {
-            ++index;
-        }
+        editor_gui_draw_row(x, y, width, columns, top_line + row,
+            cursor_line, top_line, left_column);
     }
 
     editor_gui_draw_footer(x, y, width, height);
 
     if (cursor_line >= top_line && cursor_line < top_line + rows &&
-        cursor_column < columns) {
-        const u32 caret_x = x + 6u + (cursor_column - left_column) * 8u;
+        cursor_column >= left_column && cursor_column - left_column < columns) {
+        const u32 caret_x = x + text_offset + (cursor_column - left_column) * 8u;
         const u32 caret_y = y + 22u + (cursor_line - top_line) * 12u + 10u;
         console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
     }
@@ -477,7 +520,8 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
 
 void editor_gui_draw_update(u32 x, u32 y, u32 width, u32 height) {
     if (!gui_active || width < 48u || height < 48u) return;
-    const u32 columns = (width - 12u) / 8u;
+    const u32 text_offset = assembly_mode ? 50u : 6u;
+    const u32 columns = width > text_offset + 6u ? (width - text_offset - 6u) / 8u : 1u;
     const u32 rows = height > 54u ? (height - 54u) / 12u : 1u;
     u32 cursor_line = 0;
     u32 cursor_column = 0;
@@ -510,7 +554,7 @@ void editor_gui_draw_update(u32 x, u32 y, u32 width, u32 height) {
 
     if (cursor_line >= desired_top && cursor_line < desired_top + rows &&
         cursor_column >= desired_left && cursor_column - desired_left < columns) {
-        const u32 caret_x = x + 6u + (cursor_column - desired_left) * 8u;
+        const u32 caret_x = x + text_offset + (cursor_column - desired_left) * 8u;
         const u32 caret_y = y + 22u + (cursor_line - desired_top) * 12u + 10u;
         console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
     }
