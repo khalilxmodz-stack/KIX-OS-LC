@@ -6,10 +6,19 @@ enum ActiveNic{NIC_NONE=0,NIC_RTL8139=1,NIC_E1000=2};
 ActiveNic active=NIC_NONE;
 }
 bool ethernet_init(){
- active=NIC_NONE;
+ if(active!=NIC_NONE)return ethernet_ready();
+ if(!rtl8139_shutdown()||!e1000_shutdown())return false;
  if(rtl8139_init()){active=NIC_RTL8139;return true;}
+ if(!rtl8139_shutdown())return false;
  if(e1000_init()){active=NIC_E1000;return true;}
+ if(!e1000_shutdown())return false;
  return false;
+}
+bool ethernet_shutdown(){
+ const bool rtl_stopped=rtl8139_shutdown();
+ const bool e1000_stopped=e1000_shutdown();
+ if(!rtl_stopped||!e1000_stopped)return false;
+ active=NIC_NONE;return true;
 }
 bool ethernet_shutdown(){
  if(active==NIC_RTL8139){
