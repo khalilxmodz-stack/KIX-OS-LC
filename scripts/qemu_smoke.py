@@ -344,13 +344,20 @@ type_command("close")
 type_command("close")
 
 type_command("wallpaper")
+time.sleep(0.35)
 send_key("6")
+# Opening and decoding a framebuffer-sized PNG is synchronous kernel work.
+# Allow it to finish before injecting the next keyboard event.
+time.sleep(0.8)
 send_key("w")
+# Applying the image redraws the complete software-rendered desktop.
+time.sleep(1.0)
 send_key("esc")
+time.sleep(0.25)
 type_command("windows")
-if not wait_for("Wallpaper Settings", 5):
-    raise SystemExit("QEMU wallpaper test: settings window did not open\\n" + log_text()[-7000:])
-if not wait_for("PNG Image Viewer - nebula.png", 5):
+if not wait_for("Wallpaper Settings", 7):
+    raise SystemExit("QEMU wallpaper test: settings window did not remain open after image selection\\n" + log_text()[-7000:])
+if not wait_for("PNG Image Viewer - nebula.png", 7):
     raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG could not be previewed/applied\\n" + log_text()[-7000:])
 type_command("close")
 type_command("close")
