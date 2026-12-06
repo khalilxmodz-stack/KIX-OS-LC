@@ -115,16 +115,17 @@ DriverOwnedResource* find_owned_resource(u32 owner,u32 type,u32 base,u32 size){
 }
 bool invoke_stop(Driver& driver,u32 owner){
     if(!driver.stop)return false;
+    const u32 previous_owner=active_driver_owner;
     active_driver_owner=owner;
     const bool stopped=driver.stop();
-    active_driver_owner=0;
+    active_driver_owner=previous_owner;
     return stopped;
 }
 bool cleanup_driver_instance(Driver& driver,ResourceHandle object){
     if(!object)return true;
     if(driver.started){
         if(!invoke_stop(driver,driver.owner))return false;
-        driver.started=false;
+        const u32 flags=irq_save();driver.started=false;irq_restore(flags);
     }
     // Children are newer than their driver root and are destroyed newest first.
     if(!resource_release_owner(driver.owner))return false;
@@ -277,7 +278,8 @@ bool driver_start(const char* name){
     {
         const u32 flags=irq_save();driver.resource=object;driver.started=false;irq_restore(flags);
     }
-    active_driver_owner=driver.owner;const bool started=start&&start();active_driver_owner=0;
+    const u32 previous_owner=active_driver_owner;
+    active_driver_owner=driver.owner;const bool started=start&&start();active_driver_owner=previous_owner;
     if(!started){
         // Never free device-visible memory when a failed driver has no safe stop hook.
         driver.started=driver.stop!=0||driver_has_owned_resources(driver.owner);
@@ -294,15 +296,35 @@ bool driver_stop(const char* name){
     Driver& driver=drivers[(u32)index];ResourceHandle object=0;
     {
         const u32 flags=irq_save();
-        if(!driver.registered||!driver.resource||!driver.stop||
-           driver.state==DRIVER_PROBING||driver.state==DRIVER_STARTING||driver.state==DRIVER_STOPPING){
+        if(!driver.registered||driver.state==DRIVER_PROBING||
+           driver.state==DRIVER_STARTING||driver.state==DRIVER_STOPPING){
             irq_restore(flags);return false;
         }
-        object=driver.resource;driver.state=DRIVER_STOPPING;irq_restore(flags);
+        object=driver.resource;
+        if(!object){
+            const bool clean=!driver.started&&!driver_has_owned_resources(driver.owner);
+            if(clean)driver.state=DRIVER_REGISTERED;
+            irq_restore(flags);return clean;
+        }
+        if(!driver.stop){irq_restore(flags);return false;}
+        driver.state=DRIVER_STOPPING;irq_restore(flags);
     }
     const bool released=cleanup_driver_instance(driver,object);
     const u32 flags=irq_save();driver.state=released?DRIVER_REGISTERED:DRIVER_FAILED;irq_restore(flags);
     return released;
+}
+bool driver_recover(const char* name){
+    const i32 index=find_driver(name);if(index<0)return false;
+    Driver& driver=drivers[(u32)index];
+    const u32 flags=irq_save();
+    if(!driver.registered||driver.state==DRIVER_PROBING||
+       driver.state==DRIVER_STARTING||driver.state==DRIVER_STOPPING){
+        irq_restore(flags);return false;
+    }
+    const bool needs_cleanup=driver.resource||driver.started||driver_has_owned_resources(driver.owner);
+    irq_restore(flags);
+    if(needs_cleanup&&!driver_stop(name))return false;
+    return driver_start(name);
 }
 void driver_start_all(){
     for(u32 i=0;i<MAX_DRIVERS;++i){
@@ -413,6 +435,21 @@ bool driver_self_test(){
 
     fake_start_success=true;stop_failures=0;
     pmm_test_clear_failures();resource_test_clear_failures();
+    if(!driver_register_ex("KIX TEST RECOVER","test",fake_probe,fake_start,fake_stop))
+        return driver_test_fail("recovery test driver registration failed");
+    if(!driver_start("KIX TEST RECOVER")||resource_active_count()!=baseline+3u||
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("recovery test driver did not start with owned resources");
+    stop_failures=1u;
+    if(driver_recover("KIX TEST RECOVER")||resource_active_count()!=baseline+3u||
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("recovery freed resources before a successful hardware stop");
+    if(!driver_recover("KIX TEST RECOVER")||resource_active_count()!=baseline+3u||
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("recovery did not retry cleanup and restart the driver");
+    if(!driver_stop("KIX TEST RECOVER")||resource_active_count()!=baseline||
+       memory_free_pages()!=baseline_pages||!driver_unregister("KIX TEST RECOVER"))
+        return driver_test_fail("recovered driver could not be stopped and unregistered");
     return resource_active_count()==baseline&&memory_free_pages()==baseline_pages?
         true:driver_test_fail("final resource/page accounting did not return to baseline");
 }

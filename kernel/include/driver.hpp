@@ -11,6 +11,7 @@ bool driver_register_ex(const char* name, const char* category, DriverProbeFunct
 bool driver_unregister(const char* name);
 bool driver_start(const char* name);
 bool driver_stop(const char* name);
+bool driver_recover(const char* name);
 void driver_start_all();
 void driver_list();
 u32 driver_resource_alloc_pages(u32 pages);
