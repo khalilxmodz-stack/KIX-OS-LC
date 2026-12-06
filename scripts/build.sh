@@ -19,7 +19,7 @@ echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
 echo "[2/7] Compiling freestanding C++ kernel..."
-for source in console keyboard commands shell kernel memory program arch paging resource process service pci driver network kmod; do
+for source in console keyboard commands shell kernel memory program arch paging resource process service pci driver kmod; do
     "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/$source.cpp" -o "$BUILD_DIR/$source.o"
 done
 "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/net/rtl8139.cpp" -o "$BUILD_DIR/rtl8139.o"
