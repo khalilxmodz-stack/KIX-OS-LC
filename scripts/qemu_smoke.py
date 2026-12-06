@@ -172,16 +172,31 @@ for program in ["hello.kx"] * 9 + ["hellocpp.kx"]:
 type_command("kill " + str(queued_pids[-1]))
 if not wait_for("Process stopped.", 4):
     raise SystemExit("QEMU smoke test: a ready Ring 3 process could not be terminated\\n" + log_text()[-6000:])
+created = count_marker("Process created, PID")
 type_command("spawn hellocpp.kx")
+if not wait_for_new_marker("Process created, PID", created, 5):
+    raise SystemExit("QEMU smoke test: replacement process was not created\n" + log_text()[-7000:])
+replacement_pid = int(re.findall("Process created, PID ([0-9]+)", log_text())[-1])
 ps_headers = count_marker("PID   STATE    NAME")
 type_command("ps")
 if not wait_for_new_marker("PID   STATE    NAME", ps_headers, 4):
     raise SystemExit("QEMU smoke test: process table listing was not printed\n" + log_text()[-7000:])
-ps_log = log_text().split("PID   STATE    NAME")[-1]
-ready_processes = [
-    line for line in ps_log.splitlines()
-    if re.search(r"^\s*\d+\s+READY\s+", line)
-]
+# The debug console is written asynchronously relative to the host-side log
+# reader. Wait for all ten rows instead of sampling immediately after header.
+ready_processes = []
+deadline = time.monotonic() + 4
+while time.monotonic() < deadline:
+    ps_log = log_text().split("PID   STATE    NAME")[-1]
+    ready_processes = [
+        line for line in ps_log.splitlines()
+        if re.search(r"^\s*\d+\s+READY\s+", line)
+    ]
+    if len(ready_processes) >= 10 and any(
+        re.match(r"^\s*" + str(replacement_pid) + r"\s+READY\s+", line)
+        for line in ready_processes
+    ):
+        break
+    time.sleep(0.05)
 if len(ready_processes) < 10:
     raise SystemExit("QEMU smoke test: process table did not retain ten ready processes\n" + log_text()[-7000:])
 type_command("runall")
