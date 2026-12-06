@@ -137,6 +137,9 @@ bool pmm_page_is_user_owned(u32 address,u32 owner){
  return owner!=0u&&owner<=255u&&pmm_page_user_owner(address)==owner;
 }
 u32 pmm_user_owner_page_count(u32 owner){return owner&&owner<=255u?user_owned_pages[owner]:0u;}
+bool pmm_user_owner_is_clean(u32 owner){
+ return owner&&owner<=255u&&user_owned_pages[owner]==0u&&user_owner_head[owner]==0u;
+}
 bool pmm_validate_user_pages(u32 address,u32 count,u32 owner){
  if(!owner||owner>255u||(address&(PAGE_SIZE-1u))||!count)return false;
  const u32 first=address/PAGE_SIZE,limit=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);
