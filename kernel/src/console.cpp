@@ -409,6 +409,41 @@ void console_gui_draw_char(u32 x,u32 y,char value,u32 rgb){
  if(!framebuffer_active)return;
  draw_char(x,y,value,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
 }
+
+void console_gui_blit_rgb24_scaled(u32 x, u32 y, u32 width, u32 height,
+    const u8* source, u32 source_width, u32 source_height) {
+ if(!framebuffer_active||!source||!width||!height||!source_width||!source_height)return;
+ for(u32 row=0;row<height;++row){
+  const u32 source_y=(row*source_height)/height;
+  const u8* input=source+source_y*source_width*3u;
+  for(u32 col=0;col<width;++col){
+   const u32 source_x=(col*source_width)/width;
+   const u32 offset=source_x*3u;
+   put_pixel(x+col,y+row,pack_rgb(input[offset],input[offset+1u],input[offset+2u]));
+  }
+ }
+}
+void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
+    u32 source_width, u32 source_height, u32 source_x, u32 source_y,
+    u32 region_width, u32 region_height, u32 scale) {
+ if(!framebuffer_active||!source||!source_width||!source_height||
+    !region_width||!region_height||!scale||
+    source_x>=source_width||source_y>=source_height)return;
+ if(region_width>source_width-source_x)region_width=source_width-source_x;
+ if(region_height>source_height-source_y)region_height=source_height-source_y;
+ for(u32 row=0;row<region_height;++row){
+  const u8* input=source+((source_y+row)*source_width+source_x)*3u;
+  for(u32 col=0;col<region_width;++col){
+   const u32 offset=col*3u;
+   const u32 color=pack_rgb(input[offset],input[offset+1u],input[offset+2u]);
+   const u32 target_x=x+col*scale,target_y=y+row*scale;
+   for(u32 py=0;py<scale;++py)
+    for(u32 px=0;px<scale;++px)
+     put_pixel(target_x+px,target_y+py,color);
+  }
+ }
+}
+
 void console_gui_redraw(){
  if(!framebuffer_active)return;
  mouse_pointer_restore();

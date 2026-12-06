@@ -11,6 +11,11 @@ void console_gui_fill_rect(u32 x, u32 y, u32 width, u32 height, u32 rgb);
 void console_gui_blend_rect(u32 x, u32 y, u32 width, u32 height, u32 rgb, u8 alpha);
 void console_gui_draw_text(u32 x, u32 y, const char* text, u32 rgb);
 void console_gui_draw_char(u32 x, u32 y, char value, u32 rgb);
+void console_gui_blit_rgb24_scaled(u32 x, u32 y, u32 width, u32 height,
+    const u8* source, u32 source_width, u32 source_height);
+void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
+    u32 source_width, u32 source_height, u32 source_x, u32 source_y,
+    u32 region_width, u32 region_height, u32 scale);
 void console_gui_redraw();
 void console_gui_begin_window_update(u32 x, u32 y, u32 width, u32 height);
 void console_gui_end_window_update();
