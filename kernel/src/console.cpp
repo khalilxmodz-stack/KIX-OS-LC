@@ -19,6 +19,9 @@ u32 framebuffer_width=0,framebuffer_height=0,framebuffer_pitch=0;
 u8 framebuffer_bpp=32u;
 u8 red_position=16u,red_size=8u,green_position=8u,green_size=8u,blue_position=0u,blue_size=8u;
 u32 panel_x=0,panel_y=0,panel_width=0,panel_height=0,body_x=0,body_y=0,body_width=0,body_height=0;
+u32 mouse_x=0,mouse_y=0,drag_offset_x=0,drag_offset_y=0;
+u8 previous_mouse_buttons=0;
+bool terminal_dragging=false;
 
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 u16 make_cell(u8 value,u8 color){return(u16)value|((u16)color<<8);}
@@ -279,4 +282,29 @@ void console_fill_row(u32 row,char value){
  for(u32 col=0;col<terminal_columns;++col)cells[row*MAX_COLUMNS+col]={(u8)value,terminal_color};
  for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
  render_cursor();
+}
+
+void console_mouse_update(i32 dx,i32 dy,u8 buttons){
+ if(!framebuffer_active)return;
+ i32 next_x=(i32)mouse_x+dx,next_y=(i32)mouse_y+dy;
+ if(next_x<0)next_x=0;if(next_y<0)next_y=0;
+ if(next_x>=(i32)framebuffer_width)next_x=(i32)framebuffer_width-1;
+ if(next_y>=(i32)framebuffer_height)next_y=(i32)framebuffer_height-1;
+ mouse_x=(u32)next_x;mouse_y=(u32)next_y;
+ const bool pressed=(buttons&1u)!=0;
+ if(pressed&&!((previous_mouse_buttons&1u)!=0)){
+  if(mouse_x>=panel_x&&mouse_x<panel_x+panel_width&&mouse_y>=panel_y&&mouse_y<panel_y+36u){
+   terminal_dragging=true;drag_offset_x=mouse_x-panel_x;drag_offset_y=mouse_y-panel_y;
+  }
+ }else if(!pressed)terminal_dragging=false;
+ previous_mouse_buttons=buttons;
+ if(!terminal_dragging||(!dx&&!dy))return;
+ i32 x=(i32)mouse_x-(i32)drag_offset_x,y=(i32)mouse_y-(i32)drag_offset_y;
+ if(x<0)x=0;if(y<0)y=0;
+ if((u32)x+panel_width>framebuffer_width)x=(i32)(framebuffer_width-panel_width);
+ if((u32)y+panel_height>framebuffer_height)y=(i32)(framebuffer_height-panel_height);
+ if((u32)x==panel_x&&(u32)y==panel_y)return;
+ panel_x=(u32)x;panel_y=(u32)y;
+ body_x=panel_x+20u;body_y=panel_y+52u;
+ draw_terminal_frame();render_body();
 }
