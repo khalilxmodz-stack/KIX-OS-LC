@@ -24,7 +24,7 @@ struct SectionMap {u32 address,size;bool loaded;};
 typedef bool (*ModuleInit)();
 typedef void (*ModuleExit)();
 const u32 MODULE_RESOURCE_OWNER=0xFFFFFFFCu;
-struct Module {bool active;bool exit_called;char name[32];u32 base,pages;ModuleExit exit;ResourceHandle object;};
+struct Module {bool active;bool exit_called;bool counted;char name[32];u32 base,pages;ModuleExit exit;ResourceHandle object;};
 Module modules[MAX_MODULES];
 u32 loaded_count=0;
 
@@ -116,7 +116,8 @@ bool release_module_resource(u32 owner,void* raw,u32 size){
  }
  if(!pmm_free_pages(module->base,module->pages))return false;
  module->active=false;module->base=module->pages=0;module->exit=0;module->object=0;
- if(loaded_count)--loaded_count;
+ if(module->counted&&loaded_count)--loaded_count;
+ module->counted=false;
  return true;
 }
 bool load_elf(const u8* file,u32 file_size,const char* name,Module* output){
@@ -153,6 +154,11 @@ bool load_elf(const u8* file,u32 file_size,const char* name,Module* output){
     !range_ok(file_size,sections[module_symbols.link].offset,sections[module_symbols.link].size))return false;
  const u32 pages=(total+4095u)/4096u;
  const u32 base=pmm_alloc_pages(pages);if(!base)return false;
+ // The caller reserved a Resource Object before entering the loader. Publish
+ // the allocation immediately so every later failure path is reclaimable.
+ output->active=true;output->exit_called=false;output->counted=false;
+ output->base=base;output->pages=pages;output->exit=0;
+ copy_name(output->name,name);
  for(u32 i=0;i<pages*4096u;++i)((u8*)base)[i]=0;
  for(u32 i=0;i<h->section_count;++i)if(maps[i].loaded){
   const u32 offset=maps[i].address;maps[i].address=base+offset;
@@ -160,9 +166,8 @@ bool load_elf(const u8* file,u32 file_size,const char* name,Module* output){
    for(u32 b=0;b<sections[i].size;++b)((u8*)maps[i].address)[b]=file[sections[i].offset+b];
   }
  }
- if(!relocate_sections(file,file_size,sections,h->section_count,maps,symtab_index)){
-  pmm_free_pages(base,pages);return false;
- }
+ if(!relocate_sections(file,file_size,sections,h->section_count,maps,symtab_index))
+  return false;
  const ElfSection& symtab=sections[symtab_index];
  const ElfSection& strings=sections[symtab.link];
  const ElfSymbol* syms=(const ElfSymbol*)(file+symtab.offset);
@@ -174,10 +179,11 @@ bool load_elf(const u8* file,u32 file_size,const char* name,Module* output){
   if(same_text(symbol_name,"kix_module_init")&&symbol_value(file,file_size,sections,h->section_count,symtab,i,maps,&address))init=(ModuleInit)address;
   else if(same_text(symbol_name,"kix_module_exit")&&symbol_value(file,file_size,sections,h->section_count,symtab,i,maps,&address))exit=(ModuleExit)address;
  }
+ output->exit=exit;
  if(!init||!init()){
-  if(exit)exit();pmm_free_pages(base,pages);return false;
+  if(exit){output->exit_called=true;exit();}
+  return false;
  }
- output->active=true;copy_name(output->name,name);output->base=base;output->pages=pages;output->exit=exit;
  return true;
 }
 }
@@ -204,7 +210,7 @@ bool kmod_load(const char* path){
   if(!modules[i].active&&slot==MAX_MODULES)slot=i;
  }
  if(slot==MAX_MODULES){kfree(file);console_write_line("kmod: module table is full.");return false;}
- Module& module=modules[slot];module={};
+ Module& module=modules[slot];module={};copy_name(module.name,name);
  // Reserve the lifetime object before running module initialization. Even a
  // failed initializer therefore has a tracked slot that can be discarded.
  module.object=resource_create(MODULE_RESOURCE_OWNER,RESOURCE_TYPE_KERNEL_MODULE,
@@ -213,11 +219,11 @@ bool kmod_load(const char* path){
  const ResourceHandle object=module.object;
  const bool ok=load_elf(file,size,name,&module);kfree(file);
  if(!ok){
-  (void)resource_release(object,MODULE_RESOURCE_OWNER);
-  module={};
+  if(resource_release(object,MODULE_RESOURCE_OWNER))module={};
+  else console_write_line("kmod: failed-load cleanup deferred; module resource remains owned.");
   console_write_line("kmod: rejected ELF32 module or initialization failed.");return false;
  }
- module.object=object;++loaded_count;
+ module.object=object;module.counted=true;++loaded_count;
  console_write("kmod: loaded Ring 0 module ");console_write_line(module.name);return true;
 }
 bool kmod_unload(const char* name){
@@ -235,7 +241,10 @@ bool kmod_unload(const char* name){
 }
 void kmod_list(){
  console_write_line("KERNEL MODULES (RING 0)");
- for(u32 i=0;i<MAX_MODULES;++i)if(modules[i].active){console_write(modules[i].name);console_write(modules[i].exit_called?"  EXITED-PENDING-RECLAIM  base=0x":"  RING 0  base=0x");const char h[]="0123456789ABCDEF";u32 v=modules[i].base;for(i32 shift=28;shift>=0;shift-=4)console_put_char(h[(v>>(u32)shift)&15u]);console_write_line("");}
+ for(u32 i=0;i<MAX_MODULES;++i)if(modules[i].active){
+  console_write(modules[i].name);
+  console_write(!modules[i].counted?"  LOAD-ROLLBACK-PENDING  base=0x":
+                (modules[i].exit_called?"  EXITED-PENDING-RECLAIM  base=0x":"  RING 0  base=0x"));const char h[]="0123456789ABCDEF";u32 v=modules[i].base;for(i32 shift=28;shift>=0;shift-=4)console_put_char(h[(v>>(u32)shift)&15u]);console_write_line("");}
  console_write("Loaded modules: ");char digits[10];u32 n=0,v=loaded_count;if(!v)console_put_char('0');else{while(v&&n<10u){digits[n++]=(char)('0'+v%10u);v/=10u;}while(n)console_put_char(digits[--n]);}console_write_line("");
 }
 u32 kmod_count(){return loaded_count;}
