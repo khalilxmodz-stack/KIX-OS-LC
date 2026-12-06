@@ -1,10 +1,12 @@
 #include "paging.hpp"
 #include "memory.hpp"
+#include "resource.hpp"
 namespace {
 const u32 PAGE_SIZE=4096u, PAGE_PRESENT=0x001u, PAGE_WRITABLE=0x002u, PAGE_USER=0x004u, PAGE_LARGE=0x080u;
 const u32 USER_FIRST_PDE=256u, USER_LAST_PDE=511u, MMIO_PDE=768u, MMIO_BASE=0xC0000000u;
 u32 kernel_directory[1024] __attribute__((aligned(4096)));
 u32 active_directory=0,mmio_page_table=0,mmio_pages_used=0;
+ResourceHandle mmio_page_table_resource=0;
 bool enabled=false;
 void zero_page(u32 address){u32* words=(u32*)address;for(u32 i=0;i<1024u;++i)words[i]=0;}
 void invalidate(u32 address){asm volatile("invlpg (%0)"::"r"(address):"memory");}
@@ -30,6 +32,11 @@ bool paging_init(){
     mmio_page_table=pmm_alloc_pages(1u);mmio_pages_used=0;
     if(!mmio_page_table)return false;
     zero_page(mmio_page_table);
+    mmio_page_table_resource=resource_create(0xFFFFFFFEu,RESOURCE_TYPE_PAGE_SET,
+                                             &mmio_page_table,sizeof(mmio_page_table),0);
+    if(!mmio_page_table_resource){
+        pmm_free_pages(mmio_page_table,1u);mmio_page_table=0;return false;
+    }
     kernel_directory[MMIO_PDE]=mmio_page_table|PAGE_PRESENT|PAGE_WRITABLE;
     u32 cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));cr4|=(1u<<4);asm volatile("mov %0,%%cr4"::"r"(cr4):"memory");
     active_directory=(u32)kernel_directory;

@@ -276,7 +276,6 @@ bool user_free(Process& p,u32 address){
 
 void process_manager_init(){
  zero_bytes(processes,sizeof(processes));zero_bytes(slot_generations,sizeof(slot_generations));
- resource_manager_init();
  current_index=-1;last_index=-1;next_pid=1;shell_frame=0;
 }
 
