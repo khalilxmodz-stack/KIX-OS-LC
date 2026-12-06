@@ -148,7 +148,10 @@ bool resource_release(ResourceHandle handle,u32 owner){
 }
 bool resource_release_owner(u32 owner){
     if(!owner)return false;
-    for(u32 i=0;i<MAX_RESOURCES;++i){
+    // Unwind in reverse creation order: dependent resources (such as heaps)
+    // must be released before their address space.
+    for(u32 cursor=MAX_RESOURCES;cursor>0u;--cursor){
+        const u32 i=cursor-1u;
         const u32 flags=irq_save();
         ResourceSlot& slot=slots[i];
         if(slot.state!=RESOURCE_ACTIVE||slot.owner!=owner){irq_restore(flags);continue;}

@@ -193,7 +193,10 @@ bool pmm_validate_user_pages(u32 address,u32 count,u32 owner){
  return true;
 }
 bool pmm_free_user_pages(u32 address,u32 count,u32 owner){
- if(!pmm_validate_user_pages(address,count,owner))return false;
+ const u32 flags=pmm_irq_save();
+ if(!pmm_validate_user_pages(address,count,owner)||consume_pmm_failure(PMM_FAULT_FREE)){
+  pmm_irq_restore(flags);return false;
+ }
  const u32 slot=owner_slot(owner),first=address/PAGE_SIZE;
  for(u32 i=0;i<count;++i){
   const u32 frame=first+i,previous=user_owner_prev[frame],next=user_owner_next[frame];
@@ -203,7 +206,7 @@ bool pmm_free_user_pages(u32 address,u32 count,u32 owner){
   bit_clear(allocated_bitmap,frame);bit_clear(used_bitmap,frame);++free_frames;
  }
  user_owned_pages[slot]-=count;
- return true;
+ pmm_irq_restore(flags);return true;
 }
 bool pmm_free_user_frames(const u32* addresses,u32 count,u32 owner){
  const u32 flags=pmm_irq_save();
@@ -213,7 +216,7 @@ bool pmm_free_user_frames(const u32* addresses,u32 count,u32 owner){
  if(count>expected){pmm_irq_restore(flags);return false;}
  // Validate the entire owner chain before detaching any requested frame.
  u32 frame=user_owner_head[slot],previous=0,visited=0;
- if((expected==0u)!=(frame==0u)||expected>limit-FIRST_FRAME)return false;
+ if((expected==0u)!=(frame==0u)||expected>limit-FIRST_FRAME){pmm_irq_restore(flags);return false;}
  while(frame){
   if(frame<FIRST_FRAME||frame>=limit||visited>=expected||
      user_owner[frame]!=owner||user_owner_prev[frame]!=previous||

@@ -23,6 +23,7 @@ struct HeapAllocation{
 struct Process{
  bool used;u32 pid,generation,parent_pid,owner;ProcessHandle handle,parent_handle;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
  u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
+ ResourceHandle address_space_resource,kernel_stack_resource;
  TrapFrame* frame;u32 heap_next;HeapAllocation heap[MAX_HEAP_ALLOCS];
 };
 Process processes[MAX_PROCESSES];u32 slot_generations[MAX_PROCESSES];
@@ -68,17 +69,40 @@ void build_user_api(Process& p){
  api->terminate=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x140u);
 }
 TrapFrame* schedule_next();
+bool release_address_space_resource(u32 owner,void* raw,u32 size){
+ if(!raw||size!=sizeof(AddressSpace))return false;
+ AddressSpace* space=(AddressSpace*)raw;
+ if(space->owner!=owner)return false;
+ if(!space->directory)return true;
+ if(paging_active_directory()==space->directory)paging_switch(paging_kernel_directory());
+ return paging_destroy_address_space(space);
+}
+bool release_kernel_stack_resource(u32 owner,void* raw,u32 size){
+ if(!raw||size!=sizeof(u32))return false;
+ u32* stack=(u32*)raw;
+ if(!*stack)return true;
+ if(!pmm_range_is_allocated(*stack,KERNEL_STACK_PAGES))return false;
+ for(u32 i=0;i<KERNEL_STACK_PAGES;++i)
+  if(pmm_page_user_owner(*stack+i*PAGE_SIZE)!=0u)return false;
+ if(!pmm_free_pages(*stack,KERNEL_STACK_PAGES))return false;
+ *stack=0;return true;
+}
 bool destroy_process(Process& p){
  if(!p.used||p.state==PROCESS_RUNNING)return false;
- const u32 owner=p.owner,kernel_stack=p.kernel_stack;
+ const u32 owner=p.owner;
+ // Resource Manager unwinds these objects LIFO: user heaps first, then the
+ // kernel stack, then the address space that owns the page tables.
  if(owner&&!resource_release_owner(owner))return false;
- if(p.space.directory&&paging_active_directory()==p.space.directory)paging_switch(paging_kernel_directory());
- if(!paging_destroy_address_space(&p.space))return false;
+ if(p.space.directory){
+  if(paging_active_directory()==p.space.directory)paging_switch(paging_kernel_directory());
+  if(!paging_destroy_address_space(&p.space))return false;
+ }
  if(owner){
-  pmm_free_user_pages_by_owner(owner);
+  (void)pmm_free_user_pages_by_owner(owner);
   if(!pmm_user_owner_is_clean(owner))return false;
  }
- if(kernel_stack&&!pmm_free_pages(kernel_stack,KERNEL_STACK_PAGES))return false;
+ // Fallback cleanup for failures before a resource object could be created.
+ if(p.kernel_stack&&!release_kernel_stack_resource(owner,&p.kernel_stack,sizeof(p.kernel_stack)))return false;
  zero_bytes(&p,sizeof(Process));return true;
 }
 bool process_identity_valid(const Process& p,u32 slot){
@@ -273,6 +297,9 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  }
  copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
  if(!paging_create_address_space(&p.space,p.owner)){destroy_process(p);return 0;}
+ p.address_space_resource=resource_create(p.owner,RESOURCE_TYPE_ADDRESS_SPACE,
+      &p.space,sizeof(p.space),release_address_space_resource);
+ if(!p.address_space_resource){destroy_process(p);return 0;}
  p.code_count=(memory_size+PAGE_SIZE-1u)/PAGE_SIZE;
  for(u32 i=0;i<p.code_count;++i){
   p.code_frames[i]=pmm_alloc_user_pages(p.owner,1u);if(!p.code_frames[i]){destroy_process(p);return 0;}
@@ -284,6 +311,9 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  p.api_page=pmm_alloc_user_pages(p.owner,1u);p.user_stack[0]=pmm_alloc_user_pages(p.owner,1u);p.user_stack[1]=pmm_alloc_user_pages(p.owner,1u);
  p.kernel_stack=pmm_alloc_pages(KERNEL_STACK_PAGES);
  if(!p.api_page||!p.user_stack[0]||!p.user_stack[1]||!p.kernel_stack){destroy_process(p);return 0;}
+ p.kernel_stack_resource=resource_create(p.owner,RESOURCE_TYPE_KERNEL_STACK,
+      &p.kernel_stack,sizeof(p.kernel_stack),release_kernel_stack_resource);
+ if(!p.kernel_stack_resource){destroy_process(p);return 0;}
  zero_bytes((void*)p.user_stack[0],PAGE_SIZE);zero_bytes((void*)p.user_stack[1],PAGE_SIZE);
  zero_bytes((void*)p.kernel_stack,KERNEL_STACK_PAGES*PAGE_SIZE);
  if(!paging_map_user_flags(&p.space,USER_API_PAGE,p.api_page,false)||
@@ -404,6 +434,14 @@ bool process_self_test(){
  asm volatile("int $0x80":"+a"(kernel_probe):"b"(0x58u):"memory","cc");
  if(kernel_probe!=2u)return false;
  const u32 baseline=memory_free_pages(),resource_baseline=resource_active_count();const u8 image[1]={0x90u};
+ // Inject failure at each allocation stage during process construction and
+ // verify that all acquired resources return to their original state.
+ for(u32 fail_after=0;fail_after<6u;++fail_after){
+  pmm_test_inject_failure(PMM_FAULT_ALLOC,fail_after);
+  const u32 failed_pid=process_create("allocation-fault",image,sizeof(image),PAGE_SIZE,0u);
+  pmm_test_clear_failures();
+  if(failed_pid||memory_free_pages()!=baseline||resource_active_count()!=resource_baseline)return false;
+ }
  const u32 batch=8u,cycles=256u;
  ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0},previous_frames[8]={0};
  for(u32 cycle=0;cycle<cycles;++cycle){
