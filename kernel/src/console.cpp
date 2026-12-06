@@ -49,6 +49,32 @@ void put_pixel(u32 x,u32 y,u32 color){
  else if(framebuffer_bpp==24u){pixel[0]=(u8)color;pixel[1]=(u8)(color>>8);pixel[2]=(u8)(color>>16);}
  else *((volatile u32*)pixel)=color;
 }
+u32 read_pixel(u32 x,u32 y){
+ if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return 0;
+ volatile u8* pixel=framebuffer+y*framebuffer_pitch+x*(framebuffer_bpp/8u);
+ if(framebuffer_bpp==16u)return *((volatile u16*)pixel);
+ if(framebuffer_bpp==24u)return (u32)pixel[0]|((u32)pixel[1]<<8)|((u32)pixel[2]<<16);
+ return *((volatile u32*)pixel);
+}
+u32 mouse_underlay[35];
+bool mouse_pointer_drawn=false;
+void mouse_pointer_restore(){
+ if(!framebuffer_active||!mouse_pointer_drawn)return;
+ for(u32 row=0;row<7u;++row)for(u32 col=0;col<5u;++col)
+  put_pixel(mouse_x+col,mouse_y+row,mouse_underlay[row*5u+col]);
+ mouse_pointer_drawn=false;
+}
+void mouse_pointer_draw(){
+ if(!framebuffer_active||mouse_pointer_drawn)return;
+ static const u8 shape[7]={0x01u,0x03u,0x07u,0x0Fu,0x1Fu,0x07u,0x06u};
+ for(u32 row=0;row<7u;++row)for(u32 col=0;col<5u;++col){
+  const u32 x=mouse_x+col,y=mouse_y+row;
+  mouse_underlay[row*5u+col]=read_pixel(x,y);
+  if(x<framebuffer_width&&y<framebuffer_height&&(shape[row]&(1u<<col)))
+   put_pixel(x,y,pack_rgb(225u,248u,255u));
+ }
+ mouse_pointer_drawn=true;
+}
 void blend_pixel(u32 x,u32 y,u8 r,u8 g,u8 b,u8 alpha){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
  volatile u8* pixel=framebuffer+y*framebuffer_pitch+x*(framebuffer_bpp/8u);
@@ -298,7 +324,7 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
   }
  }else if(!pressed)terminal_dragging=false;
  previous_mouse_buttons=buttons;
- if(!terminal_dragging||(!dx&&!dy))return;
+ if(!terminal_dragging||(!dx&&!dy)){mouse_pointer_draw();return;}
  i32 x=(i32)mouse_x-(i32)drag_offset_x,y=(i32)mouse_y-(i32)drag_offset_y;
  if(x<0)x=0;if(y<0)y=0;
  if((u32)x+panel_width>framebuffer_width)x=(i32)(framebuffer_width-panel_width);
