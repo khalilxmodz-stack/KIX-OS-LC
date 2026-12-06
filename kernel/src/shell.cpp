@@ -12,7 +12,6 @@ void shell_run() {
         console_write("KIX:");
         console_write(filesystem_current_path());
         console_write("> ");
-        console_gui_redraw();
 
         for (;;) {
             const int key = keyboard_get_key();
@@ -32,16 +31,14 @@ void shell_run() {
                     --length;
                     command_line[length] = '\0';
                     console_backspace();
-                    console_gui_redraw();
-                }
+                            }
                 continue;
             }
 
             if (key >= 32 && key <= 126 && length + 1u < sizeof(command_line)) {
                 command_line[length++] = (char)key;
                 console_put_char((char)key);
-                console_gui_redraw();
-            }
+                    }
         }
     }
 }

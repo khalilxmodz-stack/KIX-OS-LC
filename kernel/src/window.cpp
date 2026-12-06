@@ -6,6 +6,8 @@
 #include "memory.hpp"
 #include "process.hpp"
 #include "service.hpp"
+#include "paint.hpp"
+#include "png_viewer.hpp"
 
 namespace {
 const u32 WINDOW_LIMIT = 8u;
@@ -16,6 +18,10 @@ const u32 APP_CALC = WINDOW_APP_CALCULATOR;
 const u32 APP_MONITOR = WINDOW_APP_SYSTEM_MONITOR;
 const u32 APP_FILES = WINDOW_APP_FILE_MANAGER;
 const u32 APP_NANO = WINDOW_APP_NANO;
+const u32 APP_LAUNCHER = WINDOW_APP_LAUNCHER;
+const u32 APP_PAINT = WINDOW_APP_PAINT;
+const u32 APP_PNG = WINDOW_APP_PNG_VIEWER;
+const u32 APP_LAUNCHER_COUNT = 7u;
 
 struct Window {
     bool used;
@@ -369,6 +375,8 @@ bool close_window(u32 index) {
     const u32 old_width = windows[index].width;
     const u32 old_height = windows[index].height;
     if (windows[index].application == APP_NANO) editor_gui_close();
+    if (windows[index].application == APP_PAINT) paint_app_close();
+    if (windows[index].application == APP_PNG) png_viewer_close();
     for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
     --window_count;
     windows[window_count] = {};
@@ -396,6 +404,54 @@ void raise_window(u32 index) {
     if (dragging_window == (i32)index) dragging_window = (i32)window_count - 1;
     else if (dragging_window > (i32)index) --dragging_window;
     focused_window = (i32)window_count - 1;
+}
+
+void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height) {
+    static const char* names[APP_LAUNCHER_COUNT] = {
+        "Task Manager", "Calculator", "System Monitor", "File Manager",
+        "Nano Editor", "Paint Studio", "PNG Image Viewer"
+    };
+    static const char* details[APP_LAUNCHER_COUNT] = {
+        "Processes and task control", "Integer and expression calculator",
+        "Memory, heap and uptime metrics", "Browse, create and manage files",
+        "Edit text documents", "Draw and save BMP artwork",
+        "Open and zoom PNG images"
+    };
+    draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
+    draw_text(x, y + 20u, "Select an application  /  Enter to launch", 0xA9C6DAu);
+    const u32 rows = height > 245u ? APP_LAUNCHER_COUNT : 5u;
+    for (u32 i = 0; i < rows && i < APP_LAUNCHER_COUNT; ++i) {
+        const u32 row_y = y + 50u + i * 32u;
+        if (i == window.selected) {
+            console_gui_fill_rect(x - 4u, row_y - 4u, width - 8u, 28u, 0x173A57u);
+            console_gui_fill_rect(x - 4u, row_y - 4u, 3u, 28u, 0x58D8FFu);
+        }
+        draw_text(x + 8u, row_y, names[i], 0xE7F4FFu);
+        draw_text(x + 190u, row_y, details[i], 0x8CB8D4u);
+    }
+    draw_text(x, y + height - 24u, "Up/Down  Select    Enter  Launch    1-7  Quick Launch", 0x8CB8D4u);
+}
+
+WindowApplication launcher_application(u32 selected) {
+    switch (selected) {
+        case 0: return WINDOW_APP_TASK_MANAGER;
+        case 1: return WINDOW_APP_CALCULATOR;
+        case 2: return WINDOW_APP_SYSTEM_MONITOR;
+        case 3: return WINDOW_APP_FILE_MANAGER;
+        case 4: return WINDOW_APP_NANO;
+        case 5: return WINDOW_APP_PAINT;
+        default: return WINDOW_APP_PNG_VIEWER;
+    }
+}
+
+bool filename_is_png(const char* name) {
+    if (!name) return false;
+    u32 length = 0;
+    while (name[length]) ++length;
+    if (length < 4u || name[length - 4u] != '.') return false;
+    return ascii_upper(name[length - 3u]) == 'P' &&
+        ascii_upper(name[length - 2u]) == 'N' &&
+        ascii_upper(name[length - 1u]) == 'G';
 }
 
 void draw_task_manager(const Window& window, u32 x, u32 y, u32 width, u32 height) {
@@ -554,6 +610,12 @@ void draw_window(const Window& window, bool focused) {
         draw_file_manager(window, content_x, content_y, content_width, content_height);
     } else if (window.application == APP_NANO) {
         editor_gui_draw(content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_LAUNCHER) {
+        draw_app_launcher(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_PAINT) {
+        paint_app_draw(content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_PNG) {
+        png_viewer_draw(content_x, content_y, content_width, content_height);
     }
 }
 
@@ -577,6 +639,16 @@ void redraw_rect_union(u32 x1, u32 y1, u32 width1, u32 height1,
     if (right > left && bottom > top) {
         console_gui_redraw_region(left, top, right - left, bottom - top);
     }
+}
+
+void redraw_nano_update(const Window& window) {
+    const u32 content_x = window.x + 14u;
+    const u32 content_y = window.y + 41u;
+    const u32 content_width = window.width - 28u;
+    const u32 content_height = window.height - 54u;
+    console_gui_begin_window_update(content_x, content_y, content_width, content_height);
+    editor_gui_draw_update(content_x, content_y, content_width, content_height);
+    console_gui_end_window_update();
 }
 
 void redraw_window_region(const Window& window) {
@@ -608,9 +680,24 @@ bool window_open_app(WindowApplication application, const char* argument) {
         console_write_line("GUI apps need a supported framebuffer; VGA text mode is active.");
         return false;
     }
-    if (application == WINDOW_APP_FILE_MANAGER && !filesystem_ready()) {
-        console_write_line("File Manager: no FAT32 volume is mounted.");
+    if ((application == WINDOW_APP_FILE_MANAGER || application == WINDOW_APP_PAINT ||
+         application == WINDOW_APP_PNG_VIEWER) && !filesystem_ready()) {
+        console_write_line("This application needs a mounted FAT32 volume.");
         return false;
+    }
+
+    if (application == APP_NANO || application == APP_PAINT ||
+        application == APP_PNG || application == APP_LAUNCHER) {
+        for (u32 i = 0; i < window_count; ++i) {
+            if (windows[i].application != (u32)application) continue;
+            const Window previous_top = windows[window_count - 1u];
+            if (application == APP_PNG) (void)png_viewer_open(argument);
+            raise_window(i);
+            const Window& top = windows[window_count - 1u];
+            redraw_rect_union(previous_top.x, previous_top.y, previous_top.width, previous_top.height,
+                top.x, top.y, top.width, top.height);
+            return true;
+        }
     }
 
     if (application == WINDOW_APP_NANO) {
@@ -632,8 +719,15 @@ bool window_open_app(WindowApplication application, const char* argument) {
     }
 
     if (window_count >= WINDOW_LIMIT) {
-        if (application == WINDOW_APP_NANO) editor_gui_close();
         console_write_line("Window Manager: the 8-window limit has been reached.");
+        return false;
+    }
+    if (application == APP_PAINT && !paint_app_open()) {
+        console_write_line("Paint Studio could not initialize its canvas.");
+        return false;
+    }
+    if (application == APP_PNG && !png_viewer_open(argument)) {
+        console_write_line("PNG Viewer could not open the requested image.");
         return false;
     }
 
@@ -643,10 +737,14 @@ bool window_open_app(WindowApplication application, const char* argument) {
     window.application = (u32)application;
     const u32 screen_width = console_gui_screen_width();
     const u32 screen_height = console_gui_screen_height();
-    window.width = (screen_width * 68u) / 100u;
-    window.height = (screen_height * 66u) / 100u;
-    if (window.width > 760u) window.width = 760u;
-    if (window.height > 560u) window.height = 560u;
+    const bool spacious = application == APP_LAUNCHER ||
+        application == APP_PAINT || application == APP_PNG;
+    window.width = (screen_width * (spacious ? 82u : 68u)) / 100u;
+    window.height = (screen_height * (spacious ? 80u : 66u)) / 100u;
+    if (window.width > 860u) window.width = 860u;
+    if (window.height > 680u) window.height = 680u;
+    if (window.width > screen_width) window.width = screen_width;
+    if (window.height > screen_height) window.height = screen_height;
     if (window.width < 250u) window.width = screen_width > 24u ? screen_width - 24u : screen_width;
     if (window.height < 190u) window.height = screen_height > 32u ? screen_height - 32u : screen_height;
     const u32 span_x = screen_width > window.width ? screen_width - window.width : 0u;
@@ -671,6 +769,16 @@ bool window_open_app(WindowApplication application, const char* argument) {
             append_text(window.title, sizeof(window.title), argument);
         } else {
             append_text(window.title, sizeof(window.title), " - UNTITLED.TXT");
+        }
+    } else if (application == APP_LAUNCHER) {
+        copy_text(window.title, sizeof(window.title), "Applications");
+    } else if (application == APP_PAINT) {
+        copy_text(window.title, sizeof(window.title), "Paint Studio");
+    } else if (application == APP_PNG) {
+        copy_text(window.title, sizeof(window.title), "PNG Image Viewer");
+        if (png_viewer_filename()[0]) {
+            append_text(window.title, sizeof(window.title), " - ");
+            append_text(window.title, sizeof(window.title), png_viewer_filename());
         }
     }
 
@@ -703,7 +811,9 @@ bool window_region_covered(u32 x, u32 y, u32 width, u32 height) {
     return false;
 }
 
-bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
+bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
+    (void)dx;
+    (void)dy;
     const bool pressed = (buttons & 1u) != 0;
     const bool just_pressed = pressed && (previous_buttons & 1u) == 0;
     const bool was_dragging = dragging_window >= 0;
@@ -726,6 +836,8 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
                     dragging_window = (i32)window_count - 1;
                     drag_offset_x = (i32)mouse_x - (i32)top.x;
                     drag_offset_y = (i32)mouse_y - (i32)top.y;
+                } else if (top.application == APP_PAINT) {
+                    (void)paint_app_mouse(mouse_x, mouse_y, buttons);
                 }
             }
             previous_buttons = buttons;
@@ -763,6 +875,17 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
     previous_buttons = buttons;
 
     if (was_dragging) return true;
+    if (focused_window >= 0 && (u32)focused_window < window_count &&
+        windows[(u32)focused_window].application == APP_PAINT) {
+        const Window& paint_window = windows[(u32)focused_window];
+        const bool inside = point_inside(paint_window, mouse_x, mouse_y);
+        if (pressed || inside) {
+            (void)paint_app_mouse(mouse_x, mouse_y, buttons);
+            if (inside) return true;
+        } else if (!pressed) {
+            (void)paint_app_mouse(mouse_x, mouse_y, 0u);
+        }
+    }
     for (u32 i = 0; i < window_count; ++i) {
         if (point_inside(windows[i], mouse_x, mouse_y)) return true;
     }
@@ -779,7 +902,15 @@ bool window_handle_key(int key) {
         return true;
     }
 
-    if (window.application == APP_TASK) {
+    if (window.application == APP_LAUNCHER) {
+        if (key == KEY_UP && window.selected) --window.selected;
+        else if (key == KEY_DOWN && window.selected + 1u < APP_LAUNCHER_COUNT) ++window.selected;
+        else if (key >= '1' && key <= '7') {
+            return window_open_app(launcher_application((u32)(key - '1')), "");
+        } else if (key == '\n') {
+            return window_open_app(launcher_application(window.selected), "");
+        }
+    } else if (window.application == APP_TASK) {
         if (key == KEY_UP && window.selected) {
             --window.selected;
         } else if (key == KEY_DOWN && window.selected + 1u < process_count()) {
@@ -867,6 +998,8 @@ bool window_handle_key(int key) {
                 } else {
                     copy_text(window.status, sizeof(window.status), "Cannot open this directory.");
                 }
+            } else if (filename_is_png(selected.name)) {
+                (void)window_open_app(WINDOW_APP_PNG_VIEWER, selected.name);
             } else {
                 (void)window_open_app(WINDOW_APP_NANO, selected.name);
             }
@@ -878,9 +1011,18 @@ bool window_handle_key(int key) {
     } else if (window.application == APP_NANO) {
         editor_gui_key(key);
         if (!editor_gui_is_active()) (void)close_window((u32)focused_window);
+        else redraw_nano_update(window);
+    } else if (window.application == APP_PAINT) {
+        (void)paint_app_key(key, window.x + 14u, window.y + 41u,
+            window.width - 28u, window.height - 54u);
+    } else if (window.application == APP_PNG) {
+        (void)png_viewer_key(key);
+        redraw_window_region(window);
     }
 
-    if (focused_window >= 0 && (u32)focused_window < window_count) {
+    if (focused_window >= 0 && (u32)focused_window < window_count &&
+        window.application != APP_NANO && window.application != APP_PAINT &&
+        window.application != APP_PNG) {
         redraw_window_region(windows[(u32)focused_window]);
     }
     return true;

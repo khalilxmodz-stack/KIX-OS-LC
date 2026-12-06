@@ -8,7 +8,10 @@ enum WindowApplication {
     WINDOW_APP_CALCULATOR,
     WINDOW_APP_SYSTEM_MONITOR,
     WINDOW_APP_FILE_MANAGER,
-    WINDOW_APP_NANO
+    WINDOW_APP_NANO,
+    WINDOW_APP_LAUNCHER,
+    WINDOW_APP_PAINT,
+    WINDOW_APP_PNG_VIEWER
 };
 
 void window_manager_init();

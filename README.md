@@ -350,3 +350,13 @@ The current applications are trusted built-in kernel components using the existi
 - Nano supports automatic indentation after Enter and four-space indentation with Tab. Use `Ctrl+S` to save and `Ctrl+Q` to close; unsaved changes require a second close confirmation.
 - Calculator supports integer remainder with `%` in addition to `+`, `-`, `*`, and `/`.
 - Window input refreshes only the affected top-level window. Moving a window redraws the union of its previous and new screen areas, while clipped terminal rendering avoids visiting cells outside the affected region.
+
+
+## KIX OS built-in application launcher, Paint Studio and PNG Viewer
+
+- `apps` opens the Applications window. Use Up/Down and Enter, or keys 1–7, to launch an app. Existing direct commands such as `taskmgr`, `calc`, `monitor`, `files` and `nano` remain available.
+- `paint` opens Paint Studio. Use the mouse to draw, click a palette swatch or press 1–8 to select a color, `B` for brush, `E` for eraser, `[` / `]` to change brush size, `C` to clear and `Ctrl+S` to save as `ART.BMP` on the mounted FAT32 volume.
+- `png FILE.PNG` opens a PNG directly. `png` without a filename opens a picker for PNG files in the current folder. File Manager also opens PNG files in the image viewer. Use `+` / `-` to zoom and `B` to return to the image list.
+- The built-in PNG decoder supports non-interlaced, 8-bit PNG grayscale, grayscale-alpha, RGB, RGBA and indexed palette images, including stored, fixed-Huffman and dynamic-Huffman DEFLATE blocks. The current viewer limit is 512 × 512 pixels and 512 KiB per file. Interlaced and non-8-bit PNG images are not supported yet.
+- Paint Studio uses a 256 × 144 RGB canvas and exports a standard 24-bit BMP file. Both applications are kernel-resident Ring 0 components using the native framebuffer and FAT32 services.
+- Shell character input relies on the terminal's cell updates and no longer repaints every application window after each typed character.

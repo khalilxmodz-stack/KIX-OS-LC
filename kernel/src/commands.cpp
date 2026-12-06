@@ -36,6 +36,9 @@ void print_help(){
  console_write_line("  pwd               Show current directory");console_write_line("  mkdir NAME        Create a directory");
  console_write_line("  touch NAME        Create an empty file");console_write_line("  cat NAME          Print a text file");
  console_write_line("  rm NAME           Remove a file or empty directory");console_write_line("  nano NAME         Edit a text file");
+ console_write_line("  apps              Open the application launcher");
+ console_write_line("  paint             Open Paint Studio");
+ console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
  console_write_line("  run NAME.KX       Run a program in Ring 3");console_write_line("  spawn NAME.KX     Create a ready process");
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
  console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
@@ -59,7 +62,11 @@ void print_help(){
  console_write_line("  drivertest        Test driver registration, failure rollback and safe removal");
  console_write_line("  taskmgr           Open the Task Manager window");console_write_line("  calc              Open the Calculator window");
   console_write_line("  monitor           Open the System Monitor window");console_write_line("  files             Open the File Manager window");
-  console_write_line("  nano [FILE]       Open the Nano Editor window");console_write_line("  windows           List open application windows");
+  console_write_line("  nano [FILE]       Open the Nano Editor window");
+  console_write_line("  apps              Open the application launcher");
+  console_write_line("  paint             Open Paint Studio");
+  console_write_line("  png [FILE.PNG]    Open a PNG image");
+  console_write_line("  windows           List open application windows");
   console_write_line("  close             Close the focused or topmost window");
   console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
@@ -145,6 +152,9 @@ void shell_execute(char* line){
  else if(text_equals(line,"cat")){if(!*args)console_write_line("cat: filename required.");else print_file(args);}
  else if(text_equals(line,"rm")){if(!*args)console_write_line("rm: filename required.");else if(filesystem_remove(args))console_write_line("Removed.");else console_write_line("rm: failed (non-empty directory, missing item, or disk error).");}
  else if(text_equals(line,"nano")){if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");else if(console_gui_available())window_open_app(WINDOW_APP_NANO,*args?args:"UNTITLED.TXT");else if(*args)editor_run(args);else console_write_line("nano: filename required in VGA text mode.");}
+ else if(text_equals(line,"apps"))window_open_app(WINDOW_APP_LAUNCHER,"");
+ else if(text_equals(line,"paint"))window_open_app(WINDOW_APP_PAINT,"");
+ else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);
  else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))window_open_app(WINDOW_APP_TASK_MANAGER,"");
  else if(text_equals(line,"calc")||text_equals(line,"calculator"))window_open_app(WINDOW_APP_CALCULATOR,"");
  else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))window_open_app(WINDOW_APP_SYSTEM_MONITOR,"");
