@@ -103,7 +103,7 @@ u32 allocate_owner(){
   const u32 candidate=next_owner;next_owner=(next_owner>=MAX_USER_OWNER)?1u:next_owner+1u;
   bool active=false;
   for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].owner==candidate){active=true;break;}
-  if(!active&&!pmm_user_owner_page_count(candidate))return candidate;
+  if(!active&&pmm_user_owner_is_clean(candidate))return candidate;
  }
  return 0;
 }
