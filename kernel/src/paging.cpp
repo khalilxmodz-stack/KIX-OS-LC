@@ -155,7 +155,8 @@ bool paging_unmap_user(AddressSpace* s,u32 va,u32* pa){
     u32* pt=0;if(!locate_page_table(s,va,&pt))return false;
     const u32 index=(va>>12)&0x3FFu;
     if((pt[index]&(PAGE_PRESENT|PAGE_USER))!=(PAGE_PRESENT|PAGE_USER))return false;
-    const u32 frame=pt[index]&0xFFFFF000u;
+    const u32 original_entry=pt[index];
+    const u32 frame=original_entry&0xFFFFF000u;
     if(!pmm_page_is_user_owned(frame,s->owner))return false;
     if(pa)*pa=frame;
     pt[index]=0;
@@ -171,6 +172,7 @@ bool paging_unmap_user(AddressSpace* s,u32 va,u32* pa){
         }
         if(!pmm_free_pages(table_address,1u)){
             s->tables[slot]=table_address;
+            pt[index]=original_entry;
             ((u32*)s->directory)[pde]=table_address|PAGE_PRESENT|PAGE_WRITABLE|PAGE_USER;
             if(active_directory==s->directory)
                 asm volatile("mov %0,%%cr3"::"r"(active_directory):"memory");
