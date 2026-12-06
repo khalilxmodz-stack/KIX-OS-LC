@@ -8,7 +8,7 @@ from pathlib import Path
 monitor_path = Path(sys.argv[1])
 log_path = Path(sys.argv[2])
 usb_only = "--usb-only" in sys.argv[3:]
-network_only = "--network-only" in sys.argv[3:]
+
 expect_companion = "--expect-ehci-companion" in sys.argv[3:]
 expect_hid = "--expect-hid" in sys.argv[3:]
 expect_hid_hotplug = "--expect-hid-hotplug" in sys.argv[3:]
