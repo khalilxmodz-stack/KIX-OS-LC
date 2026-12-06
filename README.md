@@ -26,6 +26,13 @@ This vision is a permanent design constraint for future KIX OS work: **lightweig
 - FAT32 storage via supported USB or ATA devices
 - No dedicated graphics card required
 
+
+## Current development direction — offline-first KIX OS
+
+The current build intentionally disables the Internet/network stack. Ethernet, IPv4, DHCP, DNS, TCP and UDP are not initialized, exposed as terminal commands, or included in the kernel image. The network driver sources are retained in the repository for possible future work, but they are dormant and are not part of the current system. KIX OS currently focuses on local hardware, USB HID, storage, process isolation and a lightweight offline terminal.
+
+The framebuffer terminal can be dragged by holding the left button on its title bar with a supported USB boot-protocol HID mouse. Mouse input is polled alongside keyboard input; no background GUI service or extra scheduler task is required. The UI remains software-rendered and keeps the VGA fallback.
+
 ## KIX OS 0.7-dev
 
 - Freestanding 32-bit C++ kernel with Multiboot entry assembly
