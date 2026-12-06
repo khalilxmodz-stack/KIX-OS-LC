@@ -242,9 +242,10 @@ Run `apps` to open the Applications window. Use **Up/Down** and **Enter**, or th
 ### Paint Studio
 
 - 320 × 180 RGB drawing canvas.
-- Brush and eraser tools, straight-line and rectangle tools.
+- Brush, eraser, straight-line, rectangle and flood-fill tools (`F`).
 - Eight selectable colors and adjustable brush size.
 - One-step Undo with `U` or `Ctrl+Z`; clear with `C`.
+- Import a decoded PNG from PNG Viewer with `E`; the image is fitted to the canvas and Undo restores the previous canvas.
 - Save with `Ctrl+S` as a standard 24-bit `ART.BMP` file on the mounted FAT32 volume.
 - Shape previews redraw only the affected canvas region.
 
@@ -255,9 +256,9 @@ Run `apps` to open the Applications window. Use **Up/Down** and **Enter**, or th
 - Supports stored, fixed-Huffman and dynamic-Huffman DEFLATE blocks.
 - Current limits: 512 × 512 pixels and 512 KiB per file.
 - Interlaced and non-8-bit PNG images are not supported yet.
-- Use `+` / `-` to zoom and `B` to return to the image list.
+- Use `+` / `-` to zoom, `W` to apply the image as a session wallpaper, `E` to import it into Paint Studio, and `B` to return to the image list.
 
-A small RGBA PNG test fixture is included at `assets/SMOKE.PNG`. The QEMU smoke test exercises the kernel PNG decoder and launches Paint Studio through the `apps` window.
+A small RGBA PNG test fixture is included at `assets/SMOKE.PNG`. The QEMU smoke test exercises the kernel PNG decoder, launches Paint Studio from `apps`, imports PNG into Paint Studio, and opens a bundled wallpaper image.
 
 ### Window and input behavior
 
@@ -388,7 +389,7 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB, the KX32 sample progr
 ### Desktop backgrounds
 
 - Run `wallpaper` or open **Wallpaper Settings** from `apps` to choose Classic Blue, Starfield, Sunset Mountains, Forest or Cyber Grid.
-- Use Up/Down and Enter, or keys 1–5, to select a preset. Supported mouse users can click a row.
+- Use Up/Down and Enter, or keys 1–9, to select a wallpaper choice. The first five are procedural themes; the remaining four open bundled PNG previews. Supported mouse users can click a row.
 - Open a PNG in the PNG Viewer and press `W` to use it as the desktop background for the current session, or press `E` to import it into Paint Studio. The image is fitted proportionally to the canvas, and the prior canvas is available through Undo. The viewer copies the decoded image into a bounded kernel wallpaper buffer, so the background remains available after the viewer closes.
 - The chosen background is active for the current session and resets to the default at reboot; persistent settings are deferred until FAT32 configuration writes receive further validation. A custom image background is stretched to fill the framebuffer. Four bundled 320 × 180 PNG wallpapers are installed at the FAT32 root using 8.3-compatible names: `NEBULA.PNG`, `DAWN.PNG`, `FOREST.PNG` and `CIRCUIT.PNG`. Select one in Wallpaper Settings to preview it, then press `W` in PNG Viewer to apply it.
 - Built-in themes are rendered procedurally and require no extra image files or graphics driver. PNG wallpapers inherit the viewer's current format and image-size limits.
