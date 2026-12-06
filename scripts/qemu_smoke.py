@@ -188,8 +188,8 @@ if count_marker("User process exception vector 14") <= faults_before or "CR2 0x6
     raise SystemExit("QEMU isolation test: foreign-page access did not cause the expected user page fault\\n" + log_text()[-7000:])
 if "ISOLATION_FAILURE_PROCESS_A_READ_PROCESS_B" in log_text() or "ISOLATION_FAILURE_UNEXPECTED_DATA" in log_text():
     raise SystemExit("QEMU isolation test: a process read another process's memory\\n" + log_text()[-7000:])
-type_command("echo ISOLATION_SHELL_ALIVE")
-if not wait_for("ISOLATION_SHELL_ALIVE", 4):
+type_command("echo isolationshellalive")
+if not wait_for("isolationshellalive", 4):
     raise SystemExit("QEMU isolation test: shell did not recover after the user page fault\\n" + log_text()[-7000:])
 
 # A separate invalid-opcode exception must also terminate only the Ring 3 task.
@@ -197,8 +197,8 @@ faults_before = count_marker("User process exception vector 6")
 type_command("run isoudf.kx")
 if not wait_for_new_marker("User process exception vector 6", faults_before, 6):
     raise SystemExit("QEMU fault test: Ring 3 invalid-opcode exception was not contained\\n" + log_text()[-7000:])
-type_command("echo RING3_EXCEPTION_RECOVERY")
-if not wait_for("RING3_EXCEPTION_RECOVERY", 4):
+type_command("echo ring3exceptionrecovery")
+if not wait_for("ring3exceptionrecovery", 4):
     raise SystemExit("QEMU fault test: kernel shell did not recover after Ring 3 exception\\n" + log_text()[-7000:])
 
 # Verify a relocatable ELF32 kernel module executes and unloads in Ring 0.
