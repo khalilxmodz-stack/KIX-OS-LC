@@ -10,7 +10,7 @@ void zero_page(u32 address){u32* words=(u32*)address;for(u32 i=0;i<1024u;++i)wor
 void invalidate(u32 address){asm volatile("invlpg (%0)"::"r"(address):"memory");}
 bool valid_user_va(u32 va){return va>=0x40000000u&&va<0x80000000u;}
 bool locate_page_table(const AddressSpace* s,u32 va,u32** table){
-    if(!s||!s->directory||!s->owner||!pmm_page_is_allocated(s->directory)||
+    if(!s||!s->directory||!pmm_user_owner_is_registered(s->owner)||!pmm_page_is_allocated(s->directory)||
        pmm_page_user_owner(s->directory)!=0u||!valid_user_va(va))return false;
     const u32 pde=va>>22;
     if(pde<USER_FIRST_PDE||pde>USER_LAST_PDE)return false;
@@ -68,7 +68,7 @@ void paging_switch(u32 directory){
     asm volatile("mov %0,%%cr3"::"r"(directory):"memory");
 }
 bool paging_create_address_space(AddressSpace* s,u32 owner){
-    if(!s||!enabled||!owner||owner>255u)return false;
+    if(!s||!enabled||!pmm_register_user_owner(owner))return false;
     s->directory=0;s->owner=owner;
     for(u32 i=0;i<256u;++i)s->tables[i]=0;
     s->directory=pmm_alloc_pages(1);
@@ -87,7 +87,7 @@ bool paging_destroy_address_space(AddressSpace* s){
         s->owner=0;return true;
     }
     const u32 directory=s->directory;
-    if(directory==(u32)kernel_directory||(directory&(PAGE_SIZE-1u))||!s->owner||s->owner>255u||
+    if(directory==(u32)kernel_directory||(directory&(PAGE_SIZE-1u))||!pmm_user_owner_is_registered(s->owner)||
        !pmm_page_is_allocated(directory)||pmm_page_user_owner(directory)!=0u)return false;
     if(active_directory==directory)paging_switch(paging_kernel_directory());
     if(active_directory==directory)return false;
@@ -122,7 +122,7 @@ bool paging_destroy_address_space(AddressSpace* s){
     s->directory=0;s->owner=0;return true;
 }
 bool paging_map_user_flags(AddressSpace* s,u32 va,u32 pa,bool writable){
-    if(!s||!s->directory||!s->owner||s->owner>255u||!valid_user_va(va)||(va&(PAGE_SIZE-1u))||
+    if(!s||!s->directory||!pmm_user_owner_is_registered(s->owner)||!valid_user_va(va)||(va&(PAGE_SIZE-1u))||
        (pa&(PAGE_SIZE-1u))||!pmm_page_is_allocated(s->directory)||
        pmm_page_user_owner(s->directory)!=0u||!pmm_page_is_user_owned(pa,s->owner))return false;
     const u32 pde=va>>22,slot=pde-USER_FIRST_PDE;
@@ -180,7 +180,7 @@ bool paging_unmap_user(AddressSpace* s,u32 va,u32* pa){
     return true;
 }
 bool paging_user_query(const AddressSpace* s,u32 va,u32* physical,bool* writable){
-    if(!s||!s->directory||!s->owner||s->owner>255u||!valid_user_va(va)||(s->directory&(PAGE_SIZE-1u))||
+    if(!s||!s->directory||!pmm_user_owner_is_registered(s->owner)||!valid_user_va(va)||(s->directory&(PAGE_SIZE-1u))||
        !pmm_page_is_allocated(s->directory)||pmm_page_user_owner(s->directory)!=0u)return false;
     const u32 pde=((u32*)s->directory)[va>>22];
     if((pde&(PAGE_PRESENT|PAGE_USER))!=(PAGE_PRESENT|PAGE_USER)||(pde&PAGE_LARGE))return false;
@@ -242,7 +242,7 @@ bool paging_copy_to_user(const AddressSpace* s,u32 destination,const void* sourc
 
 bool paging_self_test(){
     const u32 initial_free=memory_free_pages();
-    const u32 first_va=0x40000000u,owner_a=250u,owner_b=251u;
+    const u32 first_va=0x40000000u,owner_a=0x000001FAu,owner_b=0x000001FBu;
     AddressSpace first_space={},second_space={};
     u32 frames[3]={0,0,0},first_table=0,second_table=0,physical=0;
     bool mapped[3]={false,false,false},passed=false,writable=true;
