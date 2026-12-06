@@ -174,7 +174,7 @@ void sanitize_user_frame(TrapFrame* frame){
  // Ring 3 must not return with DF set: kernel C/C++ code relies on the
  // ABI guarantee that string instructions run in the forward direction.
  // Clear IOPL, DF, NT, RF, VM and AC; force the reserved bit and IF.
- frame->eflags&=~((3u<<12)|(1u<<10)|(1u<<14)|(1u<<16)|(1u<<17)|(1u<<18));
+ frame->eflags&=~((1u<<8)|(3u<<12)|(1u<<10)|(1u<<14)|(1u<<16)|(1u<<17)|(1u<<18)|(1u<<19)|(1u<<20));
  frame->eflags|=(1u<<1)|(1u<<9);
  frame->ds=frame->es=frame->fs=frame->gs=0x23u;
 }
@@ -457,7 +457,7 @@ bool process_self_test(){
  if(current_index>=0)return false;
  {
   TrapFrame untrusted={};
-  const u32 forbidden=(3u<<12)|(1u<<10)|(1u<<14)|(1u<<16)|(1u<<17)|(1u<<18);
+  const u32 forbidden=(1u<<8)|(3u<<12)|(1u<<10)|(1u<<14)|(1u<<16)|(1u<<17)|(1u<<18)|(1u<<19)|(1u<<20);
   untrusted.eflags=forbidden;
   sanitize_user_frame(&untrusted);
   if((untrusted.eflags&forbidden)||!(untrusted.eflags&(1u<<9))||
