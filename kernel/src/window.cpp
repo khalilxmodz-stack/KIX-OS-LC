@@ -21,7 +21,9 @@ const u32 APP_NANO = WINDOW_APP_NANO;
 const u32 APP_LAUNCHER = WINDOW_APP_LAUNCHER;
 const u32 APP_PAINT = WINDOW_APP_PAINT;
 const u32 APP_PNG = WINDOW_APP_PNG_VIEWER;
-const u32 APP_LAUNCHER_COUNT = 7u;
+const u32 APP_ASM = WINDOW_APP_ASSEMBLY_STUDIO;
+const u32 APP_WALLPAPER = WINDOW_APP_WALLPAPER_SETTINGS;
+const u32 APP_LAUNCHER_COUNT = 9u;
 
 struct Window {
     bool used;
@@ -375,14 +377,15 @@ void handle_file_prompt(Window& window, int key) {
 
 bool close_window(u32 index) {
     if (index >= window_count) return false;
-    if (windows[index].application == APP_NANO && !editor_gui_request_close()) {
+    if ((windows[index].application == APP_NANO || windows[index].application == APP_ASM) &&
+        !editor_gui_request_close()) {
         return false;
     }
     const u32 old_x = windows[index].x;
     const u32 old_y = windows[index].y;
     const u32 old_width = windows[index].width;
     const u32 old_height = windows[index].height;
-    if (windows[index].application == APP_NANO) editor_gui_close();
+    if (windows[index].application == APP_NANO || windows[index].application == APP_ASM) editor_gui_close();
     if (windows[index].application == APP_PAINT) paint_app_close();
     if (windows[index].application == APP_PNG) png_viewer_close();
     for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
@@ -417,27 +420,32 @@ void raise_window(u32 index) {
 void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     static const char* names[APP_LAUNCHER_COUNT] = {
         "Task Manager", "Calculator", "System Monitor", "File Manager",
-        "Nano Editor", "Paint Studio", "PNG Image Viewer"
+        "Nano Editor", "Paint Studio", "PNG Image Viewer",
+        "Assembly Studio", "Wallpaper Settings"
     };
     static const char* details[APP_LAUNCHER_COUNT] = {
         "Processes and task control", "Integer and expression calculator",
         "Memory, heap and uptime metrics", "Browse, create and manage files",
         "Edit text documents", "Draw and save BMP artwork",
-        "Open and zoom PNG images"
+        "Open and set PNG backgrounds", "Write x86 Assembly source code",
+        "Choose a built-in or PNG background"
     };
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
     draw_text(x, y + 20u, "Select an application  /  Enter to launch", 0xA9C6DAu);
-    const u32 rows = height > 245u ? APP_LAUNCHER_COUNT : 5u;
-    for (u32 i = 0; i < rows && i < APP_LAUNCHER_COUNT; ++i) {
-        const u32 row_y = y + 50u + i * 32u;
-        if (i == window.selected) {
+    u32 rows = height > 105u ? (height - 91u) / 32u : 1u;
+    if (rows > APP_LAUNCHER_COUNT) rows = APP_LAUNCHER_COUNT;
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 index = window.offset + row;
+        if (index >= APP_LAUNCHER_COUNT) break;
+        const u32 row_y = y + 50u + row * 32u;
+        if (index == window.selected) {
             console_gui_fill_rect(x - 4u, row_y - 4u, width - 8u, 28u, 0x173A57u);
             console_gui_fill_rect(x - 4u, row_y - 4u, 3u, 28u, 0x58D8FFu);
         }
-        draw_text(x + 8u, row_y, names[i], 0xE7F4FFu);
-        draw_text(x + 190u, row_y, details[i], 0x8CB8D4u);
+        draw_text(x + 8u, row_y, names[index], 0xE7F4FFu);
+        draw_text(x + 190u, row_y, details[index], 0x8CB8D4u);
     }
-    draw_text(x, y + height - 24u, "Up/Down  Select    Enter  Launch    1-7  Quick Launch", 0x8CB8D4u);
+    draw_text(x, y + height - 24u, "Up/Down Select  Enter Launch  1-9 Quick Launch", 0x8CB8D4u);
 }
 
 WindowApplication launcher_application(u32 selected) {
@@ -448,8 +456,57 @@ WindowApplication launcher_application(u32 selected) {
         case 3: return WINDOW_APP_FILE_MANAGER;
         case 4: return WINDOW_APP_NANO;
         case 5: return WINDOW_APP_PAINT;
-        default: return WINDOW_APP_PNG_VIEWER;
+        case 6: return WINDOW_APP_PNG_VIEWER;
+        case 7: return WINDOW_APP_ASSEMBLY_STUDIO;
+        default: return WINDOW_APP_WALLPAPER_SETTINGS;
     }
+}
+
+void draw_wallpaper_settings(const Window& window, u32 x, u32 y, u32 width, u32 height) {
+    static const char* names[5] = {
+        "Classic Blue", "Starfield", "Sunset Mountains", "Forest", "Cyber Grid"
+    };
+    static const u32 colors[5] = {
+        0x0B315Au, 0x080F2Du, 0xA64D55u, 0x124A37u, 0x35145Au
+    };
+    draw_text(x, y, "DESKTOP BACKGROUND", 0x77D4FFu);
+    draw_text(x, y + 19u, console_gui_wallpaper_has_image() ?
+        "Custom PNG wallpaper is active." : "Choose a built-in visual theme.", 0xA9C6DAu);
+    for (u32 i = 0; i < 5u; ++i) {
+        const u32 row_y = y + 48u + i * 43u;
+        if (window.selected == i) {
+            console_gui_fill_rect(x - 4u, row_y - 4u, width - 8u, 36u, 0x173A57u);
+            console_gui_fill_rect(x - 4u, row_y - 4u, 3u, 36u, 0x58D8FFu);
+        }
+        console_gui_fill_rect(x + 5u, row_y, 76u, 26u, colors[i]);
+        console_gui_fill_rect(x + 5u, row_y + 22u, 76u, 4u, 0x58D8FFu);
+        draw_text(x + 96u, row_y + 2u, names[i], 0xE7F4FFu);
+        if (console_gui_wallpaper_theme() == i && !console_gui_wallpaper_has_image())
+            draw_text(x + 310u, row_y + 2u, "ACTIVE", 0x8BE0A8u);
+    }
+    draw_text(x, y + height - 24u, "Up/Down Select  Enter Apply  1-5 Quick Apply", 0x8CB8D4u);
+}
+
+void apply_wallpaper_theme(Window& window, u32 theme) {
+    if (theme >= 5u) return;
+    console_gui_set_wallpaper_theme(theme);
+    const char config[3] = {'T', (char)('0' + theme), '\0'};
+    const bool saved = filesystem_ready() && filesystem_write_file("KIXBG.CFG", config, 2u);
+    copy_text(window.status, sizeof(window.status), saved ?
+        "Wallpaper changed and saved." :
+        "Wallpaper changed; mount FAT32 to save it.");
+}
+
+bool filename_is_assembly(const char* name) {
+    if (!name) return false;
+    u32 length = 0;
+    while (name[length]) ++length;
+    if (length >= 4u && name[length - 4u] == '.' &&
+        ascii_upper(name[length - 3u]) == 'A' &&
+        ascii_upper(name[length - 2u]) == 'S' &&
+        ascii_upper(name[length - 1u]) == 'M') return true;
+    return length >= 2u && name[length - 2u] == '.' &&
+        ascii_upper(name[length - 1u]) == 'S';
 }
 
 bool filename_is_png(const char* name) {
@@ -624,6 +681,10 @@ void draw_window(const Window& window, bool focused) {
         paint_app_draw(content_x, content_y, content_width, content_height);
     } else if (window.application == APP_PNG) {
         png_viewer_draw(content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_ASM) {
+        editor_gui_draw(content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_WALLPAPER) {
+        draw_wallpaper_settings(window, content_x, content_y, content_width, content_height);
     }
 }
 
@@ -683,32 +744,60 @@ void window_manager_init() {
     previous_buttons = 0;
 }
 
+void window_manager_load_settings() {
+    if (!filesystem_ready()) return;
+    char settings[64] = {};
+    u32 bytes = 0;
+    if (!filesystem_read_file("KIXBG.CFG", settings, sizeof(settings) - 1u, &bytes) || !bytes) return;
+    if (settings[0] == 'T' && bytes >= 2u &&
+        settings[1] >= '0' && settings[1] <= '4') {
+        console_gui_set_wallpaper_theme((u32)(settings[1] - '0'));
+    } else if (settings[0] == 'P' && bytes > 1u && bytes < sizeof(settings)) {
+        settings[bytes] = '\0';
+        if (png_viewer_open(settings + 1u)) {
+            (void)png_viewer_apply_wallpaper();
+            png_viewer_close();
+        }
+    }
+}
+
 bool window_open_app(WindowApplication application, const char* argument) {
     if (!console_gui_available()) {
         console_write_line("GUI apps need a supported framebuffer; VGA text mode is active.");
         return false;
     }
     if ((application == WINDOW_APP_FILE_MANAGER || application == WINDOW_APP_PAINT ||
-         application == WINDOW_APP_PNG_VIEWER) && !filesystem_ready()) {
+         application == WINDOW_APP_PNG_VIEWER || application == WINDOW_APP_ASSEMBLY_STUDIO) &&
+        !filesystem_ready()) {
         console_write_line("This application needs a mounted FAT32 volume.");
         return false;
     }
 
-    if (application == APP_NANO || application == APP_PAINT ||
-        application == APP_PNG || application == APP_LAUNCHER) {
+    const bool requested_editor = application == APP_NANO || application == APP_ASM;
+    if (requested_editor || application == APP_PAINT || application == APP_PNG ||
+        application == APP_LAUNCHER || application == APP_WALLPAPER) {
         for (u32 i = 0; i < window_count; ++i) {
-            if (windows[i].application != (u32)application) continue;
-            const Window previous_top = windows[window_count - 1u];
-            if (application == APP_PNG) (void)png_viewer_open(argument);
-            raise_window(i);
-            const Window& top = windows[window_count - 1u];
-            redraw_rect_union(previous_top.x, previous_top.y, previous_top.width, previous_top.height,
-                top.x, top.y, top.width, top.height);
-            return true;
+            const u32 existing = windows[i].application;
+            const bool existing_editor = existing == APP_NANO || existing == APP_ASM;
+            if ((requested_editor && existing_editor) ||
+                (!requested_editor && existing == (u32)application)) {
+                const Window previous_top = windows[window_count - 1u];
+                if (application == APP_PNG) (void)png_viewer_open(argument);
+                raise_window(i);
+                const Window& top = windows[window_count - 1u];
+                redraw_rect_union(previous_top.x, previous_top.y, previous_top.width, previous_top.height,
+                    top.x, top.y, top.width, top.height);
+                return true;
+            }
         }
     }
 
-    if (application == WINDOW_APP_NANO) {
+    if (window_count >= WINDOW_LIMIT) {
+        console_write_line("Window Manager: the 8-window limit has been reached.");
+        return false;
+    }
+
+    if (application == WINDOW_APP_NANO || application == APP_ASM) {
         for (u32 i = 0; i < window_count; ++i) {
             if (windows[i].application == APP_NANO) {
                 const Window previous_top = windows[window_count - 1u];
@@ -720,15 +809,16 @@ bool window_open_app(WindowApplication application, const char* argument) {
                 return true;
             }
         }
-        if (!editor_gui_open(argument && *argument ? argument : "UNTITLED.TXT")) {
-            console_write_line("Nano: file could not be opened or is too large.");
+        const char* filename = argument && *argument ? argument :
+            (application == APP_ASM ? "UNTITLED.ASM" : "UNTITLED.TXT");
+        const bool opened = application == APP_ASM ?
+            editor_gui_open_assembly(filename) : editor_gui_open(filename);
+        if (!opened) {
+            console_write_line(application == APP_ASM ?
+                "Assembly Studio: source file could not be opened." :
+                "Nano: file could not be opened or is too large.");
             return false;
         }
-    }
-
-    if (window_count >= WINDOW_LIMIT) {
-        console_write_line("Window Manager: the 8-window limit has been reached.");
-        return false;
     }
     if (application == APP_PAINT && !paint_app_open()) {
         console_write_line("Paint Studio could not initialize its canvas.");
@@ -746,7 +836,8 @@ bool window_open_app(WindowApplication application, const char* argument) {
     const u32 screen_width = console_gui_screen_width();
     const u32 screen_height = console_gui_screen_height();
     const bool spacious = application == APP_LAUNCHER ||
-        application == APP_PAINT || application == APP_PNG;
+        application == APP_PAINT || application == APP_PNG || application == APP_ASM ||
+        application == APP_WALLPAPER;
     window.width = (screen_width * (spacious ? 82u : 68u)) / 100u;
     window.height = (screen_height * (spacious ? 80u : 66u)) / 100u;
     if (window.width > 860u) window.width = 860u;
@@ -788,6 +879,12 @@ bool window_open_app(WindowApplication application, const char* argument) {
             append_text(window.title, sizeof(window.title), " - ");
             append_text(window.title, sizeof(window.title), png_viewer_filename());
         }
+    } else if (application == APP_ASM) {
+        copy_text(window.title, sizeof(window.title), "Assembly Studio");
+        append_text(window.title, sizeof(window.title), " - ");
+        append_text(window.title, sizeof(window.title), argument && *argument ? argument : "UNTITLED.ASM");
+    } else if (application == APP_WALLPAPER) {
+        copy_text(window.title, sizeof(window.title), "Wallpaper Settings");
     }
 
     ++window_count;
@@ -863,6 +960,16 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                     drag_offset_y = (i32)mouse_y - (i32)top.y;
                 } else if (top.application == APP_PAINT) {
                     (void)paint_app_mouse(mouse_x, mouse_y, buttons);
+                } else if (top.application == APP_WALLPAPER) {
+                    const u32 content_top = top.y + 41u;
+                    const u32 content_left = top.x + 14u;
+                    if (mouse_x >= content_left && mouse_x < top.x + top.width - 8u &&
+                        mouse_y >= content_top + 44u && mouse_y < content_top + 44u + 5u * 43u) {
+                        const u32 selected = (mouse_y - (content_top + 44u)) / 43u;
+                        windows[window_count - 1u].selected = selected;
+                        apply_wallpaper_theme(windows[window_count - 1u], selected);
+                        redraw_window_region(windows[window_count - 1u]);
+                    }
                 }
             }
             previous_buttons = buttons;
@@ -930,11 +1037,15 @@ bool window_handle_key(int key) {
     if (window.application == APP_LAUNCHER) {
         if (key == KEY_UP && window.selected) --window.selected;
         else if (key == KEY_DOWN && window.selected + 1u < APP_LAUNCHER_COUNT) ++window.selected;
-        else if (key >= '1' && key <= '7') {
+        else if (key >= '1' && key <= '9') {
             return window_open_app(launcher_application((u32)(key - '1')), "");
         } else if (key == '\n') {
             return window_open_app(launcher_application(window.selected), "");
         }
+        if (window.selected < window.offset) window.offset = window.selected;
+        const u32 visible = window.height > 150u ? (window.height - 145u) / 32u : 1u;
+        if (visible && window.selected >= window.offset + visible)
+            window.offset = window.selected - visible + 1u;
     } else if (window.application == APP_TASK) {
         if (key == KEY_UP && window.selected) {
             --window.selected;
@@ -1025,6 +1136,8 @@ bool window_handle_key(int key) {
                 }
             } else if (filename_is_png(selected.name)) {
                 (void)window_open_app(WINDOW_APP_PNG_VIEWER, selected.name);
+            } else if (filename_is_assembly(selected.name)) {
+                (void)window_open_app(WINDOW_APP_ASSEMBLY_STUDIO, selected.name);
             } else {
                 (void)window_open_app(WINDOW_APP_NANO, selected.name);
             }
@@ -1043,11 +1156,21 @@ bool window_handle_key(int key) {
     } else if (window.application == APP_PNG) {
         (void)png_viewer_key(key);
         redraw_window_region(window);
+    } else if (window.application == APP_ASM) {
+        editor_gui_key(key);
+        if (!editor_gui_is_active()) (void)close_window((u32)focused_window);
+        else redraw_nano_update(window);
+    } else if (window.application == APP_WALLPAPER) {
+        if (key == KEY_UP && window.selected) --window.selected;
+        else if (key == KEY_DOWN && window.selected < 4u) ++window.selected;
+        else if (key >= '1' && key <= '5') window.selected = (u32)(key - '1');
+        if (key == '\n' || (key >= '1' && key <= '5'))
+            apply_wallpaper_theme(window, window.selected);
     }
 
     if (focused_window >= 0 && (u32)focused_window < window_count &&
-        window.application != APP_NANO && window.application != APP_PAINT &&
-        window.application != APP_PNG) {
+        window.application != APP_NANO && window.application != APP_ASM &&
+        window.application != APP_PAINT && window.application != APP_PNG) {
         redraw_window_region(windows[(u32)focused_window]);
     }
     return true;
