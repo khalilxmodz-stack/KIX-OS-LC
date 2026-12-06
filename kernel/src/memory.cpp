@@ -174,17 +174,17 @@ bool pmm_free_user_pages(u32 address,u32 count,u32 owner){
 }
 u32 pmm_free_user_pages_by_owner(u32 owner){
  if(!owner||owner>255u)return 0;
- const u32 expected=user_owned_pages[owner];
+ const u32 expected=user_owned_pages[owner],limit=(u32)(KERNEL_DIRECT_MAP_LIMIT/PAGE_SIZE);
  u32 frame=user_owner_head[owner],previous=0,validated=0;
  // Validate the complete owner list before changing any allocator metadata.
- if((expected==0u)!=(frame==0u)||expected>MAX_FRAMES-FIRST_FRAME)return 0;
+ if((expected==0u)!=(frame==0u)||expected>limit-FIRST_FRAME)return 0;
  while(frame){
-  if(frame<FIRST_FRAME||frame>=MAX_FRAMES||validated>=expected||
+  if(frame<FIRST_FRAME||frame>=limit||validated>=expected||
      user_owner[frame]!=(u8)owner||user_owner_prev[frame]!=previous||
      !bit_is_set(usable_bitmap,frame)||!bit_is_set(used_bitmap,frame)||
      !bit_is_set(allocated_bitmap,frame))return 0;
   const u32 next=user_owner_next[frame];
-  if(next&&(next<FIRST_FRAME||next>=MAX_FRAMES||user_owner[next]!=(u8)owner||
+  if(next&&(next<FIRST_FRAME||next>=limit||user_owner[next]!=(u8)owner||
             user_owner_prev[next]!=frame))return 0;
   previous=frame;frame=next;++validated;
  }
