@@ -305,3 +305,20 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB, the KX32 sample progr
 - .github/workflows/ — CI
 
 Made by **khalilxmodz™**
+
+
+## KIX OS 0.20-dev — Lightweight application windows
+
+KIX keeps the terminal as its main interface and adds a small built-in window layer rendered directly by the existing framebuffer. The applications do not require a graphical server, GPU driver, network connection or a separate desktop environment.
+
+Terminal commands:
+
+- \`taskmgr\` — list Ring 3 processes; use Up/Down to select, \`K\` to stop a non-running process, and \`R\` to refresh.
+- \`calc\` — integer calculator with operator precedence, parentheses and checked overflow; press Enter to calculate, Backspace to edit and \`C\` to clear.
+- \`monitor\` — physical page and kernel heap usage, uptime and process count.
+- \`files\` — browse the mounted FAT32 directory; use Up/Down, Enter, Backspace and \`R\). Enter opens a selected text file in Nano.
+- \`nano [FILE]\` — open the Nano editor in a window. \`Ctrl+S\` saves; \`Ctrl+Q\` closes and warns before discarding unsaved changes.
+
+Window controls: drag the title bar with the mouse, click a window to focus it, and click its \`X\` button to close it. Press \`Esc\` to return keyboard focus to the terminal while leaving windows open. Use \`windows\` to list open windows and \`close\` to close the focused or topmost window.
+
+The current applications are trusted built-in kernel components using the existing Ring 0 framebuffer, keyboard and FAT32 APIs. They are not yet independent Ring 3 application binaries. If a supported framebuffer is unavailable, the system retains its VGA terminal fallback; the graphical application windows require the framebuffer.

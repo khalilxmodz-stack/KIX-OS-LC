@@ -2,6 +2,9 @@
 #include "font8x8.hpp"
 #include "paging.hpp"
 
+void window_render_all();
+bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons);
+
 void console_write_number(u32 value);
 void console_write_hex(u32 value);
 
@@ -319,6 +322,14 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
  if(next_x>=(i32)framebuffer_width)next_x=(i32)framebuffer_width-1;
  if(next_y>=(i32)framebuffer_height)next_y=(i32)framebuffer_height-1;
  mouse_x=(u32)next_x;mouse_y=(u32)next_y;
+ const bool changed=dx!=0||dy!=0||buttons!=previous_mouse_buttons;
+ const bool window_consumed=window_mouse_update(mouse_x,mouse_y,dx,dy,buttons);
+ if(window_consumed){
+  if(changed)window_render_all();
+  previous_mouse_buttons=buttons;
+  mouse_pointer_draw();
+  return;
+ }
  const bool pressed=(buttons&1u)!=0;
  if(pressed&&!((previous_mouse_buttons&1u)!=0)){
   if(mouse_x>=panel_x&&mouse_x<panel_x+panel_width&&mouse_y>=panel_y&&mouse_y<panel_y+36u){
@@ -333,8 +344,34 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
   if((u32)y+panel_height>framebuffer_height)y=(i32)(framebuffer_height-panel_height);
   if((u32)x!=panel_x||(u32)y!=panel_y){
    panel_x=(u32)x;panel_y=(u32)y;body_x=panel_x+20u;body_y=panel_y+52u;
-   draw_terminal_frame();render_body();
+   draw_terminal_frame();render_body();window_render_all();
   }
  }
+ mouse_pointer_draw();
+}
+
+bool console_gui_available(){return framebuffer_active;}
+u32 console_gui_screen_width(){return framebuffer_active?framebuffer_width:0u;}
+u32 console_gui_screen_height(){return framebuffer_active?framebuffer_height:0u;}
+void console_gui_fill_rect(u32 x,u32 y,u32 width,u32 height,u32 rgb){
+ if(!framebuffer_active)return;
+ fill_rect(x,y,width,height,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+}
+void console_gui_blend_rect(u32 x,u32 y,u32 width,u32 height,u32 rgb,u8 alpha){
+ if(!framebuffer_active)return;
+ blend_rect(x,y,width,height,(u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb,alpha);
+}
+void console_gui_draw_text(u32 x,u32 y,const char* text,u32 rgb){
+ if(!framebuffer_active)return;
+ draw_text(x,y,text,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+}
+void console_gui_draw_char(u32 x,u32 y,char value,u32 rgb){
+ if(!framebuffer_active)return;
+ draw_char(x,y,value,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+}
+void console_gui_redraw(){
+ if(!framebuffer_active)return;
+ mouse_pointer_restore();
+ window_render_all();
  mouse_pointer_draw();
 }

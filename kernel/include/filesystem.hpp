@@ -3,10 +3,17 @@
 
 #include "types.hpp"
 
+struct FilesystemEntry {
+    char name[13];
+    u32 size;
+    bool is_directory;
+};
+
 bool filesystem_init();
 bool filesystem_ready();
 void filesystem_unmount();
 void filesystem_list(const char* path);
+u32 filesystem_list_entries(FilesystemEntry* output, u32 capacity);
 bool filesystem_change_directory(const char* path);
 bool filesystem_make_directory(const char* path);
 bool filesystem_touch(const char* path);

@@ -739,6 +739,60 @@ void filesystem_list(const char* path) {
     console_put_char('\n');
 }
 
+u32 filesystem_list_entries(FilesystemEntry* output, u32 capacity) {
+    if (!mounted || output == 0 || capacity == 0) {
+        return 0;
+    }
+
+    u32 count = 0;
+    u32 cluster = current_cluster;
+    for (u32 chain = 0; chain < (cluster_count + 1u) && count < capacity; ++chain) {
+        for (u32 s = 0; s < sectors_per_cluster && count < capacity; ++s) {
+            u8 sector[SECTOR_SIZE];
+            if (!read_cluster_sector(cluster, s, sector)) {
+                return count;
+            }
+
+            for (u32 pos = 0; pos < SECTOR_SIZE && count < capacity; pos += 32u) {
+                if (sector[pos] == 0x00u) {
+                    return count;
+                }
+                if (sector[pos] == 0xE5u || sector[pos + 11u] == 0x0Fu ||
+                    (sector[pos + 11u] & 0x08u) != 0) {
+                    continue;
+                }
+
+                char name[13];
+                display_short_name(&sector[pos], name);
+                if (name[0] == '.' && (name[1] == '\0' ||
+                    (name[1] == '.' && name[2] == '\0'))) {
+                    continue;
+                }
+
+                u32 n = 0;
+                while (name[n] && n < sizeof(output[count].name) - 1u) {
+                    output[count].name[n] = name[n];
+                    ++n;
+                }
+                output[count].name[n] = '\0';
+                output[count].size = read32(sector, pos + 28u);
+                output[count].is_directory = (sector[pos + 11u] & 0x10u) != 0;
+                ++count;
+            }
+        }
+
+        const u32 next = fat_next(cluster);
+        if (next >= 0x0FFFFFF8u) {
+            break;
+        }
+        if (next < 2u) {
+            break;
+        }
+        cluster = next;
+    }
+    return count;
+}
+
 bool filesystem_change_directory(const char* path) {
     if (!mounted) {
         return false;

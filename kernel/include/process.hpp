@@ -7,11 +7,18 @@ enum ProcessAccessRights{
     PROCESS_ACCESS_QUERY=1u,
     PROCESS_ACCESS_TERMINATE=2u
 };
+struct ProcessInfo {
+    u32 pid;
+    u32 state;
+    char name[24];
+};
 void process_manager_init();
 u32 process_create(const char* name, const u8* image, u32 image_size, u32 memory_size, u32 entry_offset);
 void process_execute_all();
 bool process_kill(u32 pid);
 void process_list();
+u32 process_count();
+bool process_get_info(u32 index, ProcessInfo* output);
 void process_reap();
 bool process_self_test();
 TrapFrame* process_schedule_from_interrupt(TrapFrame* frame);

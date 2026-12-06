@@ -2,6 +2,7 @@
 #include "filesystem.hpp"
 #include "keyboard.hpp"
 #include "shell.hpp"
+#include "window.hpp"
 
 void shell_run() {
     char command_line[128];
@@ -11,9 +12,13 @@ void shell_run() {
         console_write("KIX:");
         console_write(filesystem_current_path());
         console_write("> ");
+        console_gui_redraw();
 
         for (;;) {
             const int key = keyboard_get_key();
+            if (window_handle_key(key)) {
+                continue;
+            }
 
             if (key == '\n') {
                 console_put_char('\n');
@@ -27,6 +32,7 @@ void shell_run() {
                     --length;
                     command_line[length] = '\0';
                     console_backspace();
+                    console_gui_redraw();
                 }
                 continue;
             }
@@ -34,6 +40,7 @@ void shell_run() {
             if (key >= 32 && key <= 126 && length + 1u < sizeof(command_line)) {
                 command_line[length++] = (char)key;
                 console_put_char((char)key);
+                console_gui_redraw();
             }
         }
     }

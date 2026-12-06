@@ -469,6 +469,29 @@ void process_list(){
   console_write_line(p.name);
  }
 }
+u32 process_count(){
+ u32 count=0;
+ for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used)++count;
+ return count;
+}
+bool process_get_info(u32 index,ProcessInfo* output){
+ if(!output)return false;
+ u32 current=0;
+ for(u32 i=0;i<MAX_PROCESSES;++i){
+  const Process& p=processes[i];
+  if(!p.used)continue;
+  if(current++!=index)continue;
+  output->pid=p.pid;
+  output->state=(u32)p.state;
+  for(u32 n=0;n<sizeof(output->name)-1u;++n){
+   output->name[n]=p.name[n];
+   if(!p.name[n])return true;
+  }
+  output->name[sizeof(output->name)-1u]='\0';
+  return true;
+ }
+ return false;
+}
 void process_reap(){if(current_index>=0)return;for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].state==PROCESS_DEAD)(void)destroy_process(processes[i]);}
 bool process_self_test(){
  if(current_index>=0)return false;

@@ -4,6 +4,14 @@
 #include "types.hpp"
 
 bool console_enable_framebuffer(u32 multiboot_info_address);
+bool console_gui_available();
+u32 console_gui_screen_width();
+u32 console_gui_screen_height();
+void console_gui_fill_rect(u32 x, u32 y, u32 width, u32 height, u32 rgb);
+void console_gui_blend_rect(u32 x, u32 y, u32 width, u32 height, u32 rgb, u8 alpha);
+void console_gui_draw_text(u32 x, u32 y, const char* text, u32 rgb);
+void console_gui_draw_char(u32 x, u32 y, char value, u32 rgb);
+void console_gui_redraw();
 
 void console_init();
 void console_clear();

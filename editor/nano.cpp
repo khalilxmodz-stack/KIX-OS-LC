@@ -14,6 +14,8 @@ namespace {
     u32 top_line = 0;
     bool modified = false;
     char status_message[80];
+    bool gui_active = false;
+    bool gui_quit_pending = false;
 
     void copy_text(char* destination, u32 capacity, const char* source) {
         if (capacity == 0) {
@@ -289,4 +291,158 @@ void editor_run(const char* filename) {
     console_set_color(0x0Au);
     console_clear();
     console_write_line("KIX Nano closed.");
+}
+
+
+bool editor_gui_open(const char* filename) {
+    if (!filesystem_ready() || filename == 0 || *filename == '\0') {
+        return false;
+    }
+
+    copy_text(file_name, sizeof(file_name), filename);
+    document_length = 0;
+    cursor = 0;
+    top_line = 0;
+    modified = false;
+    gui_quit_pending = false;
+    status_message[0] = '\0';
+
+    u32 loaded = 0;
+    if (filesystem_read_file(file_name, document, sizeof(document), &loaded)) {
+        document_length = loaded;
+    } else if (filesystem_file_exists(file_name)) {
+        return false;
+    } else {
+        document[0] = '\0';
+    }
+
+    gui_active = true;
+    return true;
+}
+
+void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
+    if (!gui_active || width < 48u || height < 48u) {
+        return;
+    }
+
+    const u32 columns = (width - 12u) / 8u;
+    const u32 rows = height > 54u ? (height - 54u) / 12u : 1u;
+    u32 cursor_line = 0;
+    u32 cursor_column = 0;
+    cursor_location(&cursor_line, &cursor_column);
+
+    if (cursor_line < top_line) {
+        top_line = cursor_line;
+    }
+    if (cursor_line >= top_line + rows) {
+        top_line = cursor_line - rows + 1u;
+    }
+
+    console_gui_fill_rect(x, y, width, height, 0x081626u);
+    console_gui_fill_rect(x, y, width, 19u, 0x123554u);
+    console_gui_draw_text(x + 6u, y + 3u, "KIX NANO", 0xA9DFFFu);
+    console_gui_draw_text(x + 90u, y + 3u, file_name, 0xE5F4FFu);
+    if (modified) {
+        console_gui_draw_text(x + width - 20u, y + 3u, "*", 0xFFD27Au);
+    }
+
+    u32 index = index_for_line(top_line);
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 line_y = y + 22u + row * 12u;
+        console_gui_fill_rect(x + 3u, line_y, width - 6u, 12u,
+            (cursor_line == top_line + row) ? 0x102A43u : 0x081626u);
+
+        u32 column = 0;
+        while (index < document_length && document[index] != '\n' && column < columns) {
+            console_gui_draw_char(x + 6u + column * 8u, line_y,
+                document[index], 0xBBD9EBu);
+            ++index;
+            ++column;
+        }
+        if (index < document_length && document[index] == '\n') {
+            ++index;
+        }
+    }
+
+    const u32 footer_y = y + height - 27u;
+    console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
+    console_gui_draw_text(x + 6u, footer_y + 3u,
+        "Ctrl-S Save   Ctrl-Q Close   Esc Terminal", 0xB9E5FFu);
+    console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
+    console_gui_draw_text(x + 6u, y + height - 11u,
+        status_message[0] ? status_message : (modified ? "Modified" : "Ready"),
+        modified ? 0xFFD27Au : 0x7FBAE4u);
+
+    if (cursor_line >= top_line && cursor_line < top_line + rows &&
+        cursor_column < columns) {
+        const u32 caret_x = x + 6u + cursor_column * 8u;
+        const u32 caret_y = y + 22u + (cursor_line - top_line) * 12u + 10u;
+        console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
+    }
+}
+
+void editor_gui_key(int key) {
+    if (!gui_active) {
+        return;
+    }
+
+    if (key == 19) {
+        if (save_document()) {
+            gui_quit_pending = false;
+        }
+        return;
+    }
+    if (key == 17) {
+        (void)editor_gui_request_close();
+        return;
+    }
+
+    gui_quit_pending = false;
+    if (key == KEY_LEFT) {
+        if (cursor > 0) --cursor;
+    } else if (key == KEY_RIGHT) {
+        if (cursor < document_length) ++cursor;
+    } else if (key == KEY_UP) {
+        move_vertical(false);
+    } else if (key == KEY_DOWN) {
+        move_vertical(true);
+    } else if (key == KEY_HOME) {
+        cursor = line_start(cursor);
+    } else if (key == KEY_END) {
+        cursor = line_end(cursor);
+    } else if (key == KEY_PAGE_UP) {
+        for (u32 i = 0; i < 12u; ++i) move_vertical(false);
+    } else if (key == KEY_PAGE_DOWN) {
+        for (u32 i = 0; i < 12u; ++i) move_vertical(true);
+    } else if (key == KEY_DELETE) {
+        remove_character_at_cursor();
+    } else if (key == '\b') {
+        remove_character_before_cursor();
+    } else if (key == '\n') {
+        insert_character('\n');
+    } else if (key >= 32 && key <= 126) {
+        insert_character((char)key);
+    }
+}
+
+bool editor_gui_is_active() {
+    return gui_active;
+}
+
+bool editor_gui_request_close() {
+    if (!gui_active) {
+        return true;
+    }
+    if (modified && !gui_quit_pending) {
+        set_status("Unsaved changes: Ctrl-S saves; close again to discard.");
+        gui_quit_pending = true;
+        return false;
+    }
+    gui_active = false;
+    return true;
+}
+
+void editor_gui_close() {
+    gui_active = false;
+    gui_quit_pending = false;
 }

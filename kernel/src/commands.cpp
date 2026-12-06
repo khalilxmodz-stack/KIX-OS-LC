@@ -11,6 +11,7 @@
 #include "paging.hpp"
 #include "process.hpp"
 #include "resource.hpp"
+#include "window.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -56,7 +57,11 @@ void print_help(){
  console_write_line("  mount             Mount FAT32 after storage recovery");
  console_write_line("  umount            Unmount FAT32 before stopping storage");
  console_write_line("  drivertest        Test driver registration, failure rollback and safe removal");
- console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
+ console_write_line("  taskmgr           Open the Task Manager window");console_write_line("  calc              Open the Calculator window");
+  console_write_line("  monitor           Open the System Monitor window");console_write_line("  files             Open the File Manager window");
+  console_write_line("  nano [FILE]       Open the Nano Editor window");console_write_line("  windows           List open application windows");
+  console_write_line("  close             Close the focused or topmost window");
+  console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
 void reboot_system(){console_write_line("Restarting...");for(u32 i=0;i<100000u;++i)asm volatile("pause");asm volatile("outb %0, %1"::"a"((unsigned char)0xFE),"Nd"((unsigned short)0x64));for(;;)asm volatile("cli; hlt");}
 void halt_system(){console_write_line("CPU halted.");for(;;)asm volatile("cli; hlt");}
@@ -122,7 +127,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.19-dev (offline-first, safe driver lifecycle and draggable terminal)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.20-dev (terminal-first multi-window applications)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -139,7 +144,13 @@ void shell_execute(char* line){
  else if(text_equals(line,"touch")){if(!*args)console_write_line("touch: filename required.");else if(filesystem_touch(args))console_write_line("File ready.");else console_write_line("touch: failed.");}
  else if(text_equals(line,"cat")){if(!*args)console_write_line("cat: filename required.");else print_file(args);}
  else if(text_equals(line,"rm")){if(!*args)console_write_line("rm: filename required.");else if(filesystem_remove(args))console_write_line("Removed.");else console_write_line("rm: failed (non-empty directory, missing item, or disk error).");}
- else if(text_equals(line,"nano")){if(!*args)console_write_line("nano: filename required.");else if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");else editor_run(args);}
+ else if(text_equals(line,"nano")){if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");else if(console_gui_available())window_open_app(WINDOW_APP_NANO,*args?args:"UNTITLED.TXT");else if(*args)editor_run(args);else console_write_line("nano: filename required in VGA text mode.");}
+ else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))window_open_app(WINDOW_APP_TASK_MANAGER,"");
+ else if(text_equals(line,"calc")||text_equals(line,"calculator"))window_open_app(WINDOW_APP_CALCULATOR,"");
+ else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))window_open_app(WINDOW_APP_SYSTEM_MONITOR,"");
+ else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))window_open_app(WINDOW_APP_FILE_MANAGER,"");
+ else if(text_equals(line,"windows"))window_list();
+ else if(text_equals(line,"close")){if(!window_close_top())console_write_line("Window Manager: no open windows.");}
  else if(text_equals(line,"run")){if(!*args)console_write_line("run: filename required (example: HELLO.KX).");else program_run(args);}
  else if(text_equals(line,"spawn")){if(!*args)console_write_line("spawn: filename required.");else{u32 pid=program_spawn(args);if(pid){console_write("Process created, PID ");write_number(pid);console_write_line(" (READY).");}}}
  else if(text_equals(line,"runall"))program_run_all();

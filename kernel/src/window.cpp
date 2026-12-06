@@ -1,0 +1,682 @@
+#include "window.hpp"
+#include "console.hpp"
+#include "editor.hpp"
+#include "filesystem.hpp"
+#include "memory.hpp"
+#include "process.hpp"
+#include "service.hpp"
+
+namespace {
+const u32 WINDOW_LIMIT = 8u;
+const u32 FILE_LIMIT = 24u;
+const u32 APP_TASK = WINDOW_APP_TASK_MANAGER;
+const u32 APP_CALC = WINDOW_APP_CALCULATOR;
+const u32 APP_MONITOR = WINDOW_APP_SYSTEM_MONITOR;
+const u32 APP_FILES = WINDOW_APP_FILE_MANAGER;
+const u32 APP_NANO = WINDOW_APP_NANO;
+
+struct Window {
+    bool used;
+    u32 application;
+    u32 x, y, width, height;
+    u32 selected, offset, entry_count;
+    char title[48];
+    char input[96];
+    u32 input_length;
+    char result[64];
+    char status[64];
+    FilesystemEntry entries[FILE_LIMIT];
+};
+
+Window windows[WINDOW_LIMIT];
+u32 window_count = 0;
+i32 focused_window = -1;
+i32 dragging_window = -1;
+i32 drag_offset_x = 0;
+i32 drag_offset_y = 0;
+u8 previous_buttons = 0;
+
+void copy_text(char* destination, u32 capacity, const char* source) {
+    if (!destination || !capacity) return;
+    u32 i = 0;
+    while (source && source[i] && i + 1u < capacity) {
+        destination[i] = source[i];
+        ++i;
+    }
+    destination[i] = '\0';
+}
+
+void append_text(char* destination, u32 capacity, const char* source) {
+    if (!destination || !capacity || !source) return;
+    u32 length = 0;
+    while (length < capacity && destination[length]) ++length;
+    if (length >= capacity) return;
+    u32 i = 0;
+    while (source[i] && length + 1u < capacity) destination[length++] = source[i++];
+    destination[length] = '\0';
+}
+
+void number_text(u32 value, char* output, u32 capacity) {
+    if (!capacity) return;
+    char reverse[11];
+    u32 count = 0;
+    do {
+        reverse[count++] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value && count < sizeof(reverse));
+    u32 out = 0;
+    while (count && out + 1u < capacity) output[out++] = reverse[--count];
+    output[out] = '\0';
+}
+
+void signed_text(i32 value, char* output, u32 capacity) {
+    if (!capacity) return;
+    if (value >= 0) {
+        number_text((u32)value, output, capacity);
+        return;
+    }
+    output[0] = '-';
+    if (capacity == 1u) return;
+    const u32 magnitude = (u32)(-(value + 1)) + 1u;
+    char digits[12];
+    number_text(magnitude, digits, sizeof(digits));
+    copy_text(output + 1u, capacity - 1u, digits);
+}
+
+void draw_text(u32 x, u32 y, const char* text, u32 color = 0xD6EAF8u) {
+    console_gui_draw_text(x, y, text, color);
+}
+
+void draw_number(u32 x, u32 y, u32 value, u32 color = 0xD6EAF8u) {
+    char text[12];
+    number_text(value, text, sizeof(text));
+    draw_text(x, y, text, color);
+}
+
+void draw_bar(u32 x, u32 y, u32 width, u32 percent, u32 color) {
+    if (percent > 100u) percent = 100u;
+    console_gui_fill_rect(x, y, width, 9u, 0x172B3Du);
+    console_gui_fill_rect(x, y, (width * percent) / 100u, 9u, color);
+}
+
+struct ExpressionParser {
+    const char* cursor;
+    bool valid;
+};
+
+void skip_spaces(ExpressionParser& parser) {
+    while (*parser.cursor == ' ' || *parser.cursor == '\t') ++parser.cursor;
+}
+
+bool checked_add(i32 left, i32 right, i32* output) {
+    if ((right > 0 && left > 2147483647 - right) ||
+        (right < 0 && left < (-2147483647 - 1) - right)) return false;
+    *output = left + right;
+    return true;
+}
+
+bool checked_subtract(i32 left, i32 right, i32* output) {
+    if ((right > 0 && left < (-2147483647 - 1) + right) ||
+        (right < 0 && left > 2147483647 + right)) return false;
+    *output = left - right;
+    return true;
+}
+
+bool checked_multiply(i32 left, i32 right, i32* output) {
+    if (left == 0 || right == 0) {
+        *output = 0;
+        return true;
+    }
+    const bool negative = (left < 0) != (right < 0);
+    const u32 a = left < 0 ? (u32)(-(left + 1)) + 1u : (u32)left;
+    const u32 b = right < 0 ? (u32)(-(right + 1)) + 1u : (u32)right;
+    const u32 limit = negative ? 2147483648u : 2147483647u;
+    if (a && b > limit / a) return false;
+    const u32 product = a * b;
+    if (negative) {
+        *output = product == 2147483648u ? (-2147483647 - 1) : -(i32)product;
+    } else {
+        *output = (i32)product;
+    }
+    return true;
+}
+
+i32 parse_expression(ExpressionParser& parser);
+
+i32 parse_primary(ExpressionParser& parser) {
+    skip_spaces(parser);
+    bool negative = false;
+    if (*parser.cursor == '+' || *parser.cursor == '-') {
+        negative = *parser.cursor == '-';
+        ++parser.cursor;
+        skip_spaces(parser);
+    }
+
+    if (*parser.cursor == '(') {
+        ++parser.cursor;
+        const i32 value = parse_expression(parser);
+        skip_spaces(parser);
+        if (*parser.cursor != ')') parser.valid = false;
+        else ++parser.cursor;
+        if (negative && value == (-2147483647 - 1)) {
+            parser.valid = false;
+            return 0;
+        }
+        return negative ? -value : value;
+    }
+
+    if (*parser.cursor < '0' || *parser.cursor > '9') {
+        parser.valid = false;
+        return 0;
+    }
+
+    const u32 limit = negative ? 2147483648u : 2147483647u;
+    u32 value = 0;
+    while (*parser.cursor >= '0' && *parser.cursor <= '9') {
+        const u32 digit = (u32)(*parser.cursor - '0');
+        if (value > (limit - digit) / 10u) {
+            parser.valid = false;
+            return 0;
+        }
+        value = value * 10u + digit;
+        ++parser.cursor;
+    }
+    if (negative) {
+        return value == 2147483648u ? (-2147483647 - 1) : -(i32)value;
+    }
+    return (i32)value;
+}
+
+i32 parse_term(ExpressionParser& parser) {
+    i32 value = parse_primary(parser);
+    while (parser.valid) {
+        skip_spaces(parser);
+        const char operation = *parser.cursor;
+        if (operation != '*' && operation != '/') break;
+        ++parser.cursor;
+        const i32 right = parse_primary(parser);
+        if (!parser.valid) return 0;
+        i32 next = 0;
+        if (operation == '/') {
+            if (!right || (value == (-2147483647 - 1) && right == -1)) {
+                parser.valid = false;
+                return 0;
+            }
+            next = value / right;
+        } else if (!checked_multiply(value, right, &next)) {
+            parser.valid = false;
+            return 0;
+        }
+        value = next;
+    }
+    return value;
+}
+
+i32 parse_expression(ExpressionParser& parser) {
+    i32 value = parse_term(parser);
+    while (parser.valid) {
+        skip_spaces(parser);
+        const char operation = *parser.cursor;
+        if (operation != '+' && operation != '-') break;
+        ++parser.cursor;
+        const i32 right = parse_term(parser);
+        if (!parser.valid) return 0;
+        i32 next = 0;
+        const bool success = operation == '+' ?
+            checked_add(value, right, &next) :
+            checked_subtract(value, right, &next);
+        if (!success) {
+            parser.valid = false;
+            return 0;
+        }
+        value = next;
+    }
+    return value;
+}
+
+void calculate(Window& window) {
+    if (!window.input_length) {
+        copy_text(window.result, sizeof(window.result), "Enter an expression first.");
+        return;
+    }
+    ExpressionParser parser = {window.input, true};
+    const long long value = parse_expression(parser);
+    skip_spaces(parser);
+    if (!parser.valid || *parser.cursor) {
+        copy_text(window.result, sizeof(window.result), "Error: invalid expression.");
+        return;
+    }
+    char number[16];
+    signed_text((i32)value, number, sizeof(number));
+    copy_text(window.result, sizeof(window.result), "Result: ");
+    append_text(window.result, sizeof(window.result), number);
+}
+
+void refresh_files(Window& window) {
+    window.entry_count = filesystem_list_entries(window.entries, FILE_LIMIT);
+    if (window.selected >= window.entry_count) {
+        window.selected = window.entry_count ? window.entry_count - 1u : 0u;
+    }
+    if (window.offset > window.selected) window.offset = window.selected;
+    if (window.selected >= window.offset + 7u) window.offset = window.selected - 6u;
+}
+
+bool close_window(u32 index) {
+    if (index >= window_count) return false;
+    if (windows[index].application == APP_NANO && !editor_gui_request_close()) {
+        return false;
+    }
+    if (windows[index].application == APP_NANO) editor_gui_close();
+    for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
+    --window_count;
+    windows[window_count] = {};
+    if (!window_count) {
+        focused_window = -1;
+    } else if (focused_window == (i32)index || focused_window >= (i32)window_count) {
+        focused_window = (i32)window_count - 1;
+    } else if (focused_window > (i32)index) {
+        --focused_window;
+    }
+    if (dragging_window == (i32)index) dragging_window = -1;
+    else if (dragging_window > (i32)index) --dragging_window;
+    return true;
+}
+
+void raise_window(u32 index) {
+    if (index >= window_count || index + 1u == window_count) {
+        focused_window = (i32)index;
+        return;
+    }
+    Window selected = windows[index];
+    for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
+    windows[window_count - 1u] = selected;
+    if (dragging_window == (i32)index) dragging_window = (i32)window_count - 1;
+    else if (dragging_window > (i32)index) --dragging_window;
+    focused_window = (i32)window_count - 1;
+}
+
+void draw_task_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
+    draw_text(x, y, "RUNNING PROCESSES", 0x77D4FFu);
+    draw_text(x, y + 20u, "PID       STATE       PROGRAM", 0x83AFC9u);
+    const u32 count = process_count();
+    draw_text(x + width - 115u, y, "Total:", 0x83AFC9u);
+    draw_number(x + width - 62u, y, count, 0xF0F8FFu);
+
+    for (u32 row = 0; row < 7u; ++row) {
+        const u32 index = window.offset + row;
+        const u32 row_y = y + 42u + row * 22u;
+        ProcessInfo info = {};
+        if (!process_get_info(index, &info)) break;
+        if (window.selected == index) {
+            console_gui_fill_rect(x - 4u, row_y - 3u, width - 4u, 19u, 0x173A57u);
+        }
+        draw_number(x, row_y, info.pid, 0xE7F4FFu);
+        const char* state = info.state == 1u ? "READY" :
+            info.state == 2u ? "RUNNING" :
+            info.state == 3u ? "BLOCKED" : "EXITED";
+        draw_text(x + 78u, row_y, state, info.state == 2u ? 0x8BE0A8u : 0xA8C6D8u);
+        draw_text(x + 170u, row_y, info.name, 0xD6EAF8u);
+    }
+    if (window.status[0]) draw_text(x, y + height - 46u, window.status, 0xFFD27Au);
+    draw_text(x, y + height - 26u, "Up/Down Select   K Stop selected   R Refresh", 0x8CB8D4u);
+}
+
+void draw_calculator(Window& window, u32 x, u32 y, u32 width, u32 height) {
+    draw_text(x, y, "INTEGER EXPRESSION", 0x77D4FFu);
+    console_gui_fill_rect(x - 3u, y + 26u, width - 2u, 39u, 0x102B43u);
+    draw_text(x + 7u, y + 38u, window.input_length ? window.input : "_", 0xF1FAFFu);
+    draw_text(x, y + 82u, window.result, 0x9CE6B4u);
+    draw_text(x, y + 125u, "Examples: 12+4*3   (80-20)/5", 0xA5C4D8u);
+    draw_text(x, y + height - 23u, "Type numbers and + - * / ( )   Enter =   C Clear", 0x8CB8D4u);
+}
+
+void draw_system_monitor(u32 x, u32 y, u32 width, u32 height) {
+    const u32 total = memory_total_pages();
+    const u32 free_pages = memory_free_pages();
+    const u32 used = memory_used_pages();
+    const u32 heap_reserved = memory_heap_reserved_bytes();
+    const u32 heap_used = memory_heap_used_bytes();
+    const u32 uptime = service_uptime_seconds();
+    const u32 processes = process_count();
+    const u32 percent = total ? (used * 100u) / total : 0u;
+    const u32 heap_percent = heap_reserved ? (heap_used * 100u) / heap_reserved : 0u;
+
+    draw_text(x, y, "MEMORY", 0x77D4FFu);
+    draw_text(x, y + 24u, "Physical pages used", 0xA9C6DAu);
+    draw_number(x + width - 90u, y + 24u, percent, 0xF0F8FFu);
+    draw_text(x + width - 64u, y + 24u, "%", 0xF0F8FFu);
+    draw_bar(x, y + 45u, width - 10u, percent, 0x41BDEB);
+
+    draw_text(x, y + 70u, "Total pages:", 0xA9C6DAu);
+    draw_number(x + 112u, y + 70u, total, 0xF0F8FFu);
+    draw_text(x + 220u, y + 70u, "Free:", 0xA9C6DAu);
+    draw_number(x + 265u, y + 70u, free_pages, 0x9CE6B4u);
+    draw_text(x, y + 91u, "Used:", 0xA9C6DAu);
+    draw_number(x + 52u, y + 91u, used, 0xF0F8FFu);
+    draw_text(x + 150u, y + 91u, "RAM MiB:", 0xA9C6DAu);
+    draw_number(x + 230u, y + 91u, total / 256u, 0xF0F8FFu);
+
+    draw_text(x, y + 132u, "KERNEL HEAP", 0x77D4FFu);
+    draw_bar(x, y + 155u, width - 10u, heap_percent, 0x7BCB9Fu);
+    draw_text(x, y + 174u, "Used bytes:", 0xA9C6DAu);
+    draw_number(x + 100u, y + 174u, heap_used, 0xF0F8FFu);
+    draw_text(x + 220u, y + 174u, "Reserved:", 0xA9C6DAu);
+    draw_number(x + 292u, y + 174u, heap_reserved, 0xF0F8FFu);
+
+    draw_text(x, y + 213u, "SYSTEM", 0x77D4FFu);
+    draw_text(x, y + 237u, "Uptime seconds:", 0xA9C6DAu);
+    draw_number(x + 135u, y + 237u, uptime, 0xF0F8FFu);
+    draw_text(x + 220u, y + 237u, "Processes:", 0xA9C6DAu);
+    draw_number(x + 305u, y + 237u, processes, 0xF0F8FFu);
+    draw_text(x, y + height - 23u, "Offline mode   |   Values refresh when the window redraws", 0x8CB8D4u);
+}
+
+void draw_file_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
+    draw_text(x, y, "LOCATION", 0x77D4FFu);
+    draw_text(x + 82u, y, filesystem_current_path(), 0xF0F8FFu);
+    draw_text(x, y + 23u, "NAME", 0x83AFC9u);
+    draw_text(x + width - 95u, y + 23u, "SIZE", 0x83AFC9u);
+
+    for (u32 row = 0; row < 7u; ++row) {
+        const u32 index = window.offset + row;
+        if (index >= window.entry_count) break;
+        const u32 row_y = y + 47u + row * 22u;
+        FilesystemEntry& entry = window.entries[index];
+        if (window.selected == index) {
+            console_gui_fill_rect(x - 4u, row_y - 3u, width - 4u, 19u, 0x173A57u);
+        }
+        draw_text(x, row_y, entry.is_directory ? "[DIR]" : "FILE",
+            entry.is_directory ? 0x8BE0A8u : 0xA8C6D8u);
+        draw_text(x + 52u, row_y, entry.name, 0xE1F1FBu);
+        if (!entry.is_directory) draw_number(x + width - 90u, row_y, entry.size, 0x9BBBD0u);
+    }
+    if (!window.entry_count) draw_text(x, y + 54u, "This directory is empty.", 0xA9C6DAu);
+    draw_text(x, y + height - 25u, "Up/Down Select   Enter Open   Backspace Parent   R Refresh", 0x8CB8D4u);
+    if (window.status[0]) draw_text(x, y + height - 45u, window.status, 0xFFD27Au);
+}
+
+void draw_window(Window& window, bool focused) {
+    const u32 x = window.x;
+    const u32 y = window.y;
+    const u32 width = window.width;
+    const u32 height = window.height;
+    const u32 border = focused ? 0x49B9F0u : 0x315B78u;
+
+    console_gui_fill_rect(x - 3u, y - 3u, width + 6u, height + 6u, 0x020914u);
+    console_gui_fill_rect(x, y, width, height, 0x081725u);
+    console_gui_fill_rect(x, y, width, 28u, focused ? 0x17496Fu : 0x18364Fu);
+    console_gui_fill_rect(x, y, width, 2u, border);
+    console_gui_fill_rect(x, y + height - 2u, width, 2u, border);
+    console_gui_fill_rect(x, y, 2u, height, border);
+    console_gui_fill_rect(x + width - 2u, y, 2u, height, border);
+    draw_text(x + 10u, y + 8u, window.title, 0xE5F5FFu);
+
+    const u32 close_x = x + width - 25u;
+    console_gui_fill_rect(close_x, y + 5u, 18u, 18u, 0xA83D50u);
+    draw_text(close_x + 5u, y + 8u, "X", 0xFFFFFFu);
+
+    const u32 content_x = x + 14u;
+    const u32 content_y = y + 41u;
+    const u32 content_width = width - 28u;
+    const u32 content_height = height - 54u;
+
+    if (window.application == APP_TASK) {
+        draw_task_manager(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_CALC) {
+        draw_calculator(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_MONITOR) {
+        draw_system_monitor(content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_FILES) {
+        draw_file_manager(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_NANO) {
+        editor_gui_draw(content_x, content_y, content_width, content_height);
+    }
+}
+
+bool point_inside(const Window& window, u32 x, u32 y) {
+    return x >= window.x && y >= window.y &&
+        x < window.x + window.width && y < window.y + window.height;
+}
+}
+
+void window_manager_init() {
+    for (u32 i = 0; i < WINDOW_LIMIT; ++i) windows[i] = {};
+    window_count = 0;
+    focused_window = -1;
+    dragging_window = -1;
+    previous_buttons = 0;
+}
+
+bool window_open_app(WindowApplication application, const char* argument) {
+    if (!console_gui_available()) {
+        console_write_line("GUI apps need a supported framebuffer; VGA text mode is active.");
+        return false;
+    }
+    if (application == WINDOW_APP_FILE_MANAGER && !filesystem_ready()) {
+        console_write_line("File Manager: no FAT32 volume is mounted.");
+        return false;
+    }
+
+    if (application == WINDOW_APP_NANO) {
+        for (u32 i = 0; i < window_count; ++i) {
+            if (windows[i].application == APP_NANO) {
+                raise_window(i);
+                console_gui_redraw();
+                return true;
+            }
+        }
+        if (!editor_gui_open(argument && *argument ? argument : "UNTITLED.TXT")) {
+            console_write_line("Nano: file could not be opened or is too large.");
+            return false;
+        }
+    }
+
+    if (window_count >= WINDOW_LIMIT) {
+        if (application == WINDOW_APP_NANO) editor_gui_close();
+        console_write_line("Window Manager: the 8-window limit has been reached.");
+        return false;
+    }
+
+    Window& window = windows[window_count];
+    window = {};
+    window.used = true;
+    window.application = (u32)application;
+    const u32 screen_width = console_gui_screen_width();
+    const u32 screen_height = console_gui_screen_height();
+    window.width = (screen_width * 68u) / 100u;
+    window.height = (screen_height * 66u) / 100u;
+    if (window.width > 760u) window.width = 760u;
+    if (window.height > 560u) window.height = 560u;
+    if (window.width < 250u) window.width = screen_width > 24u ? screen_width - 24u : screen_width;
+    if (window.height < 190u) window.height = screen_height > 32u ? screen_height - 32u : screen_height;
+    const u32 span_x = screen_width > window.width ? screen_width - window.width : 0u;
+    const u32 span_y = screen_height > window.height ? screen_height - window.height : 0u;
+    window.x = span_x ? (span_x / 2u + ((window_count * 23u) % (span_x / 2u + 1u))) : 0u;
+    window.y = span_y ? (span_y / 2u + ((window_count * 19u) % (span_y / 2u + 1u))) : 0u;
+
+    if (application == WINDOW_APP_TASK_MANAGER) {
+        copy_text(window.title, sizeof(window.title), "Task Manager");
+    } else if (application == WINDOW_APP_CALCULATOR) {
+        copy_text(window.title, sizeof(window.title), "Calculator");
+        copy_text(window.result, sizeof(window.result), "Ready.");
+    } else if (application == WINDOW_APP_SYSTEM_MONITOR) {
+        copy_text(window.title, sizeof(window.title), "System Monitor");
+    } else if (application == WINDOW_APP_FILE_MANAGER) {
+        copy_text(window.title, sizeof(window.title), "File Manager");
+        refresh_files(window);
+    } else if (application == WINDOW_APP_NANO) {
+        copy_text(window.title, sizeof(window.title), "Nano Editor");
+        if (argument && *argument) {
+            append_text(window.title, sizeof(window.title), " - ");
+            append_text(window.title, sizeof(window.title), argument);
+        } else {
+            append_text(window.title, sizeof(window.title), " - UNTITLED.TXT");
+        }
+    }
+
+    ++window_count;
+    focused_window = (i32)window_count - 1;
+    console_gui_redraw();
+    return true;
+}
+
+void window_render_all() {
+    if (!console_gui_available()) return;
+    for (u32 i = 0; i < window_count; ++i) {
+        draw_window(windows[i], focused_window == (i32)i);
+    }
+}
+
+bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
+    const bool pressed = (buttons & 1u) != 0;
+    const bool just_pressed = pressed && (previous_buttons & 1u) == 0;
+    const bool was_dragging = dragging_window >= 0;
+
+    if (just_pressed) {
+        for (i32 i = (i32)window_count - 1; i >= 0; --i) {
+            Window& window = windows[(u32)i];
+            if (!point_inside(window, mouse_x, mouse_y)) continue;
+            raise_window((u32)i);
+            Window& top = windows[window_count - 1u];
+            const u32 close_x = top.x + top.width - 25u;
+            if (mouse_y < top.y + 28u && mouse_x >= close_x && mouse_x < close_x + 18u) {
+                (void)close_window(window_count - 1u);
+            } else if (mouse_y < top.y + 28u) {
+                dragging_window = (i32)window_count - 1;
+                drag_offset_x = (i32)mouse_x - (i32)top.x;
+                drag_offset_y = (i32)mouse_y - (i32)top.y;
+            }
+            previous_buttons = buttons;
+            return true;
+        }
+    }
+
+    if (dragging_window >= 0 && pressed) {
+        Window& window = windows[(u32)dragging_window];
+        i32 next_x = (i32)mouse_x - drag_offset_x;
+        i32 next_y = (i32)mouse_y - drag_offset_y;
+        const i32 max_x = (i32)console_gui_screen_width() - (i32)window.width;
+        const i32 max_y = (i32)console_gui_screen_height() - (i32)window.height;
+        if (next_x < 0) next_x = 0;
+        if (next_y < 0) next_y = 0;
+        if (next_x > max_x) next_x = max_x > 0 ? max_x : 0;
+        if (next_y > max_y) next_y = max_y > 0 ? max_y : 0;
+        window.x = (u32)next_x;
+        window.y = (u32)next_y;
+        previous_buttons = buttons;
+        return true;
+    }
+
+    if (!pressed && dragging_window >= 0) {
+        dragging_window = -1;
+    }
+    previous_buttons = buttons;
+
+    if (was_dragging) return true;
+    for (u32 i = 0; i < window_count; ++i) {
+        if (point_inside(windows[i], mouse_x, mouse_y)) return true;
+    }
+    return false;
+}
+
+bool window_handle_key(int key) {
+    if (focused_window < 0 || (u32)focused_window >= window_count) return false;
+    Window& window = windows[(u32)focused_window];
+
+    if (key == 27) {
+        focused_window = -1;
+        console_gui_redraw();
+        return true;
+    }
+
+    if (window.application == APP_TASK) {
+        if (key == KEY_UP && window.selected) --window.selected;
+        else if (key == KEY_DOWN && window.selected + 1u < process_count()) ++window.selected;
+        if (window.selected < window.offset) window.offset = window.selected;
+        if (window.selected >= window.offset + 7u) window.offset = window.selected - 6u;
+        else if (key == 'r' || key == 'R') {
+            if (window.selected >= process_count()) window.selected = process_count() ? process_count() - 1u : 0u;
+        } else if (key == 'k' || key == 'K') {
+            ProcessInfo info = {};
+            if (process_get_info(window.selected, &info)) {
+                if (!process_kill(info.pid)) copy_text(window.status, sizeof(window.status), "Selected process is running or cannot stop.");
+                else {
+                    process_reap();
+                    copy_text(window.status, sizeof(window.status), "Process stopped and resources released.");
+                    if (window.selected >= process_count() && window.selected) --window.selected;
+                }
+            }
+        }
+    } else if (window.application == APP_CALC) {
+        if (key == '\b') {
+            if (window.input_length) window.input[--window.input_length] = '\0';
+        } else if (key == '\n' || key == '=') {
+            calculate(window);
+        } else if (key == 'c' || key == 'C') {
+            window.input_length = 0;
+            window.input[0] = '\0';
+            copy_text(window.result, sizeof(window.result), "Cleared.");
+        } else if ((key >= '0' && key <= '9') || key == '+' || key == '-' ||
+                   key == '*' || key == '/' || key == '(' || key == ')' || key == ' ') {
+            if (window.input_length + 1u < sizeof(window.input)) {
+                window.input[window.input_length++] = (char)key;
+                window.input[window.input_length] = '\0';
+            }
+        }
+    } else if (window.application == APP_MONITOR) {
+        // The monitor reads live kernel counters whenever it is redrawn.
+    } else if (window.application == APP_FILES) {
+        if (key == KEY_UP && window.selected) --window.selected;
+        else if (key == KEY_DOWN && window.selected + 1u < window.entry_count) ++window.selected;
+        else if (key == 'r' || key == 'R') {
+            refresh_files(window);
+            window.status[0] = '\0';
+        } else if (key == '\b') {
+            if (filesystem_change_directory("..")) {
+                window.selected = window.offset = 0;
+                refresh_files(window);
+            }
+        } else if (key == '\n' && window.selected < window.entry_count) {
+            FilesystemEntry selected = window.entries[window.selected];
+            if (selected.is_directory) {
+                if (filesystem_change_directory(selected.name)) {
+                    window.selected = window.offset = 0;
+                    window.status[0] = '\0';
+                    refresh_files(window);
+                } else {
+                    copy_text(window.status, sizeof(window.status), "Cannot open this directory.");
+                }
+            } else {
+                (void)window_open_app(WINDOW_APP_NANO, selected.name);
+            }
+        }
+        if (window.selected < window.offset) window.offset = window.selected;
+        if (window.selected >= window.offset + 7u) window.offset = window.selected - 6u;
+    } else if (window.application == APP_NANO) {
+        editor_gui_key(key);
+        if (!editor_gui_is_active()) (void)close_window((u32)focused_window);
+    }
+
+    console_gui_redraw();
+    return true;
+}
+
+bool window_close_top() {
+    if (!window_count) return false;
+    if (focused_window >= 0 && (u32)focused_window < window_count) {
+        return close_window((u32)focused_window);
+    }
+    return close_window(window_count - 1u);
+}
+
+void window_list() {
+    if (!window_count) {
+        console_write_line("No application windows are open.");
+        return;
+    }
+    console_write_line("OPEN WINDOWS");
+    for (u32 i = 0; i < window_count; ++i) {
+        console_write(i == (u32)focused_window ? "* " : "  ");
+        console_write_line(windows[i].title);
+    }
+}

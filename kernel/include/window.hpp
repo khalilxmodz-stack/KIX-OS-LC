@@ -1,0 +1,22 @@
+#ifndef KIX_WINDOW_HPP
+#define KIX_WINDOW_HPP
+
+#include "types.hpp"
+
+enum WindowApplication {
+    WINDOW_APP_TASK_MANAGER = 1,
+    WINDOW_APP_CALCULATOR,
+    WINDOW_APP_SYSTEM_MONITOR,
+    WINDOW_APP_FILE_MANAGER,
+    WINDOW_APP_NANO
+};
+
+void window_manager_init();
+bool window_open_app(WindowApplication application, const char* argument);
+void window_render_all();
+bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons);
+bool window_handle_key(int key);
+bool window_close_top();
+void window_list();
+
+#endif

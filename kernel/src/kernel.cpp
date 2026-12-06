@@ -9,6 +9,7 @@
 #include "service.hpp"
 #include "resource.hpp"
 #include "driver.hpp"
+#include "window.hpp"
 static const u32 MULTIBOOT_BOOTLOADER_MAGIC=0x2BADB002u;
 extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_init();
@@ -24,7 +25,8 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
   for(;;)asm volatile("cli; hlt");
  }
  console_enable_framebuffer(multiboot_info);
- console_write_line("KIX OS 0.19-dev");
+ window_manager_init();
+ console_write_line("KIX OS 0.20-dev");
  console_write_line("Offline-first lightweight x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");
@@ -43,7 +45,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_write_line("Keyboard and mouse: PS/2 keyboard, USB HID keyboard/mouse");
  if(filesystem_init()){console_write("FAT32: mounted via ");console_write_line(filesystem_device_name());}
  else{console_write_line("FAT32: no supported USB UHCI or ATA volume found.");console_write_line("Check USB controller type and FAT32 disk image.");}
- console_write_line("Terminal is the primary KIX OS interface.");
+ console_write_line("Terminal is the primary KIX OS interface; built-in application windows are available.");
  console_write_line("Type 'help' to begin.");console_write_line("");
  shell_run();
  for(;;)asm volatile("cli; hlt");
