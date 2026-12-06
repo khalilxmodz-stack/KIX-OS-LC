@@ -378,7 +378,7 @@ bool process_self_test(){
  asm volatile("int $0x80":"+a"(kernel_probe):"b"(0x58u):"memory","cc");
  if(kernel_probe!=2u)return false;
  const u32 baseline=memory_free_pages();const u8 image[1]={0x90u};
- const u32 batch=8u,cycles=128u;
+ const u32 batch=8u,cycles=256u;
  ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0};
  for(u32 cycle=0;cycle<cycles;++cycle){
   u32 pids[8]={0},owners[8]={0};ProcessHandle handles[8]={0};
