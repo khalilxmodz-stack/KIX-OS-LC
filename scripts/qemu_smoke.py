@@ -286,6 +286,35 @@ type_command("kmod unload HELLO.KO")
 if not wait_for("HELLO MODULE: clean shutdown.", 5):
     raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\n" + log_text()[-7000:])
 
+# Launch every built-in GUI application from the terminal, verify the window
+# manager reports it, then close the complete window stack again.
+for app_command, app_title in (
+    ("taskmgr", "Task Manager"),
+    ("calc", "Calculator"),
+    ("monitor", "System Monitor"),
+    ("files", "File Manager"),
+    ("nano APPTEST.TXT", "Nano Editor"),
+):
+    title_count = count_marker(app_title)
+    type_command(app_command)
+    send_key("esc")
+    type_command("windows")
+    if not wait_for_new_marker(app_title, title_count, 5):
+        raise SystemExit(
+            "QEMU GUI smoke test: application window did not open: "
+            + app_title + "\\n" + log_text()[-7000:]
+        )
+
+for close_index in range(5):
+    if close_index:
+        send_key("esc")
+    type_command("close")
+
+type_command("windows")
+if not wait_for("No application windows are open.", 5):
+    raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
+print("QEMU GUI application open/close smoke test passed.")
+
 # Exercise USB block writes and read-back unless this is the isolated network run.
 if not usb_only:
     type_command("touch usbtest.txt")
@@ -358,33 +387,7 @@ type_command("pci")
 if not wait_for("VENDOR DEVICE", 4):
     raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
 
-# Launch every built-in GUI application from the terminal, verify the window
-# manager reports it, then close the complete window stack again.
-for app_command, app_title in (
-    ("taskmgr", "Task Manager"),
-    ("calc", "Calculator"),
-    ("monitor", "System Monitor"),
-    ("files", "File Manager"),
-    ("nano APPTEST.TXT", "Nano Editor"),
-):
-    title_count = count_marker(app_title)
-    type_command(app_command)
-    send_key("esc")
-    type_command("windows")
-    if not wait_for_new_marker(app_title, title_count, 5):
-        raise SystemExit(
-            "QEMU GUI smoke test: application window did not open: "
-            + app_title + "\\n" + log_text()[-7000:]
-        )
 
-for close_index in range(5):
-    if close_index:
-        send_key("esc")
-    type_command("close")
-
-type_command("windows")
-if not wait_for("No application windows are open.", 5):
-    raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
 
     
 print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, GUI application window open/close" + (", USB storage" if not usb_only else "") + (", USB HID and hot-plug" if expect_hid else "") + ".")
