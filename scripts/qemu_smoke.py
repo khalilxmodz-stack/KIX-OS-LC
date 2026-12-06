@@ -359,5 +359,5 @@ if not wait_for("VENDOR DEVICE", 4):
     raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
 
     
-print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI" + (", USB storage" if not network_only else "") + (", USB HID and hot-plug" if expect_hid else "") + ".")
+print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI" + (", USB storage" if not usb_only else "") + (", USB HID and hot-plug" if expect_hid else "") + ".")
 sock.close()
