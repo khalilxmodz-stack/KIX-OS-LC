@@ -2,6 +2,7 @@
 #define KIX_E1000_HPP
 #include "types.hpp"
 bool e1000_init();
+bool e1000_shutdown();
 bool e1000_ready();
 bool e1000_send(const u8* frame,u32 length);
 void e1000_poll();

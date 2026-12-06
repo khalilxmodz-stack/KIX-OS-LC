@@ -90,6 +90,17 @@ bool e1000_init(){
  reg_write(RCTL,0x04008002u);
  ready=true;console_write_line("Intel PRO/1000 e1000: 82540EM-compatible adapter ready (polling mode).");return true;
 }
+bool e1000_shutdown(){
+ if(!mmio_base){ready=false;rx_ring=tx_ring=rx_buffers=tx_buffers=0;return true;}
+ // Stop both DMA engines and mask device interrupts before resetting.
+ ready=false;
+ reg_write(RCTL,0u);reg_write(TCTL,0u);reg_write(IMC,0xFFFFFFFFu);
+ if(!reset_device())return false;
+ // Reset completion guarantees the controller no longer accesses DMA buffers.
+ rx_ring=tx_ring=rx_buffers=tx_buffers=0;
+ mmio_base=0;rx_index=tx_index=0;
+ return true;
+}
 bool e1000_ready(){return ready;}
 const u8* e1000_mac(){return ready?mac_address:0;}
 u32 e1000_rx_packets(){return rx_packets;}u32 e1000_rx_errors(){return rx_errors;}
