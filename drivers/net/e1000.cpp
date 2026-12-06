@@ -32,6 +32,10 @@ void release_dma(){
  if(rx_buffers)driver_resource_free_pages(rx_buffers,RX_COUNT);if(tx_buffers)driver_resource_free_pages(tx_buffers,TX_COUNT);
  rx_ring=tx_ring=rx_buffers=tx_buffers=0;
 }
+void release_mmio(){
+ if(!mmio_base)return;
+ if(driver_resource_unmap_mmio(mmio_base,0x20000u))mmio_base=0;
+}
 bool allocate_dma(){
  rx_ring=driver_resource_alloc_pages(1);tx_ring=driver_resource_alloc_pages(1);
  rx_buffers=driver_resource_alloc_pages(RX_COUNT);tx_buffers=driver_resource_alloc_pages(TX_COUNT);
@@ -61,8 +65,8 @@ bool e1000_init(){
  if(!physical_base||!driver_resource_map_mmio(physical_base,0x20000u,&mmio_base))return false;
  const u16 command=(u16)pci_config_read32(&device,0x04u);
  pci_config_write16(&device,0x04u,(u16)(command|0x0006u));
- if(!reset_device()){mmio_base=0;console_write_line("Intel e1000: reset timed out.");return false;}
- if(!allocate_dma()){mmio_base=0;console_write_line("Intel e1000: DMA allocation failed.");return false;}
+ if(!reset_device()){release_mmio();console_write_line("Intel e1000: reset timed out.");return false;}
+ if(!allocate_dma()){release_mmio();console_write_line("Intel e1000: DMA allocation failed.");return false;}
  const u32 low=reg_read(RAL),high=reg_read(RAH);
  mac_address[0]=(u8)low;mac_address[1]=(u8)(low>>8);mac_address[2]=(u8)(low>>16);mac_address[3]=(u8)(low>>24);
  mac_address[4]=(u8)high;mac_address[5]=(u8)(high>>8);
@@ -74,7 +78,7 @@ bool e1000_init(){
   console_write(" STATUS=");print_number(reg_read(STATUS));
   console_write(" RAL=");print_number(low);
   console_write(" RAH=");print_number(high);console_write_line("");
-  release_dma();mmio_base=0;console_write_line("Intel e1000: MAC registers returned zero.");return false;
+  release_dma();release_mmio();console_write_line("Intel e1000: MAC registers returned zero.");return false;
  }
  for(u32 i=0;i<RX_COUNT;++i){volatile RxDescriptor& d=rx_desc()[i];d.address_low=rx_buffers+i*4096u;d.address_high=0;d.length=d.checksum=d.special=0;d.status=d.errors=0;}
  for(u32 i=0;i<TX_COUNT;++i){volatile TxDescriptor& d=tx_desc()[i];d.address_low=tx_buffers+i*4096u;d.address_high=0;d.length=0;d.checksum_offset=d.command=d.checksum_start=0;d.status=1;d.special=0;}
