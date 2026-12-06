@@ -5,6 +5,7 @@
 
 bool filesystem_init();
 bool filesystem_ready();
+void filesystem_unmount();
 void filesystem_list(const char* path);
 bool filesystem_change_directory(const char* path);
 bool filesystem_make_directory(const char* path);

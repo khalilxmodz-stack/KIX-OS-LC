@@ -665,6 +665,16 @@ bool filesystem_ready() {
     return mounted;
 }
 
+void filesystem_unmount() {
+    mounted = false;
+    fat_mirroring = true;
+    active_fat_index = 0;
+    fat_start = fat_sectors = data_start = root_cluster = 0;
+    cluster_count = sectors_per_cluster = fat_count = current_cluster = 0;
+    current_path[0] = '/';
+    current_path[1] = '\0';
+}
+
 void filesystem_list(const char* path) {
     if (!mounted) {
         console_write_line("FAT32: no mounted volume.");
