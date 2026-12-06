@@ -48,7 +48,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/console.o" "$BUILD_DIR/keyboard.o" "$BUILD_DIR/commands.o" \
     "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" \
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/resource.o" "$BUILD_DIR/process.o" \
-    "$BUILD_DIR/service.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" \\
+    "$BUILD_DIR/service.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" \
     "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
     "$BUILD_DIR/nano.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
