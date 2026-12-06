@@ -38,6 +38,7 @@ void print_help(){
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
  console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
  console_write_line("  restest           Test resource references, stale handles, teardown, faults and preemption");
+ console_write_line("  pmmtest           Test physical allocator failure injection and atomic rollback");
  console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
  console_write_line("  uptime            Show uptime service time");
  console_write_line("  net info          Show network adapter and IPv4 settings");
@@ -109,6 +110,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"mem"))print_memory();
  else if(text_equals(line,"vmtest"))console_write_line(paging_self_test()?"Paging self-test: PASS":"Paging self-test: FAIL");
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
+ else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
  else if(text_equals(line,"ls")){if(!filesystem_ready())console_write_line("ls: no FAT32 volume mounted.");else filesystem_list(args);}
  else if(text_equals(line,"cd")){if(!filesystem_ready())console_write_line("cd: no FAT32 volume mounted.");else if(!filesystem_change_directory(args))console_write_line("cd: directory not found.");}

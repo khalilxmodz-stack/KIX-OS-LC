@@ -117,8 +117,12 @@ type_command("mem")
 if not wait_for("Total managed pages:", 4) or not wait_for("Heap reserved bytes:", 4):
     raise SystemExit("QEMU smoke test: physical memory and heap diagnostics failed\\n" + log_text()[-6000:])
 
+type_command("pmmtest")
+if not wait_for("PMM fault-injection self-test: PASS", 6):
+    raise SystemExit("QEMU PMM test: allocation/free fault injection or rollback failed\\n" + log_text()[-7000:])
+
 type_command("vmtest")
-if not wait_for("Paging self-test: PASS", 6):
+if not wait_for("Paging self-test: PASS", 8):
     raise SystemExit("QEMU smoke test: paging and process-isolation self-test failed\\n" + log_text()[-7000:])
 
 type_command("restest")

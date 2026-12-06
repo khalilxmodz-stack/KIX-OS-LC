@@ -92,6 +92,7 @@ bool paging_destroy_address_space(AddressSpace* s){
     if(active_directory==directory)paging_switch(paging_kernel_directory());
     if(active_directory==directory)return false;
     const u32* pd=(const u32*)directory;
+    u32 release_frames[257];u32 release_count=0;
     // Hardware updates Accessed on every present PDE and Dirty on large-page PDEs.
     const u32 hardware_large_page_bits=0x60u,hardware_table_accessed_bit=0x20u;
     for(u32 i=0;i<256u;++i)
@@ -105,6 +106,7 @@ bool paging_destroy_address_space(AddressSpace* s){
            (entry&(PAGE_PRESENT|PAGE_USER))!=(PAGE_PRESENT|PAGE_USER)||(entry&PAGE_LARGE)||
            (entry&0xFFFFF000u)!=table)return false;
         for(u32 prior=0;prior<slot;++prior)if(s->tables[prior]==table)return false;
+        release_frames[release_count++]=table;
         const u32* pt=(const u32*)table;
         for(u32 index=0;index<1024u;++index){
             const u32 pte=pt[index];
@@ -113,12 +115,9 @@ bool paging_destroy_address_space(AddressSpace* s){
                !pmm_page_is_user_owned(pte&0xFFFFF000u,s->owner))return false;
         }
     }
-    for(u32 slot=0;slot<256u;++slot){
-        const u32 table=s->tables[slot];
-        if(table&&!pmm_free_pages(table,1u))return false;
-        s->tables[slot]=0;
-    }
-    if(!pmm_free_pages(directory,1u))return false;
+    release_frames[release_count++]=directory;
+    if(!pmm_free_frames(release_frames,release_count))return false;
+    for(u32 slot=0;slot<256u;++slot)s->tables[slot]=0;
     s->directory=0;s->owner=0;return true;
 }
 bool paging_map_user_flags(AddressSpace* s,u32 va,u32 pa,bool writable){
@@ -263,6 +262,13 @@ bool paging_self_test(){
        paging_map_user_flags(&first_space,first_va+2u*PAGE_SIZE,0x00001000u,true)||
        paging_map_user_flags(&first_space,first_va+2u*PAGE_SIZE,0xC0000000u,true)||
        first_space.tables[0])goto cleanup;
+    {
+        const u32 free_before=memory_free_pages();
+        pmm_test_inject_failure(PMM_FAULT_ALLOC,0u);
+        if(paging_map_user_flags(&first_space,first_va+2u*PAGE_SIZE,frames[0],true)||
+           first_space.tables[0]||((u32*)first_space.directory)[USER_FIRST_PDE]||memory_free_pages()!=free_before)goto cleanup;
+        pmm_test_clear_failures();
+    }
     if(paging_map_user_flags(&second_space,first_va+PAGE_SIZE,frames[1],true))goto cleanup;
     pmm_free_pages(frames[0],1u);
     if(!pmm_page_is_allocated(frames[0])||pmm_page_user_owner(frames[0])!=owner_a)goto cleanup;
@@ -294,11 +300,43 @@ bool paging_self_test(){
     if(!paging_unmap_user(&first_space,first_va+PAGE_SIZE,0))goto cleanup;
     mapped[1]=false;
     if(first_space.tables[0]||pmm_page_is_allocated(first_table))goto cleanup;
+    {
+        const u32 free_before=memory_free_pages();
+        pmm_test_inject_failure(PMM_FAULT_FREE,0u);
+        if(paging_unmap_user(&second_space,first_va,0)||
+           !paging_user_access(&second_space,first_va)||memory_free_pages()!=free_before)goto cleanup;
+        pmm_test_clear_failures();
+    }
     if(!paging_unmap_user(&second_space,first_va,0))goto cleanup;
     mapped[2]=false;
     if(second_space.tables[0]||pmm_page_is_allocated(second_table))goto cleanup;
+    {
+        const u32 owner_c=0x000001FCu;AddressSpace transactional={};u32 owned[2]={0,0};
+        if(!paging_create_address_space(&transactional,owner_c))goto cleanup;
+        owned[0]=pmm_alloc_user_pages(owner_c,1u);owned[1]=pmm_alloc_user_pages(owner_c,1u);
+        if(!owned[0]||!owned[1]||!paging_map_user(&transactional,first_va,owned[0])||
+           !paging_map_user(&transactional,first_va+0x00400000u,owned[1])){
+            pmm_test_clear_failures();
+            if(transactional.directory)paging_destroy_address_space(&transactional);
+            pmm_free_user_pages_by_owner(owner_c);goto cleanup;
+        }
+        const u32 saved_directory=transactional.directory,saved_table0=transactional.tables[0],saved_table1=transactional.tables[1];
+        const u32 free_before=memory_free_pages();
+        pmm_test_inject_failure(PMM_FAULT_FREE,0u);
+        if(paging_destroy_address_space(&transactional)||transactional.directory!=saved_directory||
+           transactional.tables[0]!=saved_table0||transactional.tables[1]!=saved_table1||
+           !pmm_page_is_allocated(saved_directory)||!pmm_page_is_allocated(saved_table0)||
+           !pmm_page_is_allocated(saved_table1)||memory_free_pages()!=free_before){
+            pmm_test_clear_failures();goto cleanup;
+        }
+        pmm_test_clear_failures();
+        if(!paging_destroy_address_space(&transactional)||transactional.directory||
+           transactional.tables[0]||transactional.tables[1])goto cleanup;
+        if(pmm_free_user_pages_by_owner(owner_c)!=2u||!pmm_user_owner_is_clean(owner_c))goto cleanup;
+    }
     passed=true;
 cleanup:
+    pmm_test_clear_failures();
     if(mapped[0])paging_unmap_user(&first_space,first_va,0);
     if(mapped[1])paging_unmap_user(&first_space,first_va+PAGE_SIZE,0);
     if(mapped[2])paging_unmap_user(&second_space,first_va,0);
