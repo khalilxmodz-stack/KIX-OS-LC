@@ -350,10 +350,11 @@ void pmm_test_clear_failures(){
 bool memory_self_test(){
  pmm_test_clear_failures();
  const u32 baseline=memory_free_pages();
+ u32 kernel=0;
  pmm_test_inject_failure(PMM_FAULT_ALLOC,0u);
  if(pmm_alloc_pages(1u)||memory_free_pages()!=baseline)goto failed;
  pmm_test_clear_failures();
- const u32 kernel=pmm_alloc_pages(2u);
+ kernel=pmm_alloc_pages(2u);
  if(!kernel||memory_free_pages()!=baseline-2u)goto failed;
  pmm_test_inject_failure(PMM_FAULT_FREE,0u);
  if(pmm_free_pages(kernel,2u)||!pmm_range_is_allocated(kernel,2u)||memory_free_pages()!=baseline-2u)goto failed;
