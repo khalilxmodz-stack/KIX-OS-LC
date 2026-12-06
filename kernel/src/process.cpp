@@ -381,9 +381,12 @@ bool process_self_test(){
    if(!p){identity_ok=false;continue;}
    handles[created]=p->handle;owners[created]=p->owner;
    if(!process_handle_is_valid(handles[created])||!owners[created]||
+      owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
       !pmm_user_owner_page_count(owners[created]))identity_ok=false;
    if(previous_handles[created]&&
-      (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])))identity_ok=false;
+      (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])||
+       pmm_user_owner_is_registered(previous_handles[created])||
+       pmm_user_owner_is_clean(previous_handles[created])))identity_ok=false;
    if(previous_pids[created]&&
       (pids[created]<=previous_pids[created]||process_kill(previous_pids[created])))identity_ok=false;
    for(u32 j=0;j<created;++j)if(owners[j]==owners[created])identity_ok=false;
