@@ -2,6 +2,11 @@
 #define KIX_PROCESS_HPP
 #include "types.hpp"
 #include "arch.hpp"
+typedef u32 ProcessHandle;
+enum ProcessAccessRights{
+    PROCESS_ACCESS_QUERY=1u,
+    PROCESS_ACCESS_TERMINATE=2u
+};
 void process_manager_init();
 u32 process_create(const char* name, const u8* image, u32 image_size, u32 memory_size, u32 entry_offset);
 void process_execute_all();
