@@ -337,6 +337,9 @@ void handle_file_prompt(Window& window, int key) {
             window.prompt[--window.prompt_length] = '\0';
         }
     } else if (key == '\n') {
+        if (window.prompt_mode == 2u) {
+            console_write_line("File Manager: folder creation requested.");
+        }
         if (!window.prompt_length) {
             copy_text(window.status, sizeof(window.status), "Enter a FAT 8.3 name.");
             window.prompt_mode = 0;
@@ -350,6 +353,11 @@ void handle_file_prompt(Window& window, int key) {
         window.prompt_mode = 0;
         window.prompt_length = 0;
         window.prompt[0] = '\0';
+        if (mode == 2u) {
+            console_write_line(created ?
+                "File Manager: folder creation succeeded." :
+                "File Manager: folder creation failed.");
+        }
         if (created) {
             refresh_files(window);
             select_entry_by_name(window, name);

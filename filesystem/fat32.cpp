@@ -837,17 +837,19 @@ bool filesystem_make_directory(const char* path) {
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
-        console_write_line("FAT32 touch: path or parent directory is invalid.");
+        console_write_line("FAT32 mkdir: path or parent directory is invalid.");
         return false;
     }
 
     FoundEntry existing;
     if (find_entry(parent, name, &existing)) {
+        console_write_line("FAT32 mkdir: entry already exists.");
         return false;
     }
 
     const u32 cluster = allocate_cluster();
     if (cluster == 0) {
+        console_write_line("FAT32 mkdir: no free cluster or allocation failed.");
         return false;
     }
 
@@ -871,8 +873,13 @@ bool filesystem_make_directory(const char* path) {
     write16(sector, 52u, (u16)(parent >> 16));
     write16(sector, 58u, (u16)parent);
 
-    if (!write_cluster_sector(cluster, 0, sector) ||
-        !add_entry(parent, name, 0x10u, cluster, 0)) {
+    if (!write_cluster_sector(cluster, 0, sector)) {
+        console_write_line("FAT32 mkdir: failed to initialize directory cluster.");
+        free_chain(cluster);
+        return false;
+    }
+    if (!add_entry(parent, name, 0x10u, cluster, 0)) {
+        console_write_line("FAT32 mkdir: failed to add parent directory entry.");
         free_chain(cluster);
         return false;
     }
