@@ -74,6 +74,17 @@ def type_command(text):
         time.sleep(0.12)
     sock.sendall(b"sendkey ret\n")
     time.sleep(0.3)
+    # Drain QEMU monitor acknowledgements so long scripted keyboard sessions
+    # cannot block the monitor socket after hundreds of sendkey commands.
+    previous_timeout = sock.gettimeout()
+    sock.settimeout(0.01)
+    try:
+        while sock.recv(4096):
+            pass
+    except (socket.timeout, OSError):
+        pass
+    finally:
+        sock.settimeout(previous_timeout)
 
 def wait_for(marker, seconds=8):
     end = time.monotonic() + seconds
@@ -298,12 +309,9 @@ if not usb_only:
     type_command("net udp 10.0.2.3 53 KIX")
     if not wait_for("UDP: datagram transmitted.", 8):
         raise SystemExit("QEMU smoke test: UDP datagram transmission failed\n" + log_text()[-5000:])
-    # The e1000 UDP path is smoke-tested independently. The RTL8139 run
-    # remains the TCP handshake regression test.
-    if "Intel PRO/1000 e1000" not in log_text():
-        type_command("net tcp connect 10.0.2.3 53")
-        if not wait_for("TCP: connection established.", 10):
-            raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
+    type_command("net tcp connect 10.0.2.3 53")
+    if not wait_for("TCP: connection established.", 10):
+        raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
     
-print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, DNS and UDP; TCP on RTL8139." if not usb_only else "."))
+print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, DNS, UDP and TCP." if not usb_only else "."))
 sock.close()
