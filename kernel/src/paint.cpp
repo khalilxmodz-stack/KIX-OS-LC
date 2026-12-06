@@ -20,6 +20,9 @@ u32 brush_size = 4;
 u32 selected_color = 0;
 u32 tool = 0;
 u32 last_x = 0, last_y = 0;
+u32 stroke_start_x = 0, stroke_start_y = 0;
+u32 preview_left = 0, preview_top = 0, preview_right = 0, preview_bottom = 0;
+bool preview_valid = false;
 char status[72];
 
 const u32 palette[8] = {
@@ -99,6 +102,19 @@ void stamp(i32 center_x, i32 center_y, u32* min_x, u32* min_y,
     }
 }
 
+void restore_canvas_region(u32 left, u32 top, u32 right, u32 bottom) {
+    if (right > CANVAS_WIDTH) right = CANVAS_WIDTH;
+    if (bottom > CANVAS_HEIGHT) bottom = CANVAS_HEIGHT;
+    for (u32 y = top; y < bottom; ++y) {
+        for (u32 x = left; x < right; ++x) {
+            const u32 offset = (y * CANVAS_WIDTH + x) * 3u;
+            canvas[offset] = undo_canvas[offset];
+            canvas[offset + 1u] = undo_canvas[offset + 1u];
+            canvas[offset + 2u] = undo_canvas[offset + 2u];
+        }
+    }
+}
+
 void draw_segment(u32 x0, u32 y0, u32 x1, u32 y1) {
     u32 min_x = CANVAS_WIDTH, min_y = CANVAS_HEIGHT;
     u32 max_x = 0, max_y = 0;
@@ -126,6 +142,46 @@ void draw_segment(u32 x0, u32 y0, u32 x1, u32 y1) {
         max_y = max_y + pad < CANVAS_HEIGHT ? max_y + pad : CANVAS_HEIGHT - 1u;
         blit_dirty(min_x, min_y, max_x + 1u, max_y + 1u);
     }
+}
+void draw_preview_shape(u32 end_x, u32 end_y) {
+    const u32 radius = brush_size / 2u + 1u;
+    const u32 new_left_base = stroke_start_x < end_x ? stroke_start_x : end_x;
+    const u32 new_top_base = stroke_start_y < end_y ? stroke_start_y : end_y;
+    const u32 new_right_base = stroke_start_x > end_x ? stroke_start_x : end_x;
+    const u32 new_bottom_base = stroke_start_y > end_y ? stroke_start_y : end_y;
+    const u32 new_left = new_left_base > radius ? new_left_base - radius : 0u;
+    const u32 new_top = new_top_base > radius ? new_top_base - radius : 0u;
+    const u32 new_right = new_right_base + radius + 1u < CANVAS_WIDTH ?
+        new_right_base + radius + 1u : CANVAS_WIDTH;
+    const u32 new_bottom = new_bottom_base + radius + 1u < CANVAS_HEIGHT ?
+        new_bottom_base + radius + 1u : CANVAS_HEIGHT;
+
+    u32 dirty_left = new_left, dirty_top = new_top;
+    u32 dirty_right = new_right, dirty_bottom = new_bottom;
+    if (preview_valid) {
+        if (preview_left < dirty_left) dirty_left = preview_left;
+        if (preview_top < dirty_top) dirty_top = preview_top;
+        if (preview_right > dirty_right) dirty_right = preview_right;
+        if (preview_bottom > dirty_bottom) dirty_bottom = preview_bottom;
+    }
+
+    restore_canvas_region(dirty_left, dirty_top, dirty_right, dirty_bottom);
+    blit_dirty(dirty_left, dirty_top, dirty_right, dirty_bottom);
+
+    if (tool == 2u) {
+        draw_segment(stroke_start_x, stroke_start_y, end_x, end_y);
+    } else if (tool == 3u) {
+        draw_segment(stroke_start_x, stroke_start_y, end_x, stroke_start_y);
+        draw_segment(end_x, stroke_start_y, end_x, end_y);
+        draw_segment(end_x, end_y, stroke_start_x, end_y);
+        draw_segment(stroke_start_x, end_y, stroke_start_x, stroke_start_y);
+    }
+
+    preview_left = new_left;
+    preview_top = new_top;
+    preview_right = new_right;
+    preview_bottom = new_bottom;
+    preview_valid = true;
 }
 
 bool save_bitmap() {
@@ -174,6 +230,7 @@ bool paint_app_open() {
     brush_size = 4u;
     tool = 0;
     undo_available = false;
+    preview_valid = false;
     canvas_x = canvas_y = 0;
     canvas_scale = 1u;
     set_status("New canvas. Ctrl+S saves ART.BMP.");
@@ -200,10 +257,13 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
 
     console_gui_fill_rect(x, y, width, height, 0x0B1A28u);
     console_gui_fill_rect(x, y, width, 21u, 0x163B58u);
-    console_gui_draw_text(x + 5u, y + 5u,
-        tool == 1u ? "ERASER" : "BRUSH", 0xC5E8FAu);
-    console_gui_draw_text(x + 83u, y + 5u, "B Brush  E Eraser  U Undo  [ ] Size", 0xA9C7D9u);
-    console_gui_draw_text(x + 365u, y + 5u, "1-8 Colors  C Clear  Ctrl+S Save", 0xA9C7D9u);
+    const char* tool_name = tool == 1u ? "ERASER" :
+        tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" : "BRUSH";
+    console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
+    console_gui_draw_text(x + 83u, y + 5u,
+        "B Brush  E Eraser  L Line  R Rect  U Undo  [ ] Size", 0xA9C7D9u);
+    console_gui_draw_text(x + 240u, y + 30u,
+        "C Clear   Ctrl+S Save", 0xA9C7D9u);
 
     for (u32 i = 0; i < 8u; ++i) {
         const u32 swatch_x = x + 5u + i * 27u;
@@ -235,6 +295,12 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == 'e' || key == 'E') {
         tool = 1u;
         set_status("Eraser selected.");
+    } else if (key == 'l' || key == 'L') {
+        tool = 2u;
+        set_status("Straight line tool selected.");
+    } else if (key == 'r' || key == 'R') {
+        tool = 3u;
+        set_status("Rectangle tool selected.");
     } else if (key == '[' || key == '-') {
         if (brush_size > 1u) --brush_size;
         set_status("Brush size decreased.");
@@ -252,6 +318,7 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == 'c' || key == 'C') {
         save_undo_snapshot();
         fill_canvas(0xFFFFFFFFu);
+        preview_valid = false;
         set_status("Canvas cleared.");
     } else if (key >= '1' && key <= '8') {
         selected_color = (u32)(key - '1');
@@ -288,20 +355,28 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
             const u32 py = (mouse_y - canvas_y) / canvas_scale;
             last_x = px;
             last_y = py;
+            stroke_start_x = px;
+            stroke_start_y = py;
+            preview_valid = false;
             drawing = true;
-            draw_segment(px, py, px, py);
+            if (tool == 2u || tool == 3u) draw_preview_shape(px, py);
+            else draw_segment(px, py, px, py);
             handled = true;
         }
     } else if (left && drawing && inside_canvas(mouse_x, mouse_y)) {
         const u32 px = (mouse_x - canvas_x) / canvas_scale;
         const u32 py = (mouse_y - canvas_y) / canvas_scale;
-        draw_segment(last_x, last_y, px, py);
+        if (tool == 2u || tool == 3u) draw_preview_shape(px, py);
+        else draw_segment(last_x, last_y, px, py);
         last_x = px;
         last_y = py;
         handled = true;
     }
 
-    if (!left && previous_left) drawing = false;
+    if (!left && previous_left) {
+        drawing = false;
+        preview_valid = false;
+    }
     previous_left = left;
     if (handled && just_pressed && !drawing) {
         // The palette is small; redraw its active marker without touching the canvas.
