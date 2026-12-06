@@ -287,7 +287,7 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame){
   if(frame->vector==129u&&current_index<0&&!shell_frame)shell_frame=frame;
   else return frame;
  }else if(privilege==3u){
-  if(current_index<0)return schedule_or_halt();
+  if(current_index<0||current_index>=(i32)MAX_PROCESSES)return schedule_or_halt();
   Process& p=processes[(u32)current_index];
   if(!process_identity_valid(p,(u32)current_index)||paging_active_directory()!=p.space.directory||
      (frame->vector!=32u&&frame->vector!=128u)||!process_user_frame_valid(p,frame)){
@@ -304,7 +304,7 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame){
 }
 TrapFrame* process_syscall(TrapFrame* frame){
  if(!frame||frame->vector!=128u||frame->cs!=0x1Bu)return frame;
- if(current_index<0)return schedule_or_halt();
+ if(current_index<0||current_index>=(i32)MAX_PROCESSES)return schedule_or_halt();
  Process& p=processes[(u32)current_index];
  if(!process_identity_valid(p,(u32)current_index)||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory||
     !process_user_frame_valid(p,frame)){
@@ -348,7 +348,7 @@ TrapFrame* process_syscall(TrapFrame* frame){
 }
 TrapFrame* process_fault(TrapFrame* frame){
  if(!frame||(frame->cs&3u)!=3u)return frame;
- if(current_index<0)return schedule_or_halt();
+ if(current_index<0||current_index>=(i32)MAX_PROCESSES)return schedule_or_halt();
  Process& p=processes[(u32)current_index];
  if(!process_identity_valid(p,(u32)current_index)||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory||
     !process_kernel_frame_valid(p,frame)){
