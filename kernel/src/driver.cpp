@@ -158,14 +158,17 @@ bool driver_start(const char* name){
     if(!started){
         {
             const u32 flags=irq_save();
-            driver.started=false;driver.state=DRIVER_FAILED;
+            // If a stop callback exists, use it as the rollback hook for a
+            // partially initialized device. Keep the Resource Object alive
+            // when rollback fails so cleanup can be retried safely.
+            driver.started=driver.stop!=0;
+            driver.state=DRIVER_FAILED;
             irq_restore(flags);
         }
-        // Failed start callbacks own rollback of any partial hardware setup.
         if(resource_release(object,DRIVER_RESOURCE_OWNER)){
             const u32 flags=irq_save();
             if(driver.resource==object)driver.resource=0;
-            driver.state=DRIVER_FAILED;
+            driver.started=false;driver.state=DRIVER_FAILED;
             irq_restore(flags);
         }
         return false;
@@ -234,10 +237,13 @@ bool driver_self_test(){
        stop_calls!=2u)return false;
     if(!driver_unregister("KIX TEST DRIVER"))return false;
 
-    fake_start_success=false;
+    fake_start_success=false;stop_failures=1u;
+    const u32 rollback_stops_before=stop_calls;
     if(!driver_register_ex("KIX TEST FAIL","test",fake_probe,fake_start,fake_stop))return false;
-    if(driver_start("KIX TEST FAIL")||resource_active_count()!=baseline||
-       !driver_unregister("KIX TEST FAIL"))return false;
+    if(driver_start("KIX TEST FAIL")||resource_active_count()!=baseline+1u||
+       driver_unregister("KIX TEST FAIL"))return false;
+    if(!driver_stop("KIX TEST FAIL")||resource_active_count()!=baseline||
+       stop_calls!=rollback_stops_before+2u||!driver_unregister("KIX TEST FAIL"))return false;
 
     if(!driver_register_ex("KIX TEST NODEVICE","test",fake_probe_failure,fake_start,fake_stop))return false;
     if(driver_start("KIX TEST NODEVICE")||resource_active_count()!=baseline||
