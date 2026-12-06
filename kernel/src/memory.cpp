@@ -391,6 +391,17 @@ bool memory_self_test(){
   if(!pmm_free_user_pages(contiguous,1u,owner)||!pmm_user_owner_is_clean(owner)||
      memory_free_pages()!=baseline)goto failed;
  }
+ {
+  const u32 owner=0x000001FCu;
+  if(!pmm_register_user_owner(owner))goto failed;
+  const u32 address=pmm_alloc_user_pages(owner,3u);if(!address)goto failed;
+  pmm_test_inject_failure(PMM_FAULT_FREE,0u);
+  if(pmm_free_user_pages_by_owner(owner)!=0u||pmm_user_owner_page_count(owner)!=3u||
+     !pmm_validate_user_pages(address,3u,owner)||memory_free_pages()!=baseline-3u)goto failed;
+  pmm_test_clear_failures();
+  if(pmm_free_user_pages_by_owner(owner)!=3u||!pmm_user_owner_is_clean(owner)||
+     memory_free_pages()!=baseline)goto failed;
+ }
  pmm_test_clear_failures();
  return memory_free_pages()==baseline;
 failed:
