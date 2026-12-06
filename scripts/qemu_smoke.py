@@ -165,19 +165,25 @@ if not wait_for("GUI_BAD_POINTER_REJECTED", 6):
 if not wait_for("GUI_CLOSE_PASS", 6):
     raise SystemExit("QEMU graphics ABI test: process could not close its own window\\n" + log_text()[-7000:])
 
+prompt_before_3d = count_marker("KIX:/>")
 type_command("run cube3d.kx")
 if not wait_for("KIX3D_FRAME_PASS", 8):
     raise SystemExit("QEMU 3D test: Ring 3 wireframe renderer did not present a frame\\n" + log_text()[-7000:])
-send_key("esc")
+if not wait_for("KIX3D_DONE", 8):
+    raise SystemExit("QEMU 3D test: Ring 3 renderer did not complete its frame sequence\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", prompt_before_3d, 6):
+    raise SystemExit("QEMU 3D test: terminal did not resume after the Ring 3 application\\n" + log_text()[-7000:])
 type_command("windows")
 if not wait_for("KIX 3D LAB", 5):
     raise SystemExit("QEMU 3D test: user-owned 3D window did not appear\\n" + log_text()[-7000:])
 type_command("close")
 
+prompt_before_gb = count_marker("KIX:/>")
 type_command("run kixboy.kx")
 if not wait_for("KIXBOY_ROM_PASS", 8):
     raise SystemExit("QEMU Game Boy test: LR35902 demo ROM did not execute\\n" + log_text()[-7000:])
-send_key("esc")
+if not wait_for_new_marker("KIX:/>", prompt_before_gb, 6):
+    raise SystemExit("QEMU Game Boy test: terminal did not resume after the Ring 3 emulator\\n" + log_text()[-7000:])
 type_command("windows")
 if not wait_for("KIXBOY - GAME BOY LAB", 5):
     raise SystemExit("QEMU Game Boy test: Ring 3 framebuffer window did not appear\\n" + log_text()[-7000:])
