@@ -11,6 +11,7 @@
 #include "kmod.hpp"
 #include "paging.hpp"
 #include "process.hpp"
+#include "resource.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -36,6 +37,7 @@ void print_help(){
  console_write_line("  run NAME.KX       Run a program in Ring 3");console_write_line("  spawn NAME.KX     Create a ready process");
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
  console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
+ console_write_line("  restest           Test resource references, stale handles, teardown, faults and preemption");
  console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
  console_write_line("  uptime            Show uptime service time");
  console_write_line("  net info          Show network adapter and IPv4 settings");
@@ -101,11 +103,12 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.15-dev (generation handles, process access control, resource reclamation, Ring 3 hardening)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.16-dev (reference-counted resources, generation-safe owners, fault and preemption tests)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
  else if(text_equals(line,"vmtest"))console_write_line(paging_self_test()?"Paging self-test: PASS":"Paging self-test: FAIL");
+ else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
  else if(text_equals(line,"ls")){if(!filesystem_ready())console_write_line("ls: no FAT32 volume mounted.");else filesystem_list(args);}
  else if(text_equals(line,"cd")){if(!filesystem_ready())console_write_line("cd: no FAT32 volume mounted.");else if(!filesystem_change_directory(args))console_write_line("cd: directory not found.");}
