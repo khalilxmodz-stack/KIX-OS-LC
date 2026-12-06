@@ -68,14 +68,7 @@ bool rtl8139_init(){
  console_write_line("RTL8139-family: 10/100 Ethernet adapter ready (polling mode).");
  return true;
 }
-bool rtl8139_shutdown(){
- if(!io_base){ready=false;rx_memory=tx_memory=0;return true;}
- // Disable RX and TX, then reset before the owner releases DMA memory.
- ready=false;out8(io_base+0x37u,0x00u);
- if(!reset_chip())return false;
- rx_memory=tx_memory=0;rx_offset=tx_slot=0;io_base=0;
- return true;
-}
+
 bool rtl8139_shutdown(){
  ready=false;
  if(io_base){

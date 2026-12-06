@@ -3,7 +3,6 @@
 #include "types.hpp"
 bool rtl8139_init();
 bool rtl8139_shutdown();
-bool rtl8139_shutdown();
 bool rtl8139_ready();
 bool rtl8139_send(const u8* frame,u32 length);
 void rtl8139_poll();
