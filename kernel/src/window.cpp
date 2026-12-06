@@ -809,8 +809,25 @@ bool window_open_app(WindowApplication application, const char* argument) {
         for (u32 i = 0; i < window_count; ++i) {
             const u32 existing = windows[i].application;
             const bool existing_editor = existing == APP_NANO || existing == APP_ASM;
-            if ((requested_editor && existing_editor) ||
-                (!requested_editor && existing == (u32)application)) {
+            if (requested_editor && existing_editor) {
+                if (existing == (u32)application) {
+                    const Window previous_top = windows[window_count - 1u];
+                    raise_window(i);
+                    const Window& top = windows[window_count - 1u];
+                    redraw_rect_union(previous_top.x, previous_top.y,
+                        previous_top.width, previous_top.height,
+                        top.x, top.y, top.width, top.height);
+                    return true;
+                }
+                // Nano and Assembly Studio share one editor buffer. Close the current
+                // editor before switching modes so the wrong document is never shown.
+                if (!close_window(i)) {
+                    console_write_line("Editor has unsaved changes; save or confirm close before switching.");
+                    return false;
+                }
+                break;
+            }
+            if (!requested_editor && existing == (u32)application) {
                 const Window previous_top = windows[window_count - 1u];
                 if (application == APP_PNG) (void)png_viewer_open(argument);
                 raise_window(i);
