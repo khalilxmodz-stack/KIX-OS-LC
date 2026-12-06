@@ -101,6 +101,9 @@ bool release_kernel_stack_resource(u32 owner,void* raw,u32 size){
 }
 bool destroy_process(Process& p){
  if(!p.used||p.state==PROCESS_RUNNING)return false;
+ // Once teardown begins the process must never be scheduled again, even if a
+ // Resource destructor fails and leaves cleanup pending for a later retry.
+ p.state=PROCESS_DEAD;
  const u32 owner=p.owner;
  // Resource Manager unwinds these objects LIFO: user heaps first, then the
  // kernel stack, then the address space that owns the page tables.
@@ -137,7 +140,7 @@ Process* find_handle(ProcessHandle handle){
 Process* find_pid(u32 pid){
  if(!pid)return 0;
  for(u32 i=0;i<MAX_PROCESSES;++i)
-  if(process_identity_valid(processes[i],i)&&processes[i].state!=PROCESS_DEAD&&processes[i].pid==pid)return &processes[i];
+  if(process_identity_valid(processes[i],i)&&processes[i].pid==pid)return &processes[i];
  return 0;
 }
 u32 allocate_pid(){
