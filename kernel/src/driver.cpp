@@ -217,7 +217,7 @@ bool driver_resource_unmap_mmio(u32 virtual_address,u32 length){
 
 bool driver_register_ex(const char* name,const char* category,DriverProbeFunction probe,
                         DriverStartFunction start,DriverStopFunction stop){
-    if(!name||!*name||!start)return false;
+    if(!name||!*name||!start||!stop)return false;
     Driver candidate={};
     if(!copy_text(candidate.name,sizeof(candidate.name),name))return false;
     if(category&&*category&&!copy_text(candidate.category,sizeof(candidate.category),category))return false;
@@ -341,7 +341,7 @@ void driver_list(){
     }
 }
 bool driver_self_test(){
-    if(find_driver("KIX TEST DRIVER")>=0||find_driver("KIX TEST FAIL")>=0||
+    if(driver_register("KIX UNSAFE LEGACY","test",fake_start))\n        return driver_test_fail("driver without a stop callback was accepted");\n    if(find_driver("KIX TEST DRIVER")>=0||find_driver("KIX TEST FAIL")>=0||
        find_driver("KIX TEST NODEVICE")>=0||find_driver("KIX TEST RECOVER")>=0)
         return driver_test_fail("test driver name already registered");
     const u32 baseline=resource_active_count(),baseline_pages=memory_free_pages();
