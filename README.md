@@ -358,7 +358,7 @@ The current applications are trusted built-in kernel components using the existi
 - `paint` opens Paint Studio. Use the mouse to draw, click a palette swatch or press 1–8 to select a color, `B` for brush, `E` for eraser, `[` / `]` to change brush size, `C` to clear and `Ctrl+S` to save as `ART.BMP` on the mounted FAT32 volume.
 - `png FILE.PNG` opens a PNG directly. `png` without a filename opens a picker for PNG files in the current folder. File Manager also opens PNG files in the image viewer. Use `+` / `-` to zoom and `B` to return to the image list.
 - The built-in PNG decoder supports non-interlaced, 8-bit PNG grayscale, grayscale-alpha, RGB, RGBA and indexed palette images, including stored, fixed-Huffman and dynamic-Huffman DEFLATE blocks. The current viewer limit is 512 × 512 pixels and 512 KiB per file. Interlaced and non-8-bit PNG images are not supported yet.
-- Paint Studio uses a 256 × 144 RGB canvas and exports a standard 24-bit BMP file. Both applications are kernel-resident Ring 0 components using the native framebuffer and FAT32 services.
+- Paint Studio uses a 320 × 180 RGB canvas and exports a standard 24-bit BMP file. It includes brush, eraser, straight-line and rectangle tools, eight colors, adjustable brush size, one-step Undo (`U` / `Ctrl+Z`), clear and save (`Ctrl+S`). Shape previews redraw only the affected canvas region. Both Paint and the PNG viewer are kernel-resident Ring 0 components using the native framebuffer and FAT32 services.
 - Shell character input relies on the terminal's cell updates and no longer repaints every application window after each typed character.
 
 
