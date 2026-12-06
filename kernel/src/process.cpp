@@ -584,6 +584,26 @@ bool process_self_test(){
     p->kernel_stack_payload.address=0;
     if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: null kernel-stack payload pointer was accepted.");}
     p->kernel_stack_payload.address=saved_stack_pointer;
+    const u32 saved_directory_address=p->space.directory;
+    p->space.directory^=PAGE_SIZE;
+    if(resource_release(p->address_space_resource,p->owner)||
+       !pmm_page_is_allocated(saved_directory_address)){
+     identity_ok=false;console_write_line("PROCTEST_DETAIL: address-space destructor accepted a tampered directory.");
+    }
+    p->space.directory=saved_directory_address;
+    if(!process_resources_valid(*p)){
+     identity_ok=false;console_write_line("PROCTEST_DETAIL: address-space resource did not recover after rejected destruction.");
+    }
+    const u32 saved_stack_address=p->kernel_stack;
+    p->kernel_stack^=PAGE_SIZE;
+    if(resource_release(p->kernel_stack_resource,p->owner)||
+       !pmm_range_is_allocated(saved_stack_address,KERNEL_STACK_PAGES)){
+     identity_ok=false;console_write_line("PROCTEST_DETAIL: kernel-stack destructor accepted a tampered base.");
+    }
+    p->kernel_stack=saved_stack_address;
+    if(!process_resources_valid(*p)){
+     identity_ok=false;console_write_line("PROCTEST_DETAIL: kernel-stack resource did not recover after rejected destruction.");
+    }
     const u32 heap_object=user_alloc(*p,PAGE_SIZE+64u);
     if(!heap_object){identity_ok=false;console_write_line("PROCTEST_DETAIL: first process heap allocation failed.");}
     if(resource_active_count()!=resource_baseline+3u){identity_ok=false;console_write_line("PROCTEST_DETAIL: heap Resource Object count is wrong.");}
