@@ -899,11 +899,13 @@ bool filesystem_remove(const char* path) {
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
+        console_write_line("FAT32 remove: invalid path or parent directory.");
         return false;
     }
 
     FoundEntry found;
     if (!find_entry(parent, name, &found)) {
+        console_write_line("FAT32 remove: directory entry was not found.");
         return false;
     }
 
@@ -911,15 +913,18 @@ bool filesystem_remove(const char* path) {
     const u32 first_cluster = entry_cluster(found.bytes);
 
     if (is_directory && !directory_empty(first_cluster)) {
+        console_write_line("FAT32 remove: directory is not empty.");
         return false;
     }
 
     u8 sector[SECTOR_SIZE];
     if (!block_read(found.sector_lba, sector)) {
+        console_write_line("FAT32 remove: directory sector read failed.");
         return false;
     }
     sector[found.offset] = 0xE5u;
     if (!block_write(found.sector_lba, sector)) {
+        console_write_line("FAT32 remove: directory sector write failed.");
         return false;
     }
 
