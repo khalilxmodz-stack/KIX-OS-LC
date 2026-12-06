@@ -1,6 +1,7 @@
 #include "keyboard.hpp"
 #include "types.hpp"
 #include "usb_hid.hpp"
+#include "console.hpp"
 
 namespace {
     bool shift_pressed = false;
@@ -59,6 +60,9 @@ namespace {
 int keyboard_get_key() {
     for (;;) {
         usb_poll();
+        i32 mouse_dx=0,mouse_dy=0;u8 mouse_buttons=0;
+        usb_hid_mouse_read(&mouse_dx,&mouse_dy,&mouse_buttons);
+        console_mouse_update(mouse_dx,mouse_dy,mouse_buttons);
         const int usb_key=usb_hid_get_key();
         if(usb_key)return usb_key;
         if ((inb(0x64) & 1u) == 0) {
