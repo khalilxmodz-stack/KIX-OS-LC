@@ -47,7 +47,7 @@ void build_user_api(Process& p){
  emit_stub2(page,0x120u,10u);emit_stub(page,0x140u,11u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
- KixProgramAPI* api=(KixProgramAPI*)(page+0x100u);
+ KixProgramAPI* api=(KixProgramAPI*)(page+0x300u);
  api->putc=reinterpret_cast<void(*)(char)>(USER_API_PAGE+0x000u);
  api->puts=reinterpret_cast<void(*)(const char*)>(USER_API_PAGE+0x020u);
  api->alloc=reinterpret_cast<void*(*)(unsigned int)>(USER_API_PAGE+0x040u);
