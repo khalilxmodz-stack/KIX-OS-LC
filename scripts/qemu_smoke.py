@@ -66,29 +66,23 @@ try:
 except (socket.timeout, OSError):
     pass
 
-def type_command(text):
-    mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore"}
-    for char in text.lower():
-        key = mapping.get(char, char)
-        sock.sendall(("sendkey " + key + "\n").encode("ascii"))
-        time.sleep(0.12)
-    sock.sendall(b"sendkey ret\n")
-    time.sleep(0.3)
-    # Drain QEMU monitor acknowledgements so long scripted keyboard sessions
-    # cannot block the monitor socket after hundreds of sendkey commands.
+def send_key(key):
+    sock.sendall(("sendkey " + key + "\n").encode("ascii"))
+    time.sleep(0.12)
     previous_timeout = sock.gettimeout()
-    sock.settimeout(0.01)
+    sock.settimeout(0.05)
     try:
-        for _ in range(4):
-            try:
-                if not sock.recv(4096):
-                    break
-            except socket.timeout:
-                break
-    except OSError:
+        sock.recv(4096)
+    except (socket.timeout, OSError):
         pass
     finally:
         sock.settimeout(previous_timeout)
+
+def type_command(text):
+    mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore"}
+    for char in text.lower():
+        send_key(mapping.get(char, char))
+    send_key("ret")
 
 def wait_for(marker, seconds=8):
     end = time.monotonic() + seconds
