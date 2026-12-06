@@ -287,7 +287,7 @@ if not wait_for("HELLO MODULE: clean shutdown.", 5):
     raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\n" + log_text()[-7000:])
 
 # Exercise USB block writes and read-back unless this is the isolated network run.
-if not network_only:
+if not usb_only:
     type_command("touch usbtest.txt")
     if not wait_for("File ready.", 4):
         raise SystemExit("QEMU smoke test: FAT32 file creation/write failed\n" + log_text()[-5000:])
