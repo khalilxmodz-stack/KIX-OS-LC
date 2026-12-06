@@ -7,6 +7,8 @@
 namespace {
 const u32 MAX_DRIVERS=16u,MAX_DRIVER_RESOURCES=64u;
 const u32 DRIVER_RESOURCE_OWNER=0xFFFFFFFDu;
+// Process handles encode slots 1..16 in the low byte. Driver child-owner
+// tokens use 0x21..0x30, a disjoint namespace that can never alias a process.
 enum DriverState{
     DRIVER_REGISTERED=0,DRIVER_PROBING=1,DRIVER_STARTING=2,
     DRIVER_ACTIVE=3,DRIVER_STOPPING=4,DRIVER_FAILED=5,DRIVER_NO_DEVICE=6
@@ -20,6 +22,7 @@ struct Driver {
     DriverStartFunction start;
     DriverStopFunction stop;
     ResourceHandle resource;
+    u32 owner;
     DriverState state;
 };
 struct DriverOwnedResource {
@@ -30,7 +33,7 @@ struct DriverOwnedResource {
 Driver drivers[MAX_DRIVERS];
 DriverOwnedResource owned_resources[MAX_DRIVER_RESOURCES];
 u32 count=0;
-ResourceHandle active_driver_owner=0;
+u32 active_driver_owner=0;
 
 u32 irq_save(){u32 flags;asm volatile("pushfl; popl %0; cli":"=r"(flags)::"memory","cc");return flags;}
 void irq_restore(u32 flags){asm volatile("pushl %0; popfl"::"r"(flags):"memory","cc");}
@@ -104,7 +107,7 @@ DriverOwnedResource* find_owned_resource(ResourceHandle owner,u32 type,u32 base,
     }
     return 0;
 }
-bool invoke_stop(Driver& driver,ResourceHandle owner){
+bool invoke_stop(Driver& driver,u32 owner){
     if(!driver.stop)return false;
     active_driver_owner=owner;
     const bool stopped=driver.stop();
@@ -114,11 +117,11 @@ bool invoke_stop(Driver& driver,ResourceHandle owner){
 bool cleanup_driver_instance(Driver& driver,ResourceHandle object){
     if(!object)return true;
     if(driver.started){
-        if(!invoke_stop(driver,object))return false;
+        if(!invoke_stop(driver,driver.owner))return false;
         driver.started=false;
     }
     // Children are newer than their driver root and are destroyed newest first.
-    if(!resource_release_owner(object))return false;
+    if(!resource_release_owner(driver.owner))return false;
     if(!resource_release(object,DRIVER_RESOURCE_OWNER))return false;
     driver.resource=0;return true;
 }
@@ -217,6 +220,7 @@ bool driver_register_ex(const char* name,const char* category,DriverProbeFunctio
     u32 slot=MAX_DRIVERS;
     for(u32 i=0;i<MAX_DRIVERS;++i)if(!drivers[i].registered){slot=i;break;}
     if(slot==MAX_DRIVERS){irq_restore(flags);return false;}
+    candidate.owner=0xFFFFFF20u|(slot+1u);
     drivers[slot]=candidate;++count;
     irq_restore(flags);return true;
 }
@@ -266,7 +270,7 @@ bool driver_start(const char* name){
     {
         const u32 flags=irq_save();driver.resource=object;driver.started=false;irq_restore(flags);
     }
-    active_driver_owner=object;const bool started=start&&start();active_driver_owner=0;
+    active_driver_owner=driver.owner;const bool started=start&&start();active_driver_owner=0;
     if(!started){
         // Never free device-visible memory when a failed driver has no safe stop hook.
         driver.started=driver.stop!=0||driver_has_owned_resources(object);
