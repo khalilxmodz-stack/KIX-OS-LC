@@ -1,0 +1,294 @@
+#include "paint.hpp"
+#include "console.hpp"
+#include "filesystem.hpp"
+
+namespace {
+const u32 CANVAS_WIDTH = 256u;
+const u32 CANVAS_HEIGHT = 144u;
+const u32 CANVAS_BYTES = CANVAS_WIDTH * CANVAS_HEIGHT * 3u;
+
+u8 canvas[CANVAS_BYTES];
+u8 bitmap_file[54u + CANVAS_BYTES];
+bool active = false;
+bool drawing = false;
+bool previous_left = false;
+u32 canvas_x = 0, canvas_y = 0, canvas_scale = 1;
+u32 brush_size = 4;
+u32 selected_color = 0;
+u32 tool = 0;
+u32 last_x = 0, last_y = 0;
+char status[72];
+
+const u32 palette[8] = {
+    0x101820u, 0xFFFFFFFFu, 0xE34B4Bu, 0x35B36Au,
+    0x3687E8u, 0xF1C644u, 0xA66BE0u, 0x808B98u
+};
+
+void set_status(const char* message) {
+    u32 i = 0;
+    while (message && message[i] && i + 1u < sizeof(status)) {
+        status[i] = message[i];
+        ++i;
+    }
+    status[i] = '\0';
+}
+
+void put_le16(u8* output, u32 offset, u16 value) {
+    output[offset] = (u8)value;
+    output[offset + 1u] = (u8)(value >> 8);
+}
+
+void put_le32(u8* output, u32 offset, u32 value) {
+    output[offset] = (u8)value;
+    output[offset + 1u] = (u8)(value >> 8);
+    output[offset + 2u] = (u8)(value >> 16);
+    output[offset + 3u] = (u8)(value >> 24);
+}
+
+void fill_canvas(u32 rgb) {
+    const u8 r = (u8)(rgb >> 16);
+    const u8 g = (u8)(rgb >> 8);
+    const u8 b = (u8)rgb;
+    for (u32 i = 0; i < CANVAS_WIDTH * CANVAS_HEIGHT; ++i) {
+        canvas[i * 3u] = r;
+        canvas[i * 3u + 1u] = g;
+        canvas[i * 3u + 2u] = b;
+    }
+}
+
+void blit_dirty(u32 left, u32 top, u32 right, u32 bottom) {
+    if (right <= left || bottom <= top) return;
+    console_gui_blit_rgb24_region(canvas_x, canvas_y, canvas,
+        CANVAS_WIDTH, CANVAS_HEIGHT, left, top,
+        right - left, bottom - top, canvas_scale);
+}
+
+void stamp(i32 center_x, i32 center_y, u32* min_x, u32* min_y,
+           u32* max_x, u32* max_y) {
+    const i32 radius = (i32)(brush_size / 2u);
+    const u32 rgb = tool == 1u ? 0xFFFFFFFFu : palette[selected_color];
+    const u8 r = (u8)(rgb >> 16), g = (u8)(rgb >> 8), b = (u8)rgb;
+
+    for (i32 dy = -radius; dy <= radius; ++dy) {
+        for (i32 dx = -radius; dx <= radius; ++dx) {
+            const i32 px = center_x + dx;
+            const i32 py = center_y + dy;
+            if (px < 0 || py < 0 || px >= (i32)CANVAS_WIDTH ||
+                py >= (i32)CANVAS_HEIGHT) continue;
+            const u32 index = ((u32)py * CANVAS_WIDTH + (u32)px) * 3u;
+            canvas[index] = r;
+            canvas[index + 1u] = g;
+            canvas[index + 2u] = b;
+            if ((u32)px < *min_x) *min_x = (u32)px;
+            if ((u32)py < *min_y) *min_y = (u32)py;
+            if ((u32)px > *max_x) *max_x = (u32)px;
+            if ((u32)py > *max_y) *max_y = (u32)py;
+        }
+    }
+}
+
+void draw_segment(u32 x0, u32 y0, u32 x1, u32 y1) {
+    u32 min_x = CANVAS_WIDTH, min_y = CANVAS_HEIGHT;
+    u32 max_x = 0, max_y = 0;
+    i32 x = (i32)x0, y = (i32)y0;
+    const i32 target_x = (i32)x1, target_y = (i32)y1;
+    const i32 dx = target_x > x ? target_x - x : x - target_x;
+    const i32 sx = x < target_x ? 1 : -1;
+    const i32 dy = target_y > y ? y - target_y : target_y - y;
+    const i32 sy = y < target_y ? 1 : -1;
+    i32 error = dx + dy;
+
+    for (;;) {
+        stamp(x, y, &min_x, &min_y, &max_x, &max_y);
+        if (x == target_x && y == target_y) break;
+        const i32 twice = error * 2;
+        if (twice >= dy) { error += dy; x += sx; }
+        if (twice <= dx) { error += dx; y += sy; }
+    }
+
+    if (min_x < CANVAS_WIDTH) {
+        const u32 pad = 1u;
+        min_x = min_x > pad ? min_x - pad : 0u;
+        min_y = min_y > pad ? min_y - pad : 0u;
+        max_x = max_x + pad < CANVAS_WIDTH ? max_x + pad : CANVAS_WIDTH - 1u;
+        max_y = max_y + pad < CANVAS_HEIGHT ? max_y + pad : CANVAS_HEIGHT - 1u;
+        blit_dirty(min_x, min_y, max_x + 1u, max_y + 1u);
+    }
+}
+
+bool save_bitmap() {
+    const u32 row_bytes = CANVAS_WIDTH * 3u;
+    const u32 file_size = 54u + row_bytes * CANVAS_HEIGHT;
+    for (u32 i = 0; i < sizeof(bitmap_file); ++i) bitmap_file[i] = 0;
+    bitmap_file[0] = 'B';
+    bitmap_file[1] = 'M';
+    put_le32(bitmap_file, 2u, file_size);
+    put_le32(bitmap_file, 10u, 54u);
+    put_le32(bitmap_file, 14u, 40u);
+    put_le32(bitmap_file, 18u, CANVAS_WIDTH);
+    put_le32(bitmap_file, 22u, CANVAS_HEIGHT);
+    put_le16(bitmap_file, 26u, 1u);
+    put_le16(bitmap_file, 28u, 24u);
+    put_le32(bitmap_file, 34u, row_bytes * CANVAS_HEIGHT);
+
+    u32 out = 54u;
+    for (u32 row = 0; row < CANVAS_HEIGHT; ++row) {
+        const u32 source_y = CANVAS_HEIGHT - 1u - row;
+        for (u32 x = 0; x < CANVAS_WIDTH; ++x) {
+            const u32 index = (source_y * CANVAS_WIDTH + x) * 3u;
+            bitmap_file[out++] = canvas[index + 2u];
+            bitmap_file[out++] = canvas[index + 1u];
+            bitmap_file[out++] = canvas[index];
+        }
+    }
+    return filesystem_write_file("ART.BMP", (const char*)bitmap_file, file_size);
+}
+
+bool inside_canvas(u32 x, u32 y) {
+    return x >= canvas_x && y >= canvas_y &&
+        x < canvas_x + CANVAS_WIDTH * canvas_scale &&
+        y < canvas_y + CANVAS_HEIGHT * canvas_scale;
+}
+}
+
+bool paint_app_open() {
+    if (!filesystem_ready()) return false;
+    fill_canvas(0xFFFFFFFFu);
+    active = true;
+    drawing = false;
+    previous_left = false;
+    selected_color = 0;
+    brush_size = 4u;
+    tool = 0;
+    canvas_x = canvas_y = 0;
+    canvas_scale = 1u;
+    set_status("New canvas. Ctrl+S saves ART.BMP.");
+    return true;
+}
+
+void paint_app_close() {
+    active = false;
+    drawing = false;
+    previous_left = false;
+}
+
+void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
+    if (!active || width < 270u || height < 185u) return;
+
+    canvas_scale = (width >= 530u && height >= 340u) ? 2u : 1u;
+    const u32 display_width = CANVAS_WIDTH * canvas_scale;
+    const u32 display_height = CANVAS_HEIGHT * canvas_scale;
+    canvas_x = x + (width - display_width) / 2u;
+    canvas_y = y + 48u;
+
+    console_gui_fill_rect(x, y, width, height, 0x0B1A28u);
+    console_gui_fill_rect(x, y, width, 21u, 0x163B58u);
+    console_gui_draw_text(x + 5u, y + 5u,
+        tool == 1u ? "ERASER" : "BRUSH", 0xC5E8FAu);
+    console_gui_draw_text(x + 83u, y + 5u, "B Brush  E Eraser  [ ] Size", 0xA9C7D9u);
+    console_gui_draw_text(x + 310u, y + 5u, "1-8 Colors  C Clear  Ctrl+S Save", 0xA9C7D9u);
+
+    for (u32 i = 0; i < 8u; ++i) {
+        const u32 swatch_x = x + 5u + i * 27u;
+        console_gui_fill_rect(swatch_x, y + 27u, 22u, 15u, palette[i]);
+        if (i == selected_color) {
+            console_gui_fill_rect(swatch_x - 2u, y + 25u, 26u, 2u, 0x58D8FFu);
+            console_gui_fill_rect(swatch_x - 2u, y + 42u, 26u, 2u, 0x58D8FFu);
+        }
+    }
+
+    console_gui_fill_rect(canvas_x - 3u, canvas_y - 3u,
+        display_width + 6u, display_height + 6u, 0xC4D3DEu);
+    console_gui_blit_rgb24_scaled(canvas_x, canvas_y, display_width,
+        display_height, canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    const u32 footer_y = y + height - 19u;
+    console_gui_fill_rect(x, footer_y, width, 19u, 0x132E45u);
+    console_gui_draw_text(x + 5u, footer_y + 4u, status, 0x9FE0B7u);
+}
+
+bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
+    if (!active) return false;
+    bool handled = true;
+    if (key == 19 || key == 's' || key == 'S') {
+        set_status(save_bitmap() ? "Saved ART.BMP to FAT32." : "Save failed: check FAT32 space.");
+    } else if (key == 'b' || key == 'B') {
+        tool = 0u;
+        set_status("Brush selected.");
+    } else if (key == 'e' || key == 'E') {
+        tool = 1u;
+        set_status("Eraser selected.");
+    } else if (key == '[' || key == '-') {
+        if (brush_size > 1u) --brush_size;
+        set_status("Brush size decreased.");
+    } else if (key == ']' || key == '=') {
+        if (brush_size < 18u) ++brush_size;
+        set_status("Brush size increased.");
+    } else if (key == 'c' || key == 'C') {
+        fill_canvas(0xFFFFFFFFu);
+        set_status("Canvas cleared.");
+    } else if (key >= '1' && key <= '8') {
+        selected_color = (u32)(key - '1');
+        tool = 0u;
+        set_status("Brush color changed.");
+    } else {
+        handled = false;
+    }
+
+    if (handled) paint_app_draw(x, y, width, height);
+    return handled;
+}
+
+bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
+    if (!active) return false;
+    const bool left = (buttons & 1u) != 0;
+    const bool just_pressed = left && !previous_left;
+    bool handled = false;
+
+    if (just_pressed) {
+        const u32 swatch_y = canvas_y - 21u;
+        if (mouse_y >= swatch_y && mouse_y < swatch_y + 19u &&
+            mouse_x >= canvas_x - 5u) {
+            const u32 relative = mouse_x - (canvas_x - 5u);
+            const u32 index = relative / 27u;
+            if (index < 8u && relative % 27u < 24u) {
+                selected_color = index;
+                tool = 0u;
+                set_status("Palette color selected.");
+                handled = true;
+            }
+        } else if (inside_canvas(mouse_x, mouse_y)) {
+            const u32 px = (mouse_x - canvas_x) / canvas_scale;
+            const u32 py = (mouse_y - canvas_y) / canvas_scale;
+            last_x = px;
+            last_y = py;
+            drawing = true;
+            draw_segment(px, py, px, py);
+            handled = true;
+        }
+    } else if (left && drawing && inside_canvas(mouse_x, mouse_y)) {
+        const u32 px = (mouse_x - canvas_x) / canvas_scale;
+        const u32 py = (mouse_y - canvas_y) / canvas_scale;
+        draw_segment(last_x, last_y, px, py);
+        last_x = px;
+        last_y = py;
+        handled = true;
+    }
+
+    if (!left && previous_left) drawing = false;
+    previous_left = left;
+    if (handled && just_pressed && !drawing) {
+        // The palette is small; redraw its active marker without touching the canvas.
+        const u32 swatch_y = canvas_y - 21u;
+        console_gui_fill_rect(canvas_x - 5u, swatch_y, 8u * 27u, 19u, 0x0B1A28u);
+        for (u32 i = 0; i < 8u; ++i) {
+            const u32 sx = canvas_x - 5u + i * 27u;
+            console_gui_fill_rect(sx + 3u, swatch_y + 2u, 22u, 15u, palette[i]);
+            if (i == selected_color) {
+                console_gui_fill_rect(sx + 1u, swatch_y, 26u, 2u, 0x58D8FFu);
+                console_gui_fill_rect(sx + 1u, swatch_y + 17u, 26u, 2u, 0x58D8FFu);
+            }
+        }
+    }
+    return handled;
+}
