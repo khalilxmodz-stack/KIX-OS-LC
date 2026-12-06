@@ -1,10 +1,13 @@
 #include "block.hpp"
+#include "filesystem.hpp"
 
 bool usb_ehci_mass_storage_init();
 bool usb_ehci_mass_storage_read(u32 lba,u8* buffer);
 bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer);
 u32 usb_ehci_mass_storage_sector_count();
+bool usb_ehci_mass_storage_stop();
 bool usb_mass_storage_init();
+bool usb_uhci_shutdown();
 bool usb_mass_storage_read(u32 lba,u8* buffer);
 bool usb_mass_storage_write(u32 lba,const u8* buffer);
 u32 usb_mass_storage_sector_count();
@@ -166,6 +169,19 @@ bool block_init() {
     }
     block_initialized = true;
     return false;
+}
+
+bool block_shutdown() {
+    if (filesystem_ready()) return false;
+    const bool uhci_stopped = usb_uhci_shutdown();
+    const bool ehci_stopped = usb_ehci_mass_storage_stop();
+    if (!uhci_stopped || !ehci_stopped) return false;
+    active_device = -1;
+    using_usb = false;
+    using_ehci = false;
+    block_initialized = false;
+    for (u32 i = 0; i < 4u; ++i) devices[i] = {0, 0, 0, 0, false};
+    return true;
 }
 
 bool block_read(u32 lba, u8* buffer) {

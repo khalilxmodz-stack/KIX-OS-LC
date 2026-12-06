@@ -347,6 +347,7 @@ void show_udp(){
 }
 namespace {
 bool block_driver_start(){return block_init();}
+bool block_driver_stop(){return block_shutdown();}
 bool ethernet_driver_start(){
  for(u32 i=0;i<ARP_CACHE_SIZE;++i)arp_cache[i]={};
  local_ip=netmask=gateway=dns_server=0;
@@ -367,7 +368,7 @@ bool network_init(){
  pci_init();driver_manager_init();for(u32 i=0;i<ARP_CACHE_SIZE;++i)arp_cache[i]={};
  local_ip=netmask=gateway=dns_server=0;ping_waiting=ping_received=dhcp_offer=dhcp_ack=false;tcp_socket={};
  console_write("PCI: ");print_number(pci_device_count());console_write_line(" devices enumerated.");
- driver_register("ATA/USB block storage","storage",block_driver_start);
+ driver_register_ex("ATA/USB block storage","storage",0,block_driver_start,block_driver_stop);
  driver_register_ex("Ethernet network adapter","network",0,ethernet_driver_start,ethernet_driver_stop);driver_start_all();
  if(block_sector_count()){console_write("Storage driver: ");console_write_line(block_device_name());}
  if(ethernet_ready()){console_write("Ethernet adapter: ");console_write_line(ethernet_name());console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");}
