@@ -171,7 +171,7 @@ if not wait_for("Service started.", 4):
 
 # A Ring 3 process attempts to read a heap page mapped only in another process.
 created = count_marker("Process created, PID")
-type_command("spawn isovictim.kx")
+type_command("spawn isovic.kx")
 if not wait_for_new_marker("Process created, PID", created, 5):
     raise SystemExit("QEMU isolation test: victim process was not created\\n" + log_text()[-7000:])
 created = count_marker("Process created, PID")
