@@ -17,6 +17,10 @@ namespace {
     char status_message[80];
     bool gui_active = false;
     bool gui_quit_pending = false;
+    bool gui_draw_valid = false;
+    u32 gui_drawn_cursor_line = 0;
+    u32 gui_drawn_top_line = 0;
+    u32 gui_drawn_left_column = 0;
 
     void copy_text(char* destination, u32 capacity, const char* source) {
         if (capacity == 0) {
@@ -332,8 +336,46 @@ bool editor_gui_open(const char* filename) {
         document[0] = '\0';
     }
 
+    gui_draw_valid = false;
     gui_active = true;
     return true;
+}
+
+namespace {
+    void editor_gui_draw_row(u32 x, u32 y, u32 width, u32 columns,
+                             u32 line_number, u32 cursor_line,
+                             u32 top_line, u32 left_column) {
+        if (line_number < top_line) return;
+        const u32 row = line_number - top_line;
+        const u32 line_y = y + 22u + row * 12u;
+        console_gui_fill_rect(x + 3u, line_y, width - 6u, 12u,
+            (cursor_line == line_number) ? 0x102A43u : 0x081626u);
+        u32 index = index_for_line(line_number);
+        u32 skipped = 0;
+        while (index < document_length && document[index] != '\n' &&
+               skipped < left_column) {
+            ++index;
+            ++skipped;
+        }
+        u32 column = 0;
+        while (index < document_length && document[index] != '\n' && column < columns) {
+            console_gui_draw_char(x + 6u + column * 8u, line_y,
+                document[index], 0xBBD9EBu);
+            ++index;
+            ++column;
+        }
+    }
+
+    void editor_gui_draw_footer(u32 x, u32 y, u32 width, u32 height) {
+        const u32 footer_y = y + height - 27u;
+        console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
+        console_gui_draw_text(x + 6u, footer_y + 3u,
+            "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
+        console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
+        console_gui_draw_text(x + 6u, y + height - 11u,
+            status_message[0] ? status_message : (modified ? "Modified" : "Ready"),
+            modified ? 0xFFD27Au : 0x7FBAE4u);
+    }
 }
 
 void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
@@ -359,6 +401,10 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
     if (columns && cursor_column >= left_column + columns) {
         left_column = cursor_column - columns + 1u;
     }
+    gui_drawn_cursor_line = cursor_line;
+    gui_drawn_top_line = top_line;
+    gui_drawn_left_column = left_column;
+    gui_draw_valid = true;
 
     console_gui_fill_rect(x, y, width, height, 0x081626u);
     console_gui_fill_rect(x, y, width, 19u, 0x123554u);
@@ -395,14 +441,7 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         }
     }
 
-    const u32 footer_y = y + height - 27u;
-    console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
-    console_gui_draw_text(x + 6u, footer_y + 3u,
-        "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
-    console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
-    console_gui_draw_text(x + 6u, y + height - 11u,
-        status_message[0] ? status_message : (modified ? "Modified" : "Ready"),
-        modified ? 0xFFD27Au : 0x7FBAE4u);
+    editor_gui_draw_footer(x, y, width, height);
 
     if (cursor_line >= top_line && cursor_line < top_line + rows &&
         cursor_column < columns) {
@@ -410,6 +449,53 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         const u32 caret_y = y + 22u + (cursor_line - top_line) * 12u + 10u;
         console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
     }
+}
+
+void editor_gui_draw_update(u32 x, u32 y, u32 width, u32 height) {
+    if (!gui_active || width < 48u || height < 48u) return;
+    const u32 columns = (width - 12u) / 8u;
+    const u32 rows = height > 54u ? (height - 54u) / 12u : 1u;
+    u32 cursor_line = 0;
+    u32 cursor_column = 0;
+    cursor_location(&cursor_line, &cursor_column);
+
+    u32 desired_top = top_line;
+    if (cursor_line < desired_top) desired_top = cursor_line;
+    if (cursor_line >= desired_top + rows) desired_top = cursor_line - rows + 1u;
+    u32 desired_left = left_column;
+    if (cursor_column < desired_left) desired_left = cursor_column;
+    if (columns && cursor_column >= desired_left + columns) {
+        desired_left = cursor_column - columns + 1u;
+    }
+
+    if (!gui_draw_valid || desired_top != gui_drawn_top_line ||
+        desired_left != gui_drawn_left_column ||
+        gui_drawn_cursor_line < desired_top ||
+        gui_drawn_cursor_line >= desired_top + rows) {
+        editor_gui_draw(x, y, width, height);
+        return;
+    }
+
+    editor_gui_draw_row(x, y, width, columns, gui_drawn_cursor_line,
+        cursor_line, desired_top, desired_left);
+    if (cursor_line != gui_drawn_cursor_line) {
+        editor_gui_draw_row(x, y, width, columns, cursor_line,
+            cursor_line, desired_top, desired_left);
+    }
+
+    if (cursor_line >= desired_top && cursor_line < desired_top + rows &&
+        cursor_column >= desired_left && cursor_column - desired_left < columns) {
+        const u32 caret_x = x + 6u + (cursor_column - desired_left) * 8u;
+        const u32 caret_y = y + 22u + (cursor_line - desired_top) * 12u + 10u;
+        console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
+    }
+
+    editor_gui_draw_footer(x, y, width, height);
+    gui_drawn_cursor_line = cursor_line;
+    gui_drawn_top_line = desired_top;
+    gui_drawn_left_column = desired_left;
+    top_line = desired_top;
+    left_column = desired_left;
 }
 
 void editor_gui_key(int key) {
@@ -478,4 +564,5 @@ bool editor_gui_request_close() {
 void editor_gui_close() {
     gui_active = false;
     gui_quit_pending = false;
+    gui_draw_valid = false;
 }
