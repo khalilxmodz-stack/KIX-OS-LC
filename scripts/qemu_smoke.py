@@ -70,10 +70,15 @@ def send_key(key):
     sock.sendall(("sendkey " + key + "\n").encode("ascii"))
     time.sleep(0.12)
     previous_timeout = sock.gettimeout()
-    sock.settimeout(0.05)
+    sock.setblocking(False)
     try:
-        sock.recv(4096)
-    except (socket.timeout, OSError):
+        for _ in range(4):
+            try:
+                if not sock.recv(4096):
+                    break
+            except BlockingIOError:
+                break
+    except OSError:
         pass
     finally:
         sock.settimeout(previous_timeout)
