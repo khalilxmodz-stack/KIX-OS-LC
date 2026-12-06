@@ -208,7 +208,7 @@ bool resource_self_test(){
     const u32 baseline_objects=resource_active_count();
     const u32 baseline_refs=resource_reference_count();
     {
-        TestPayload guard={0,0,0,false};
+        TestPayload guard={0,0,0,false,0,0};
         const u32 owner=0x000001E3u;
         const ResourceHandle handle=resource_create(owner,RESOURCE_TYPE_CUSTOM,&guard,sizeof(guard),test_destructor);
         if(!handle)return false;
@@ -217,11 +217,11 @@ bool resource_self_test(){
         if(!resource_is_valid(handle,owner)||resource_active_count()!=baseline_objects+1u||
            !resource_release(handle,owner))return false;
     }
-    TestPayload denied={0,0,0,false};
+    TestPayload denied={0,0,0,false,0,0};
     injected_failures|=FAIL_CREATE;
     if(resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&denied,sizeof(denied),test_destructor)||
        resource_active_count()!=baseline_objects||resource_reference_count()!=baseline_refs)return false;
-    TestPayload first={0,0,0,false};
+    TestPayload first={0,0,0,false,0,0};
     ResourceHandle h=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&first,sizeof(first),test_destructor);
     if(!h)return false;
     first.handle=h;
@@ -248,9 +248,9 @@ bool resource_self_test(){
     {
         const u32 order_owner=0x000001E1u,blocker_owner=0x000001E2u;
         u32 order=0;
-        TestPayload blocker={0,0,0,false};
-        TestPayload older={0,0,0,false};older.destruction_order=&order;
-        TestPayload newer={0,0,0,false};newer.destruction_order=&order;
+        TestPayload blocker={0,0,0,false,0,0};
+        TestPayload older={0,0,0,false,0,0};older.destruction_order=&order;
+        TestPayload newer={0,0,0,false,0,0};newer.destruction_order=&order;
         const ResourceHandle blocker_handle=resource_create(blocker_owner,RESOURCE_TYPE_CUSTOM,
                                                               &blocker,sizeof(blocker),test_destructor);
         const ResourceHandle older_handle=resource_create(order_owner,RESOURCE_TYPE_CUSTOM,
@@ -266,7 +266,7 @@ bool resource_self_test(){
            order!=2u||resource_active_count()!=baseline_objects)return false;
     }
 
-    TestPayload second={0,0,0,false};
+    TestPayload second={0,0,0,false,0,0};
     ResourceHandle old=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&second,sizeof(second),test_destructor);
     if(!old)return false;second.handle=old;second.fail_count=1u;
     if(!resource_retain(old,0x000001FEu)||!resource_retain(old,0x000001FEu))return false;
@@ -274,7 +274,7 @@ bool resource_self_test(){
        info.references!=3u||second.destructor_calls!=1u)return false;
     if(!resource_release_owner(0x000001FEu)||resource_is_valid(old,0x000001FEu)||
        second.destructor_calls!=2u||resource_release(old,0x000001FEu))return false;
-    TestPayload third={0,0,0,false};
+    TestPayload third={0,0,0,false,0,0};
     ResourceHandle fresh=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&third,sizeof(third),test_destructor);
     if(!fresh||fresh==old||resource_is_valid(old,0x000001FEu))return false;
     third.handle=fresh;
@@ -283,7 +283,7 @@ bool resource_self_test(){
     if(!resource_release(fresh,0x000001FEu)||third.destructor_calls!=1u)return false;
 
     for(u32 i=0;i<512u;++i){
-        TestPayload stress={0,0,0,false};
+        TestPayload stress={0,0,0,false,0,0};
         ResourceHandle current=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&stress,sizeof(stress),test_destructor);
         if(!current)return false;stress.handle=current;
         if(!resource_retain(current,0x000001FEu)||!resource_release(current,0x000001FEu)||
