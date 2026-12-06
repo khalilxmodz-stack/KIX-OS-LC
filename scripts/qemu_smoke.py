@@ -148,6 +148,9 @@ if not usb_only:
     # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
     if "Ethernet adapter: " not in log_text():
         raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\n" + log_text()[-5000:])
+    type_command("driver recover Ethernet network adapter")
+    if not wait_for("Driver recovered and restarted.", 10):
+        raise SystemExit("QEMU driver recovery: Ethernet stop, DMA release or restart failed\n" + log_text()[-7000:])
     type_command("net info")
     if not wait_for("Network driver: ", 4) or not wait_for("MAC:", 4):
         raise SystemExit("QEMU smoke test: network status command failed\n" + log_text()[-5000:])
