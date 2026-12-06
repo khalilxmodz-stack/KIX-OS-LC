@@ -213,10 +213,12 @@ bool resource_self_test(){
 
     TestPayload second={0,0,0,false};
     ResourceHandle old=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&second,sizeof(second),test_destructor);
-    if(!old)return false;second.handle=old;
-    if(!resource_retain(old,0x000001FEu)||!resource_retain(old,0x000001FEu)||
-       !resource_release_owner(0x000001FEu)||resource_is_valid(old,0x000001FEu)||
-       second.destructor_calls!=1u||resource_release(old,0x000001FEu))return false;
+    if(!old)return false;second.handle=old;second.fail_count=1u;
+    if(!resource_retain(old,0x000001FEu)||!resource_retain(old,0x000001FEu))return false;
+    if(resource_release_owner(0x000001FEu)||!resource_query(old,0x000001FEu,&info)||
+       info.references!=3u||second.destructor_calls!=1u)return false;
+    if(!resource_release_owner(0x000001FEu)||resource_is_valid(old,0x000001FEu)||
+       second.destructor_calls!=2u||resource_release(old,0x000001FEu))return false;
     TestPayload third={0,0,0,false};
     ResourceHandle fresh=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&third,sizeof(third),test_destructor);
     if(!fresh||fresh==old||resource_is_valid(old,0x000001FEu))return false;
