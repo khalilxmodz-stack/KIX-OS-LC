@@ -14,7 +14,7 @@ mkdir -p "$BUILD_DIR" "$ISO_ROOT/boot/grub"
 COMMON_FLAGS=(-m32 -std=gnu++17 -ffreestanding -O2 -Wall -Wextra -Werror
     -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie
     -fno-use-cxa-atexit -fno-threadsafe-statics -fno-builtin
-    -mno-sse -mno-mmx -msoft-float -Wno-misleading-indentation -Ikernel/include -Idrivers/net -Iinclude)
+    -mno-sse -mno-mmx -msoft-float -Wno-misleading-indentation -Ikernel/include -Iinclude)
 echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
