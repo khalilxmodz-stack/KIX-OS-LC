@@ -159,6 +159,20 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
 
 This is additional hardening for the current single-core hobby kernel, not a formal security proof. The process table remains fixed at 16 slots, physical-memory ownership remains page-granular, and the kernel still trusts Ring 0 code and drivers.
 
+## KIX OS 0.16-dev — Reference-counted Resource Objects
+
+- Added a fixed-capacity kernel Resource Manager with 128 object slots, generation-based 32-bit handles and per-object owner identity.
+- Resource objects track type, owner process handle, payload, payload size, destructor and reference count. Stale handles, wrong-owner operations, invalid state transitions and reference counter overflow are rejected.
+- Resource creation starts with one owner reference. Retain adds a reference; release drops one. The destructor runs exactly once after the final reference is released.
+- Destructors execute after the object enters a non-accessible DESTROYING state. If a destructor fails, the manager restores the object and its reference count so cleanup can be retried.
+- Process teardown can revoke every remaining object owned by that process, invalidating handles before its address space disappears.
+- Ring 3 heap allocations are now registered as RESOURCE_TYPE_USER_HEAP objects. Their destructor validates every mapped frame, unmaps the pages, and asks the PMM to release the entire non-contiguous frame set transactionally.
+- The PMM's batch-release path validates the complete owner chain, requested frame ownership and duplicate addresses before changing allocation metadata.
+- restest covers creation failure injection, wrong-owner checks, retain/release sequencing, failed destructor rollback, reentrant access during DESTROYING, owner-wide revocation, stale-handle rejection, 512 create/retain/release cycles and timer-interrupt preemption between test batches.
+- Resource-manager metadata operations save and restore the processor interrupt state around critical sections. This is IRQ-safe for the current single-core kernel; it is not an SMP spinlock or a claim of multi-core safety.
+
+Resource object slots are fixed at 128 and retired rather than wrapping their 24-bit generations. The current users are process-owned Ring 3 heap allocations; the kernel stack, page directory and driver lifecycles still have dedicated subsystem cleanup paths and can be migrated to Resource Objects incrementally.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -200,7 +214,7 @@ Copy the generated .KX file to the root of a mounted KIX FAT32 volume, then use:
 
     run HELLO.KX
 
-Programs keep the small KixProgramAPI interface (putc, puts, alloc and free). The API is mapped into each process and its call stubs enter the kernel through the Ring 3 system-call gate.
+Programs keep the small KixProgramAPI interface (putc, puts, alloc and free, plus process identity and access queries). User heap allocations are tracked as reference-counted kernel Resource Objects, while the API is mapped into each process and its call stubs enter the kernel through the Ring 3 system-call gate.
 
 ## Important limitations
 
