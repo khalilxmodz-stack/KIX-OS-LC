@@ -23,8 +23,8 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
   for(;;)asm volatile("cli; hlt");
  }
  console_enable_framebuffer(multiboot_info);
- console_write_line("KIX OS 0.18-dev");
- console_write_line("Lightweight, terminal-first x86 operating system");
+ console_write_line("KIX OS 0.19-dev");
+ console_write_line("Offline-first lightweight x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");
  else console_write_line("Boot protocol: Multiboot 1 verified.");
