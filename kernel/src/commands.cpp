@@ -51,7 +51,9 @@ void print_help(){
  console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
  console_write_line("  pci               List discovered PCI hardware");
  console_write_line("  drivers           List registered hardware drivers");
- console_write_line("  driver start NAME / driver retry NAME / driver stop NAME");
+ console_write_line("  driver start NAME / driver retry NAME / driver stop NAME / driver recover NAME");
+ console_write_line("  mount             Mount FAT32 after storage recovery");
+ console_write_line("  umount            Unmount FAT32 before stopping storage");
  console_write_line("  drivertest        Test driver registration, failure rollback and safe removal");
  console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
@@ -81,15 +83,25 @@ void command_kmod(char* args){
 void command_driver(char* args){
  char* action=args;while(*args&&*args!=' ')++args;
  if(*args==' '){*args++='\0';while(*args==' ')++args;}else args=(char*)"";
- if(text_equals(action,"start")||text_equals(action,"retry")){
-  if(!*args){console_write_line("Usage: driver start NAME | driver retry NAME");return;}
-  if(driver_start(args))console_write_line("Driver is active.");
-  else console_write_line("Driver probe/start failed; inspect 'drivers' for its state.");
+ if(text_equals(action,"start")||text_equals(action,"retry")||text_equals(action,"recover")){
+  if(!*args){console_write_line("Usage: driver start NAME | driver retry NAME | driver recover NAME");return;}
+  const bool recovering=text_equals(action,"recover");
+  const bool started=recovering?driver_recover(args):driver_start(args);
+  if(started){
+   console_write_line(recovering?"Driver recovered and restarted.":"Driver is active.");
+   if(text_equals(args,"ATA/USB block storage")&&!filesystem_ready()){
+    if(filesystem_init()){console_write("FAT32 remounted via ");console_write_line(filesystem_device_name());}
+    else console_write_line("Storage driver is active; no mountable FAT32 volume was found.");
+   }
+  }else console_write_line("Driver start/recovery failed; inspect 'drivers'. Device memory remains protected unless hardware stop is confirmed.");
  }else if(text_equals(action,"stop")){
   if(!*args){console_write_line("Usage: driver stop NAME");return;}
-  if(driver_stop(args))console_write_line("Driver stopped.");
-  else console_write_line("Driver cannot be stopped (inactive or no safe stop callback).");
- }else console_write_line("Usage: driver start NAME | driver retry NAME | driver stop NAME");
+  if(text_equals(args,"ATA/USB block storage")&&filesystem_ready()){
+   console_write_line("Unmount FAT32 first with 'umount'.");return;
+  }
+  if(driver_stop(args))console_write_line("Driver stopped and its owned resources were released.");
+  else console_write_line("Driver stop failed; device-visible resources remain owned for a safe retry.");
+ }else console_write_line("Usage: driver start NAME | driver retry NAME | driver stop NAME | driver recover NAME");
 }
 void command_service(char* args){
  char* action=args;while(*args&&*args!=' ')++args;
@@ -106,7 +118,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.17-dev (unified process/driver resources, DMA/MMIO lifetime and fault recovery)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.18-dev (safe driver unload, DMA/MMIO quiescence and recovery)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -114,6 +126,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
+ else if(text_equals(line,"mount")){if(filesystem_init()){console_write("FAT32 mounted via ");console_write_line(filesystem_device_name());}else console_write_line("mount: no mountable FAT32 volume.");}
+ else if(text_equals(line,"umount")){if(!filesystem_ready())console_write_line("umount: no volume mounted.");else{filesystem_unmount();console_write_line("FAT32 unmounted. The storage driver can now be stopped.");}}
  else if(text_equals(line,"ls")){if(!filesystem_ready())console_write_line("ls: no FAT32 volume mounted.");else filesystem_list(args);}
  else if(text_equals(line,"cd")){if(!filesystem_ready())console_write_line("cd: no FAT32 volume mounted.");else if(!filesystem_change_directory(args))console_write_line("cd: directory not found.");}
  else if(text_equals(line,"pwd"))console_write_line(filesystem_current_path());
