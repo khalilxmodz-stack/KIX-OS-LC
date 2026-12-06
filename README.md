@@ -360,3 +360,6 @@ The current applications are trusted built-in kernel components using the existi
 - The built-in PNG decoder supports non-interlaced, 8-bit PNG grayscale, grayscale-alpha, RGB, RGBA and indexed palette images, including stored, fixed-Huffman and dynamic-Huffman DEFLATE blocks. The current viewer limit is 512 × 512 pixels and 512 KiB per file. Interlaced and non-8-bit PNG images are not supported yet.
 - Paint Studio uses a 256 × 144 RGB canvas and exports a standard 24-bit BMP file. Both applications are kernel-resident Ring 0 components using the native framebuffer and FAT32 services.
 - Shell character input relies on the terminal's cell updates and no longer repaints every application window after each typed character.
+
+
+A small RGBA PNG fixture (`assets/SMOKE.PNG`) is included on the FAT32 test image. The primary QEMU smoke test opens it with the kernel PNG decoder and launches Paint Studio from the `apps` window.

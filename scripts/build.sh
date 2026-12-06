@@ -81,6 +81,7 @@ cp "$BUILD_DIR/ISOWRITE.KX" "$MOUNT_DIR/ISOWRITE.KX"
 cp "$BUILD_DIR/ISOUDF.KX" "$MOUNT_DIR/ISOUDF.KX"
 cp "$BUILD_DIR/SYSCALL.KX" "$MOUNT_DIR/SYSCALL.KX"
 cp "$BUILD_DIR/HELLO.KO" "$MOUNT_DIR/HELLO.KO"
+cp "$ROOT_DIR/assets/SMOKE.PNG" "$MOUNT_DIR/SMOKE.PNG"
 grub-install --target=i386-pc --boot-directory="$MOUNT_DIR/boot" \
     --modules="part_msdos fat multiboot normal configfile" --no-floppy --recheck "$LOOP_DEVICE"
 sync

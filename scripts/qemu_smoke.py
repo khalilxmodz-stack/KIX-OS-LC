@@ -315,6 +315,25 @@ if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
 print("QEMU GUI application open/close smoke test passed.")
 
+# Verify the application launcher can launch Paint and that the PNG decoder
+# can load a real RGBA PNG from the FAT32 test volume.
+type_command("apps")
+send_key("6")
+send_key("esc")
+type_command("windows")
+if not wait_for("Paint Studio", 5):
+    raise SystemExit("QEMU apps launcher test: Paint Studio did not launch from the apps window\\n" + log_text()[-7000:])
+type_command("close")
+type_command("close")
+
+type_command("png SMOKE.PNG")
+send_key("esc")
+type_command("windows")
+if not wait_for("PNG Image Viewer - SMOKE.PNG", 5):
+    raise SystemExit("QEMU PNG test: RGBA PNG could not be decoded or opened\\n" + log_text()[-7000:])
+type_command("close")
+print("QEMU apps launcher, Paint launch and PNG decode smoke tests passed.")
+
 # Exercise File Manager's interactive create prompts, then clean up through
 # the shell to keep the image deterministic for the storage recovery tests.
 type_command("files")
