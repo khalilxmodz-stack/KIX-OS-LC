@@ -20,17 +20,7 @@ bool ethernet_shutdown(){
  if(!rtl_stopped||!e1000_stopped)return false;
  active=NIC_NONE;return true;
 }
-bool ethernet_shutdown(){
- if(active==NIC_RTL8139){
-  if(!rtl8139_shutdown())return false;
-  active=NIC_NONE;return true;
- }
- if(active==NIC_E1000){
-  if(!e1000_shutdown())return false;
-  active=NIC_NONE;return true;
- }
- return true;
-}
+
 bool ethernet_ready(){return active==NIC_RTL8139?rtl8139_ready():active==NIC_E1000?e1000_ready():false;}
 bool ethernet_send(const u8* f,u32 n){return active==NIC_RTL8139?rtl8139_send(f,n):active==NIC_E1000?e1000_send(f,n):false;}
 void ethernet_poll(){if(active==NIC_RTL8139)rtl8139_poll();else if(active==NIC_E1000)e1000_poll();}

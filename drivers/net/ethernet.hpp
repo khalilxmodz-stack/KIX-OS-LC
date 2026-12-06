@@ -3,7 +3,6 @@
 #include "types.hpp"
 bool ethernet_init();
 bool ethernet_shutdown();
-bool ethernet_shutdown();
 bool ethernet_ready();
 bool ethernet_send(const u8* frame,u32 length);
 void ethernet_poll();
