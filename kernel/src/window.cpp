@@ -733,8 +733,9 @@ void draw_window(const Window& window, bool focused) {
             if (scale > 3u) scale = 3u;
             const u32 out_w = USER_SURFACE_WIDTH * scale;
             const u32 out_h = USER_SURFACE_HEIGHT * scale;
-            console_gui_blit_rgb24_scaled(content_x + (content_width - out_w) / 2u,
-                content_y + (content_height - out_h) / 2u, out_w, out_h,
+            const u32 out_x = content_width > out_w ? content_x + (content_width - out_w) / 2u : content_x;
+            const u32 out_y = content_height > out_h ? content_y + (content_height - out_h) / 2u : content_y;
+            console_gui_blit_rgb24_scaled(out_x, out_y, out_w, out_h,
                 user_surfaces[window.user_surface_slot], USER_SURFACE_WIDTH, USER_SURFACE_HEIGHT);
         } else {
             draw_text(content_x + 8u, content_y + 8u, "Ring 3 surface is not initialized.", 0xA9C6DAu);
@@ -1274,6 +1275,9 @@ u32 window_user_create(u32 owner, const char* title) {
     Window& window = windows[window_count - 1u];
     window.user_owner = owner;
     window.user_surface_slot = slot;
+    // Keep the terminal ready after a process presents a snapshot. The user
+    // can focus the user window with a click when interactive input is added.
+    focused_window = -1;
     redraw_window_region(window);
     return owner;
 }
