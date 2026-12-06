@@ -356,9 +356,14 @@ bool driver_self_test(){
         return driver_test_fail("repeated start was not idempotent");
     {
         const i32 active_index=find_driver("KIX TEST DRIVER");
-        if(active_index<0||
-           resource_release(drivers[(u32)active_index].resource,DRIVER_RESOURCE_OWNER)||
-           resource_active_count()!=baseline+3u||memory_free_pages()!=baseline_pages-2u)
+        if(active_index<0)return driver_test_fail("active test driver disappeared");
+        Driver& test_driver=drivers[(u32)active_index];
+        const bool was_started=test_driver.started;
+        test_driver.started=false;
+        const bool root_released=resource_release(test_driver.resource,DRIVER_RESOURCE_OWNER);
+        test_driver.started=was_started;
+        if(root_released||resource_active_count()!=baseline+3u||
+           memory_free_pages()!=baseline_pages-2u)
             return driver_test_fail("driver root was released while child resources remained");
     }
 
