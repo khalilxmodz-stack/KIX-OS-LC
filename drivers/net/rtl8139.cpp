@@ -8,6 +8,7 @@ namespace {
 const u32 RX_RING_SIZE=32768u,RX_ALLOC_PAGES=9u,TX_ALLOC_PAGES=2u,MAX_FRAME=1536u,TX_BUFFER_SIZE=2048u;
 u16 io_base=0;u32 rx_memory=0,tx_memory=0,rx_offset=0,tx_slot=0;
 u8 mac_address[6];bool ready=false;
+PciDevice pci_device={};bool pci_device_valid=false;
 u32 rx_packets=0,rx_errors=0,tx_packets=0,tx_errors=0;
 u32 poll_calls=0,poll_empty=0,last_hw_write=0;u16 last_rx_status=0,last_rx_size=0;
 inline u8 in8(u16 port){u8 v;asm volatile("inb %1,%0":"=a"(v):"Nd"(port):"memory");return v;}
@@ -29,14 +30,16 @@ bool reset_chip(){
  for(u32 i=0;i<1000000u;++i)if(!(in8(io_base+0x37u)&0x10u))return true;
  return false;
 }
-void release_dma(){
- if(rx_memory)driver_resource_free_pages(rx_memory,RX_ALLOC_PAGES);
- if(tx_memory)driver_resource_free_pages(tx_memory,TX_ALLOC_PAGES);
- rx_memory=tx_memory=0;
+bool release_dma(){
+ bool released=true;
+ if(rx_memory){if(driver_resource_free_pages(rx_memory,RX_ALLOC_PAGES))rx_memory=0;else released=false;}
+ if(tx_memory){if(driver_resource_free_pages(tx_memory,TX_ALLOC_PAGES))tx_memory=0;else released=false;}
+ return released;
 }
 }
 bool rtl8139_init(){
- ready=false;io_base=0;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;poll_calls=poll_empty=last_hw_write=0;last_rx_status=last_rx_size=0;
+ if(io_base||rx_memory||tx_memory)return false;
+ ready=false;io_base=0;pci_device_valid=false;rx_offset=0;tx_slot=0;rx_packets=rx_errors=tx_packets=tx_errors=0;poll_calls=poll_empty=last_hw_write=0;last_rx_status=last_rx_size=0;
  PciDevice device;bool found=false;
  const u16 compatible[][2]={{0x10ECu,0x8139u},{0x1113u,0x1211u},{0x1186u,0x1300u},{0x1259u,0x2503u},{0x10BDu,0x0320u}};
  for(u32 i=0;i<sizeof(compatible)/sizeof(compatible[0]);++i){
@@ -45,6 +48,7 @@ bool rtl8139_init(){
  if(!found){console_write_line("RTL8139: no supported family device detected.");return false;}
  if(!(device.bars[0]&1u)){console_write_line("RTL8139: BAR0 is not an I/O region.");return false;}
  io_base=(u16)(device.bars[0]&0xFFFCu);if(!io_base)return false;
+ pci_device=device;pci_device_valid=true;
  u16 command=(u16)pci_config_read32(&device,0x04u);
  pci_config_write16(&device,0x04u,(u16)(command|0x0005u));
  // CONFIG_1 = 0 exits the low-power state before the global reset.
@@ -71,6 +75,24 @@ bool rtl8139_shutdown(){
  if(!reset_chip())return false;
  rx_memory=tx_memory=0;rx_offset=tx_slot=0;io_base=0;
  return true;
+}
+bool rtl8139_shutdown(){
+ ready=false;
+ if(io_base){
+  out8(io_base+0x37u,0u);
+  bool engines_disabled=false;
+  for(u32 spin=0;spin<1000000u;++spin){
+   if(!(in8(io_base+0x37u)&0x0Cu)){engines_disabled=true;break;}
+   if(!(spin&0x3FFu))asm volatile("pause");
+  }
+  if(!engines_disabled||!reset_chip())return false;
+ }
+ if(pci_device_valid){
+  const u16 command=(u16)pci_config_read32(&pci_device,0x04u);
+  pci_config_write16(&pci_device,0x04u,(u16)(command&~0x0004u));
+ }
+ if(!release_dma())return false;
+ io_base=0;pci_device_valid=false;return true;
 }
 bool rtl8139_ready(){return ready;}
 u32 rtl8139_rx_packets(){return rx_packets;}
