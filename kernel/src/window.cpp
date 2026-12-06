@@ -399,7 +399,7 @@ bool close_window(u32 index) {
     if (windows[index].application == APP_USER && windows[index].user_owner &&
         windows[index].user_surface_slot < WINDOW_LIMIT)
         user_surface_used[windows[index].user_surface_slot] = false;
-    for (u32 i = index; i + 1u < window_count; ++i windows[i] = windows[i + 1u];
+    for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
     --window_count;
     windows[window_count] = {};
     if (!window_count) {
