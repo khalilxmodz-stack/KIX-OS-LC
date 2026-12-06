@@ -6,18 +6,19 @@
 #include "arch.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
-const u32 MAX_USER_OWNER=255u,MAX_PUTS_LENGTH=2048u;
+const u32 MAX_USER_OWNER=255u,MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
 const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
 const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
 enum ProcessState{PROCESS_FREE=0,PROCESS_READY=1,PROCESS_RUNNING=2,PROCESS_BLOCKED=3,PROCESS_DEAD=4};
 struct HeapAllocation{u32 base,pages;bool used;};
 struct Process{
- bool used;u32 pid,parent_pid,owner;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
+ bool used;u32 pid,generation,parent_pid,owner;ProcessHandle handle,parent_handle;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
  u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
  TrapFrame* frame;u32 heap_next;HeapAllocation heap[MAX_HEAP_ALLOCS];
 };
-Process processes[MAX_PROCESSES];i32 current_index=-1,last_index=-1;u32 next_pid=1,next_owner=1;TrapFrame* shell_frame=0;
+Process processes[MAX_PROCESSES];u32 slot_generations[MAX_PROCESSES];
+i32 current_index=-1,last_index=-1;u32 next_pid=1,next_owner=1;TrapFrame* shell_frame=0;
 
 void zero_bytes(void* dst,u32 size){u8* p=(u8*)dst;for(u32 i=0;i<size;++i)p[i]=0;}
 void copy_bytes(u8* dst,const u8* src,u32 size){for(u32 i=0;i<size;++i)dst[i]=src[i];}
@@ -30,10 +31,20 @@ void emit_stub(u8* page,u32 offset,u32 number){
  page[p++]=0x8B;page[p++]=0x5C;page[p++]=0x24;page[p++]=0x08;
  page[p++]=0xCD;page[p++]=0x80;page[p++]=0x5B;page[p++]=0xC3;
 }
+void emit_stub2(u8* page,u32 offset,u32 number){
+ u32 p=offset;page[p++]=0x53;
+ page[p++]=0x8B;page[p++]=0x5C;page[p++]=0x24;page[p++]=0x08;
+ page[p++]=0x8B;page[p++]=0x4C;page[p++]=0x24;page[p++]=0x0C;
+ page[p++]=0xB8;page[p++]=(u8)number;page[p++]=(u8)(number>>8);
+ page[p++]=(u8)(number>>16);page[p++]=(u8)(number>>24);
+ page[p++]=0xCD;page[p++]=0x80;page[p++]=0x5B;page[p++]=0xC3;
+}
 void build_user_api(Process& p){
  u8* page=(u8*)p.api_page;zero_bytes(page,PAGE_SIZE);
  emit_stub(page,0x000u,2u);emit_stub(page,0x020u,3u);
  emit_stub(page,0x040u,5u);emit_stub(page,0x060u,6u);emit_stub(page,0x0A0u,4u);emit_stub(page,0x0C0u,7u);
+ emit_stub(page,0x0E0u,8u);emit_stub(page,0x100u,9u);
+ emit_stub2(page,0x120u,10u);emit_stub(page,0x140u,11u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
  KixProgramAPI* api=(KixProgramAPI*)(page+0x100u);
@@ -43,6 +54,10 @@ void build_user_api(Process& p){
  api->free=reinterpret_cast<void(*)(void*)>(USER_API_PAGE+0x060u);
  api->yield=reinterpret_cast<void(*)(void)>(USER_API_PAGE+0x0A0u);
  api->sleep=reinterpret_cast<void(*)(unsigned int)>(USER_API_PAGE+0x0C0u);
+ api->get_pid=reinterpret_cast<unsigned int(*)(void)>(USER_API_PAGE+0x0E0u);
+ api->get_handle=reinterpret_cast<unsigned int(*)(void)>(USER_API_PAGE+0x100u);
+ api->can_access=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x120u);
+ api->terminate=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x140u);
 }
 TrapFrame* schedule_next();
 bool destroy_process(Process& p){
@@ -57,7 +72,28 @@ bool destroy_process(Process& p){
  if(kernel_stack&&!pmm_free_pages(kernel_stack,KERNEL_STACK_PAGES))return false;
  zero_bytes(&p,sizeof(Process));return true;
 }
-Process* find_pid(u32 pid){for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].pid==pid)return &processes[i];return 0;}
+bool process_identity_valid(const Process& p,u32 slot){
+ if(slot>=MAX_PROCESSES||!p.used||!p.generation||p.generation!=slot_generations[slot])return false;
+ return (p.handle&0xFFu)==slot+1u&&(p.handle>>8)==p.generation;
+}
+ProcessHandle allocate_handle(u32 slot){
+ if(slot>=MAX_PROCESSES||slot_generations[slot]>=MAX_PROCESS_GENERATION)return 0;
+ const u32 generation=++slot_generations[slot];
+ return (generation<<8)|(slot+1u);
+}
+Process* find_handle(ProcessHandle handle){
+ const u32 encoded_slot=handle&0xFFu,generation=handle>>8;
+ if(!encoded_slot||encoded_slot>MAX_PROCESSES||!generation)return 0;
+ const u32 slot=encoded_slot-1u;Process& p=processes[slot];
+ if(!process_identity_valid(p,slot)||p.generation!=generation||p.state==PROCESS_DEAD)return 0;
+ return &p;
+}
+Process* find_pid(u32 pid){
+ if(!pid)return 0;
+ for(u32 i=0;i<MAX_PROCESSES;++i)
+  if(process_identity_valid(processes[i],i)&&processes[i].state!=PROCESS_DEAD&&processes[i].pid==pid)return &processes[i];
+ return 0;
+}
 u32 allocate_pid(){
  if(!next_pid)return 0;
  const u32 result=next_pid;next_pid=(next_pid==0xFFFFFFFFu)?0u:next_pid+1u;return result;
@@ -83,6 +119,11 @@ bool process_user_frame_valid(const Process& p,const TrapFrame* frame){
  if(frame->useresp<=USER_STACK_PAGE0||frame->useresp>USER_STACK_TOP)return false;
  return paging_user_access(&p.space,frame->useresp-1u);
 }
+bool process_dispatch_valid(const Process& p,u32 slot){
+ if(!process_identity_valid(p,slot)||p.state!=PROCESS_READY||!p.owner||!p.space.directory)return false;
+ if(p.frame&&(p.frame->vector!=0u&&p.frame->vector!=32u&&p.frame->vector!=128u))return false;
+ return process_user_frame_valid(p,p.frame);
+}
 void sanitize_user_frame(TrapFrame* frame){
  if(!frame)return;
  frame->eflags&=~((3u<<12)|(1u<<14)|(1u<<17));
@@ -96,7 +137,10 @@ TrapFrame* schedule_or_halt(){
 i32 find_next_ready(){
  for(u32 off=1;off<=MAX_PROCESSES;++off){
   const u32 index=(u32)(last_index+(i32)off)%MAX_PROCESSES;
-  if(processes[index].used&&processes[index].state==PROCESS_READY)return(i32)index;
+  Process& p=processes[index];
+  if(!p.used||p.state!=PROCESS_READY)continue;
+  if(process_dispatch_valid(p,index))return(i32)index;
+  p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFEu;
  }
  return -1;
 }
@@ -152,31 +196,56 @@ u32 user_alloc(Process& p,u32 size){
 bool user_free(Process& p,u32 address){
  for(u32 i=0;i<MAX_HEAP_ALLOCS;++i){
   HeapAllocation& a=p.heap[i];if(!a.used||a.base!=address)continue;
+  u32 physical[MAX_HEAP_ALLOCS*8u];bool writable[MAX_HEAP_ALLOCS*8u];
+  if(a.pages>MAX_HEAP_ALLOCS*8u)return false;
   for(u32 n=0;n<a.pages;++n){
-   u32 physical=0;
-   if(!paging_user_query(&p.space,a.base+n*PAGE_SIZE,&physical,0)||
-      (physical&(PAGE_SIZE-1u))||!pmm_page_is_user_owned(physical,p.owner))return false;
+   if(!paging_user_query(&p.space,a.base+n*PAGE_SIZE,&physical[n],&writable[n])||
+      (physical[n]&(PAGE_SIZE-1u))||!pmm_validate_user_pages(physical[n],1u,p.owner))return false;
   }
   for(u32 n=0;n<a.pages;++n){
-   u32 physical=0;
-   if(!paging_unmap_user(&p.space,a.base+n*PAGE_SIZE,&physical)||
-      !pmm_free_user_pages(physical,1u,p.owner))return false;
+   u32 unmapped=0;
+   if(!paging_unmap_user(&p.space,a.base+n*PAGE_SIZE,&unmapped)||unmapped!=physical[n]){
+    bool restored=true;
+    for(u32 j=0;j<=n;++j){
+     if(!paging_user_access(&p.space,a.base+j*PAGE_SIZE)&&
+        !paging_map_user_flags(&p.space,a.base+j*PAGE_SIZE,physical[j],writable[j]))restored=false;
+    }
+    if(!restored||(unmapped&&unmapped!=physical[n])){p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFDu;}
+    return false;
+   }
+  }
+  for(u32 n=0;n<a.pages;++n){
+   if(!pmm_free_user_pages(physical[n],1u,p.owner)){
+    p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFCu;return false;
+   }
   }
   a.used=false;a.base=a.pages=0;return true;
  }
  return false;
 }
 }
-void process_manager_init(){zero_bytes(processes,sizeof(processes));current_index=-1;last_index=-1;next_pid=1;next_owner=1;shell_frame=0;}
+void process_manager_init(){
+ zero_bytes(processes,sizeof(processes));zero_bytes(slot_generations,sizeof(slot_generations));
+ current_index=-1;last_index=-1;next_pid=1;next_owner=1;shell_frame=0;
+}
 
 u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_size,u32 entry_offset){
  if(!image||!image_size||memory_size<image_size||memory_size>MAX_IMAGE_PAGES*PAGE_SIZE||entry_offset>=image_size)return 0;
- u32 slot=MAX_PROCESSES;for(u32 i=0;i<MAX_PROCESSES;++i)if(!processes[i].used){slot=i;break;}
+ u32 slot=MAX_PROCESSES;
+ for(u32 i=0;i<MAX_PROCESSES;++i)
+  if(!processes[i].used&&slot_generations[i]<MAX_PROCESS_GENERATION){slot=i;break;}
  if(slot==MAX_PROCESSES)return 0;
  Process& p=processes[slot];zero_bytes(&p,sizeof(Process));
+ p.handle=allocate_handle(slot);p.generation=p.handle>>8;
  p.owner=allocate_owner();p.pid=allocate_pid();
- if(!p.owner||!p.pid){zero_bytes(&p,sizeof(Process));return 0;}
- p.used=true;p.state=PROCESS_DEAD;p.parent_pid=(current_index>=0)?processes[(u32)current_index].pid:0;copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
+ if(!p.owner||!p.pid||!p.handle){zero_bytes(&p,sizeof(Process));return 0;}
+ p.used=true;p.state=PROCESS_DEAD;
+ if(current_index>=0&&current_index<(i32)MAX_PROCESSES&&
+    process_identity_valid(processes[(u32)current_index],(u32)current_index)){
+  p.parent_pid=processes[(u32)current_index].pid;
+  p.parent_handle=processes[(u32)current_index].handle;
+ }
+ copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;
  if(!paging_create_address_space(&p.space,p.owner)){destroy_process(p);return 0;}
  p.code_count=(memory_size+PAGE_SIZE-1u)/PAGE_SIZE;
  for(u32 i=0;i<p.code_count;++i){
@@ -220,7 +289,7 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame){
  }else if(privilege==3u){
   if(current_index<0)return schedule_or_halt();
   Process& p=processes[(u32)current_index];
-  if(!p.used||paging_active_directory()!=p.space.directory||
+  if(!process_identity_valid(p,(u32)current_index)||paging_active_directory()!=p.space.directory||
      (frame->vector!=32u&&frame->vector!=128u)||!process_user_frame_valid(p,frame)){
    if(p.used){p.frame=frame;p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;}
   }else{
@@ -237,7 +306,7 @@ TrapFrame* process_syscall(TrapFrame* frame){
  if(!frame||frame->vector!=128u||frame->cs!=0x1Bu)return frame;
  if(current_index<0)return schedule_or_halt();
  Process& p=processes[(u32)current_index];
- if(!p.used||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory||
+ if(!process_identity_valid(p,(u32)current_index)||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory||
     !process_user_frame_valid(p,frame)){
   if(p.used){p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;}
   return schedule_or_halt();
@@ -260,13 +329,20 @@ TrapFrame* process_syscall(TrapFrame* frame){
   }
   case 4u:return process_schedule_from_interrupt(frame);
   case 5u:frame->eax=user_alloc(p,frame->ebx);return frame;
-  case 6u:frame->eax=user_free(p,frame->ebx)?0u:0xFFFFFFFFu;return frame;
+  case 6u:
+   if(user_free(p,frame->ebx)){frame->eax=0;return frame;}
+   if(p.state==PROCESS_DEAD)return process_schedule_from_interrupt(frame);
+   frame->eax=0xFFFFFFFFu;return frame;
   case 7u:{
    const u32 ticks=frame->ebx;
    if(!ticks){frame->eax=0;return process_schedule_from_interrupt(frame);}
    p.frame=frame;p.sleep_ticks=ticks;p.state=PROCESS_BLOCKED;frame->eax=0;
    return process_schedule_from_interrupt(frame);
   }
+  case 8u:frame->eax=p.pid;return frame;
+  case 9u:frame->eax=p.handle;return frame;
+  case 10u:frame->eax=process_access_allowed(p.handle,frame->ebx,frame->ecx)?1u:0u;return frame;
+  case 11u:frame->eax=process_terminate_handle(p.handle,frame->ebx)?0u:0xFFFFFFFFu;return frame;
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
 }
@@ -274,7 +350,7 @@ TrapFrame* process_fault(TrapFrame* frame){
  if(!frame||(frame->cs&3u)!=3u)return frame;
  if(current_index<0)return schedule_or_halt();
  Process& p=processes[(u32)current_index];
- if(!p.used||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory||
+ if(!process_identity_valid(p,(u32)current_index)||p.state!=PROCESS_RUNNING||paging_active_directory()!=p.space.directory||
     !process_kernel_frame_valid(p,frame)){
   if(p.used){p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;}
   return schedule_or_halt();
@@ -302,24 +378,52 @@ bool process_self_test(){
  asm volatile("int $0x80":"+a"(kernel_probe):"b"(0x58u):"memory","cc");
  if(kernel_probe!=2u)return false;
  const u32 baseline=memory_free_pages();const u8 image[1]={0x90u};
- const u32 batch=8u,cycles=8u;u32 seen_pids[64]={0};u32 seen_count=0;
+ const u32 batch=8u,cycles=128u;
+ ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0};
  for(u32 cycle=0;cycle<cycles;++cycle){
-  u32 pids[8]={0},owners[8]={0};u32 created=0;bool identity_ok=true;
+  u32 pids[8]={0},owners[8]={0};ProcessHandle handles[8]={0};
+  u32 created=0;bool identity_ok=true;
   for(;created<batch;++created){
-   pids[created]=process_create("lifecycle-test",image,sizeof(image),PAGE_SIZE,0u);
+   pids[created]=process_create("identity-stress",image,sizeof(image),PAGE_SIZE,0u);
    if(!pids[created])break;
    Process* p=find_pid(pids[created]);
-   if(!p){identity_ok=false;++created;break;}
-   owners[created]=p->owner;
-   if(!owners[created]||!pmm_user_owner_page_count(owners[created]))identity_ok=false;
+   if(!p){identity_ok=false;continue;}
+   handles[created]=p->handle;owners[created]=p->owner;
+   if(!process_handle_is_valid(handles[created])||!owners[created]||
+      !pmm_user_owner_page_count(owners[created]))identity_ok=false;
+   if(previous_handles[created]&&
+      (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])))identity_ok=false;
+   if(previous_pids[created]&&
+      (pids[created]<=previous_pids[created]||process_kill(previous_pids[created])))identity_ok=false;
    for(u32 j=0;j<created;++j)if(owners[j]==owners[created])identity_ok=false;
-   if(seen_count>=64u)identity_ok=false;
-   else{for(u32 j=0;j<seen_count;++j)if(seen_pids[j]==pids[created])identity_ok=false;seen_pids[seen_count++]=pids[created];}
-   if(!identity_ok){++created;break;}
   }
+  bool child_terminated=false;
+  if(created==batch&&handles[0]&&handles[1]&&handles[2]){
+   Process* parent=find_handle(handles[0]);Process* child=find_handle(handles[1]);
+   Process* unrelated=find_handle(handles[2]);
+   if(parent&&child&&unrelated){
+    child->parent_handle=parent->handle;child->parent_pid=parent->pid;
+    if(!process_access_allowed(parent->handle,parent->handle,PROCESS_ACCESS_QUERY)||
+       process_access_allowed(parent->handle,parent->handle,PROCESS_ACCESS_TERMINATE)||
+       !process_access_allowed(parent->handle,child->handle,PROCESS_ACCESS_QUERY)||
+       !process_access_allowed(parent->handle,child->handle,PROCESS_ACCESS_QUERY|PROCESS_ACCESS_TERMINATE)||
+       process_access_allowed(unrelated->handle,child->handle,PROCESS_ACCESS_QUERY)||
+       process_access_allowed(child->handle,parent->handle,PROCESS_ACCESS_QUERY)||
+       process_terminate_handle(unrelated->handle,child->handle))identity_ok=false;
+    child_terminated=process_terminate_handle(parent->handle,child->handle);
+    if(!child_terminated||process_handle_is_valid(handles[1])||process_kill(pids[1]))identity_ok=false;
+   }else identity_ok=false;
+  }else identity_ok=false;
   bool clean=true;
-  for(u32 i=0;i<created;++i)
-   if(!process_kill(pids[i])||pmm_user_owner_page_count(owners[i])!=0u)clean=false;
+  for(u32 i=0;i<created;++i){
+   if(handles[i])previous_handles[i]=handles[i];
+   if(pids[i])previous_pids[i]=pids[i];
+   if(i==1u&&child_terminated){
+    if(process_kill(pids[i]))clean=false;
+   }else if(pids[i]&&!process_kill(pids[i]))clean=false;
+   if(handles[i]&&process_handle_is_valid(handles[i]))clean=false;
+   if(owners[i]&&pmm_user_owner_page_count(owners[i]))clean=false;
+  }
   if(created!=batch||!identity_ok||!clean||memory_free_pages()!=baseline)return false;
  }
  return memory_free_pages()==baseline;
@@ -330,4 +434,30 @@ void process_timer_tick(){
   --p.sleep_ticks;if(!p.sleep_ticks)p.state=PROCESS_READY;
  }
 }
-u32 process_current_id(){return current_index>=0?processes[(u32)current_index].pid:0;}
+u32 process_current_id(){
+ return current_index>=0&&current_index<(i32)MAX_PROCESSES&&
+        process_identity_valid(processes[(u32)current_index],(u32)current_index)&&
+        processes[(u32)current_index].state==PROCESS_RUNNING?processes[(u32)current_index].pid:0u;
+}
+ProcessHandle process_current_handle(){
+ return current_index>=0&&current_index<(i32)MAX_PROCESSES&&
+        process_identity_valid(processes[(u32)current_index],(u32)current_index)&&
+        processes[(u32)current_index].state==PROCESS_RUNNING?processes[(u32)current_index].handle:0u;
+}
+bool process_handle_is_valid(ProcessHandle handle){return find_handle(handle)!=0;}
+bool process_access_allowed(ProcessHandle actor,ProcessHandle target,u32 rights){
+ if(!rights||(rights&~(PROCESS_ACCESS_QUERY|PROCESS_ACCESS_TERMINATE)))return false;
+ Process* caller=find_handle(actor);Process* subject=find_handle(target);
+ if(!caller||!subject)return false;
+ if(actor==target)return rights==PROCESS_ACCESS_QUERY;
+ const bool direct_child=subject->parent_handle==caller->handle&&subject->parent_pid==caller->pid;
+ if(!direct_child)return false;
+ if((rights&PROCESS_ACCESS_TERMINATE)&&subject->state==PROCESS_RUNNING)return false;
+ return true;
+}
+bool process_terminate_handle(ProcessHandle actor,ProcessHandle target){
+ if(!process_access_allowed(actor,target,PROCESS_ACCESS_TERMINATE))return false;
+ Process* subject=find_handle(target);
+ if(!subject||subject->state==PROCESS_RUNNING)return false;
+ return destroy_process(*subject);
+}
