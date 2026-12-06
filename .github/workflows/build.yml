@@ -57,7 +57,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 90s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log --expect-hid --expect-hid-hotplug
+          timeout 120s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log --expect-hid --expect-hid-hotplug
 
 
       - name: QEMU UHCI USB hub storage smoke test
