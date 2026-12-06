@@ -506,7 +506,7 @@ void console_gui_blend_rect(u32 x,u32 y,u32 width,u32 height,u32 rgb,u8 alpha){
  flush_if_unclipped(x,y,width,height);
 }
 void console_gui_draw_text(u32 x,u32 y,const char* text,u32 rgb){
- if(!framebuffer_active)return;
+ if(!framebuffer_active||!text)return;
  draw_text(x,y,text,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
  u32 count=0;while(text[count]&&x+count*8u+8u<=framebuffer_width)++count;
  flush_if_unclipped(x,y,count*8u,12u);

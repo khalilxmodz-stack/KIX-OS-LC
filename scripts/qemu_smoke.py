@@ -41,6 +41,9 @@ if "FAT32: mounted via USB " not in log_text():
 if "GUI: VBE RGB" not in log_text():
     raise SystemExit("QEMU smoke test: VBE terminal GUI did not activate\n" + log_text()[-5000:])
 
+if "GUI: off-screen backbuffer enabled" not in log_text():
+    raise SystemExit("QEMU graphics test: off-screen framebuffer was not allocated" + log_text()[-5000:])
+
 if expect_companion:
     for marker in (
         "USB EHCI: scanning PCI for USB 2.0 controllers...",
@@ -359,6 +362,7 @@ print("QEMU GUI application open/close smoke test passed.")
 # Verify the application launcher can launch Paint and that the PNG decoder
 # can load a real RGBA PNG from the FAT32 test volume.
 type_command("asm")
+type_command("windows")
 if not wait_for("Assembly Studio - UNTITLED.ASM", 5):
     raise SystemExit("QEMU Assembly Studio test: editor window did not open\\n" + log_text()[-7000:])
 type_command("close")

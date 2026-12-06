@@ -68,8 +68,10 @@ static void draw_triangle(unsigned char* pixels,int* depth,
     int x,y;
     if(!area)return;
     if(area<0)area=-area;
-    if(left<0)left=0;if(top<0)top=0;
-    if(right>=WIDTH)right=WIDTH-1;if(bottom>=HEIGHT)bottom=HEIGHT-1;
+    if(left<0)left=0;
+    if(top<0)top=0;
+    if(right>=WIDTH)right=WIDTH-1;
+    if(bottom>=HEIGHT)bottom=HEIGHT-1;
     if(left>right||top>bottom)return;
     for(y=top;y<=bottom;++y){
         for(x=left;x<=right;++x){
