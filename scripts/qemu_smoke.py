@@ -85,7 +85,7 @@ def send_key(key):
         sock.settimeout(previous_timeout)
 
 def type_command(text):
-    mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore"}
+    mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore", "/": "slash"}
     for char in text.lower():
         send_key(mapping.get(char, char))
     send_key("ret")
