@@ -267,6 +267,10 @@ bool close_window(u32 index) {
     if (windows[index].application == APP_NANO && !editor_gui_request_close()) {
         return false;
     }
+    const u32 old_x = windows[index].x;
+    const u32 old_y = windows[index].y;
+    const u32 old_width = windows[index].width;
+    const u32 old_height = windows[index].height;
     if (windows[index].application == APP_NANO) editor_gui_close();
     for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
     --window_count;
@@ -280,6 +284,7 @@ bool close_window(u32 index) {
     }
     if (dragging_window == (i32)index) dragging_window = -1;
     else if (dragging_window > (i32)index) --dragging_window;
+    console_gui_redraw_region(old_x, old_y, old_width, old_height);
     return true;
 }
 
@@ -542,10 +547,13 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
             const u32 close_x = top.x + top.width - 25u;
             if (mouse_y < top.y + 28u && mouse_x >= close_x && mouse_x < close_x + 18u) {
                 (void)close_window(window_count - 1u);
-            } else if (mouse_y < top.y + 28u) {
-                dragging_window = (i32)window_count - 1;
-                drag_offset_x = (i32)mouse_x - (i32)top.x;
-                drag_offset_y = (i32)mouse_y - (i32)top.y;
+            } else {
+                window_render_all();
+                if (mouse_y < top.y + 28u) {
+                    dragging_window = (i32)window_count - 1;
+                    drag_offset_x = (i32)mouse_x - (i32)top.x;
+                    drag_offset_y = (i32)mouse_y - (i32)top.y;
+                }
             }
             previous_buttons = buttons;
             return true;
@@ -554,6 +562,10 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
 
     if (dragging_window >= 0 && pressed) {
         Window& window = windows[(u32)dragging_window];
+        const u32 old_x = window.x;
+        const u32 old_y = window.y;
+        const u32 old_width = window.width;
+        const u32 old_height = window.height;
         i32 next_x = (i32)mouse_x - drag_offset_x;
         i32 next_y = (i32)mouse_y - drag_offset_y;
         const i32 max_x = (i32)console_gui_screen_width() - (i32)window.width;
@@ -564,6 +576,10 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
         if (next_y > max_y) next_y = max_y > 0 ? max_y : 0;
         window.x = (u32)next_x;
         window.y = (u32)next_y;
+        if (window.x != old_x || window.y != old_y) {
+            console_gui_redraw_region(old_x, old_y, old_width, old_height);
+            console_gui_redraw_region(window.x, window.y, window.width, window.height);
+        }
         previous_buttons = buttons;
         return true;
     }

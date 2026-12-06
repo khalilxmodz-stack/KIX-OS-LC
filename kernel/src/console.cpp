@@ -25,6 +25,8 @@ u32 panel_x=0,panel_y=0,panel_width=0,panel_height=0,body_x=0,body_y=0,body_widt
 u32 mouse_x=0,mouse_y=0,drag_offset_x=0,drag_offset_y=0;
 u8 previous_mouse_buttons=0;
 bool terminal_dragging=false;
+bool gui_clip_active=false;
+u32 gui_clip_left=0,gui_clip_top=0,gui_clip_right=0,gui_clip_bottom=0;
 
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 u16 make_cell(u8 value,u8 color){return(u16)value|((u16)color<<8);}
@@ -47,6 +49,7 @@ u32 pack_rgb(u8 r,u8 g,u8 b){
 }
 void put_pixel(u32 x,u32 y,u32 color){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
+ if(gui_clip_active&&(x<gui_clip_left||x>=gui_clip_right||y<gui_clip_top||y>=gui_clip_bottom))return;
  volatile u8* pixel=framebuffer+y*framebuffer_pitch+x*(framebuffer_bpp/8u);
  if(framebuffer_bpp==16u)*((volatile u16*)pixel)=(u16)color;
  else if(framebuffer_bpp==24u){pixel[0]=(u8)color;pixel[1]=(u8)(color>>8);pixel[2]=(u8)(color>>16);}
@@ -80,6 +83,7 @@ void mouse_pointer_draw(){
 }
 void blend_pixel(u32 x,u32 y,u8 r,u8 g,u8 b,u8 alpha){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
+ if(gui_clip_active&&(x<gui_clip_left||x>=gui_clip_right||y<gui_clip_top||y>=gui_clip_bottom))return;
  volatile u8* pixel=framebuffer+y*framebuffer_pitch+x*(framebuffer_bpp/8u);
  const u32 old=framebuffer_bpp==16u?*((volatile u16*)pixel):
   framebuffer_bpp==24u?((u32)pixel[0]|((u32)pixel[1]<<8)|((u32)pixel[2]<<16)):*((volatile u32*)pixel);
@@ -97,6 +101,15 @@ void fill_rect(u32 x,u32 y,u32 width,u32 height,u32 color){
  if(x>=framebuffer_width||y>=framebuffer_height)return;
  if(width>framebuffer_width-x)width=framebuffer_width-x;
  if(height>framebuffer_height-y)height=framebuffer_height-y;
+ if(gui_clip_active){
+  u32 right=x+width,bottom=y+height;
+  if(x<gui_clip_left)x=gui_clip_left;
+  if(y<gui_clip_top)y=gui_clip_top;
+  if(right>gui_clip_right)right=gui_clip_right;
+  if(bottom>gui_clip_bottom)bottom=gui_clip_bottom;
+  if(right<=x||bottom<=y)return;
+  width=right-x;height=bottom-y;
+ }
  if(framebuffer_bpp==32u){
   for(u32 row=0;row<height;++row){volatile u32* out=(volatile u32*)(framebuffer+(y+row)*framebuffer_pitch+x*4u);for(u32 col=0;col<width;++col)out[col]=color;}
  }else if(framebuffer_bpp==16u){
@@ -110,6 +123,15 @@ void blend_rect(u32 x,u32 y,u32 width,u32 height,u8 r,u8 g,u8 b,u8 alpha){
  if(x>=framebuffer_width||y>=framebuffer_height)return;
  if(width>framebuffer_width-x)width=framebuffer_width-x;
  if(height>framebuffer_height-y)height=framebuffer_height-y;
+ if(gui_clip_active){
+  u32 right=x+width,bottom=y+height;
+  if(x<gui_clip_left)x=gui_clip_left;
+  if(y<gui_clip_top)y=gui_clip_top;
+  if(right>gui_clip_right)right=gui_clip_right;
+  if(bottom>gui_clip_bottom)bottom=gui_clip_bottom;
+  if(right<=x||bottom<=y)return;
+  width=right-x;height=bottom-y;
+ }
  for(u32 row=0;row<height;++row)for(u32 col=0;col<width;++col)blend_pixel(x+col,y+row,r,g,b,alpha);
 }
 void draw_char(u32 x,u32 y,char character,u32 color){
@@ -129,9 +151,13 @@ u32 palette_color(u8 index){
  return pack_rgb(palette[index&15u][0],palette[index&15u][1],palette[index&15u][2]);
 }
 void draw_background(){
- for(u32 y=0;y<framebuffer_height;++y){
+ const u32 start_x=gui_clip_active?gui_clip_left:0u;
+ const u32 start_y=gui_clip_active?gui_clip_top:0u;
+ const u32 end_x=gui_clip_active?gui_clip_right:framebuffer_width;
+ const u32 end_y=gui_clip_active?gui_clip_bottom:framebuffer_height;
+ for(u32 y=start_y;y<end_y;++y){
   const u32 vertical=(y*28u)/(framebuffer_height?framebuffer_height:1u);
-  for(u32 x=0;x<framebuffer_width;++x){
+  for(u32 x=start_x;x<end_x;++x){
    const u32 center_distance=(x>framebuffer_width/2u?x-framebuffer_width/2u:framebuffer_width/2u-x);
    const u32 glow=framebuffer_width?(18u-(center_distance*18u)/(framebuffer_width/2u+1u)):0u;
    const u8 r=(u8)(3u+vertical/4u),g=(u8)(13u+vertical+glow/3u),b=(u8)(37u+vertical*2u+glow);
@@ -322,10 +348,8 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
  if(next_x>=(i32)framebuffer_width)next_x=(i32)framebuffer_width-1;
  if(next_y>=(i32)framebuffer_height)next_y=(i32)framebuffer_height-1;
  mouse_x=(u32)next_x;mouse_y=(u32)next_y;
- const bool changed=dx!=0||dy!=0||buttons!=previous_mouse_buttons;
  const bool window_consumed=window_mouse_update(mouse_x,mouse_y,dx,dy,buttons);
  if(window_consumed){
-  if(changed)window_render_all();
   previous_mouse_buttons=buttons;
   mouse_pointer_draw();
   return;
@@ -373,5 +397,19 @@ void console_gui_redraw(){
  if(!framebuffer_active)return;
  mouse_pointer_restore();
  window_render_all();
+ mouse_pointer_draw();
+}
+
+void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
+ if(!framebuffer_active||!width||!height||x>=framebuffer_width||y>=framebuffer_height)return;
+ if(width>framebuffer_width-x)width=framebuffer_width-x;
+ if(height>framebuffer_height-y)height=framebuffer_height-y;
+ mouse_pointer_restore();
+ gui_clip_left=x;gui_clip_top=y;gui_clip_right=x+width;gui_clip_bottom=y+height;
+ gui_clip_active=true;
+ draw_terminal_frame();
+ render_body();
+ window_render_all();
+ gui_clip_active=false;
  mouse_pointer_draw();
 }
