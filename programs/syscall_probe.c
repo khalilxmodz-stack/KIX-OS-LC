@@ -8,9 +8,33 @@ static u32 call_syscall(u32 number, u32 argument) {
     return result;
 }
 
+static u32 call_syscall2(u32 number, u32 first, u32 second) {
+    u32 result = number;
+    __asm__ volatile("int $0x80" : "+a"(result) : "b"(first), "c"(second) : "memory", "cc");
+    return result;
+}
+
 void _start(const KixProgramAPI* api) {
     const u32 error = 0xFFFFFFFFu;
     u32 failures = 0;
+
+    const u32 own_pid = api->get_pid();
+    const u32 own_handle = api->get_handle();
+    const u32 stale_handle = own_handle ^ 0x100u;
+    if (!own_pid || !own_handle) ++failures;
+    if (call_syscall(8u, 0u) != own_pid) ++failures;
+    if (call_syscall(9u, 0u) != own_handle) ++failures;
+    if (!api->can_access(own_handle, KIX_PROCESS_ACCESS_QUERY)) ++failures;
+    if (api->can_access(own_handle, KIX_PROCESS_ACCESS_TERMINATE)) ++failures;
+    if (api->can_access(stale_handle, KIX_PROCESS_ACCESS_QUERY)) ++failures;
+    if (api->can_access(0xFFFFFFFFu, KIX_PROCESS_ACCESS_QUERY)) ++failures;
+    if (api->can_access(own_handle, 4u)) ++failures;
+    if (call_syscall2(10u, own_handle, KIX_PROCESS_ACCESS_QUERY) != 1u) ++failures;
+    if (call_syscall2(10u, own_handle, KIX_PROCESS_ACCESS_TERMINATE) != 0u) ++failures;
+    if (call_syscall2(10u, own_handle, 4u) != 0u) ++failures;
+    if ((u32)api->terminate(own_handle) != error) ++failures;
+    if ((u32)api->terminate(stale_handle) != error) ++failures;
+    if (call_syscall(11u, stale_handle) != error) ++failures;
 
     if (call_syscall(0xFFFFFFFFu, 0u) != error) ++failures;
     if (call_syscall(2u, 256u) != error) ++failures;
@@ -49,6 +73,32 @@ void _start(const KixProgramAPI* api) {
     }
 
     if (call_syscall(7u, 0u) != 0u) ++failures;
+
+    for (u32 i = 0; i < 64u; ++i) {
+        char* churn = (char*)api->alloc(4096u);
+        if (!churn) {
+            ++failures;
+            continue;
+        }
+        churn[0] = (char)(i + 1u);
+        if (call_syscall(6u, (u32)churn) != 0u) ++failures;
+        if (call_syscall(6u, (u32)churn) != error) ++failures;
+    }
+
+    char* recycled = (char*)api->alloc(4096u);
+    if (!recycled) {
+        ++failures;
+    } else {
+        recycled[0] = 'R';
+        if (call_syscall(6u, (u32)recycled) != 0u) ++failures;
+        char* replacement = (char*)api->alloc(4096u);
+        if (!replacement) {
+            ++failures;
+        } else {
+            if ((u32)replacement != (u32)recycled || replacement[0] != 0) ++failures;
+            if (call_syscall(6u, (u32)replacement) != 0u) ++failures;
+        }
+    }
     if (!failures) api->puts("\nSYSCALL_BOUNDARY_PASS\n");
     else api->puts("\nSYSCALL_BOUNDARY_FAIL\n");
 }
