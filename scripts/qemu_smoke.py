@@ -143,6 +143,27 @@ type_command("drivertest")
 if not wait_for("Driver framework self-test: PASS", 6):
     raise SystemExit("QEMU driver test: registration, lifecycle rollback or resource teardown failed\\n" + log_text()[-7000:])
 
+if not usb_only:
+    # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
+    if "Ethernet adapter: " not in log_text():
+        raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\n" + log_text()[-5000:])
+    type_command("net info")
+    if not wait_for("Network driver: ", 4) or not wait_for("MAC:", 4):
+        raise SystemExit("QEMU smoke test: network status command failed\n" + log_text()[-5000:])
+    
+    type_command("net dhcp")
+    if not wait_for("DHCP: lease acquired:", 8):
+        raise SystemExit("QEMU smoke test: DHCP lease negotiation failed\n" + log_text()[-5000:])
+    type_command("net dns example.com")
+    if not wait_for("DNS: example.com -> ", 8):
+        raise SystemExit("QEMU smoke test: DNS A-record resolution failed\n" + log_text()[-5000:])
+    type_command("net udp 10.0.2.3 53 KIX")
+    if not wait_for("UDP: datagram transmitted.", 8):
+        raise SystemExit("QEMU smoke test: UDP datagram transmission failed\n" + log_text()[-5000:])
+    type_command("net tcp connect 10.0.2.3 53")
+    if not wait_for("TCP: connection established.", 10):
+        raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
+
 type_command("run hello.kx")
 if not wait_for("Hello from a native KIX C program!"):
     raise SystemExit("QEMU smoke test: Ring 3 C program did not run\n" + log_text()[-5000:])
@@ -343,26 +364,6 @@ type_command("pci")
 if not wait_for("VENDOR DEVICE", 4):
     raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
 
-if not usb_only:
-    # The workflow may attach either a QEMU RTL8139 or Intel e1000 adapter.
-    if "Ethernet adapter: " not in log_text():
-        raise SystemExit("QEMU smoke test: no supported Ethernet driver initialized\n" + log_text()[-5000:])
-    type_command("net info")
-    if not wait_for("Network driver: ", 4) or not wait_for("MAC:", 4):
-        raise SystemExit("QEMU smoke test: network status command failed\n" + log_text()[-5000:])
-    
-    type_command("net dhcp")
-    if not wait_for("DHCP: lease acquired:", 8):
-        raise SystemExit("QEMU smoke test: DHCP lease negotiation failed\n" + log_text()[-5000:])
-    type_command("net dns example.com")
-    if not wait_for("DNS: example.com -> ", 8):
-        raise SystemExit("QEMU smoke test: DNS A-record resolution failed\n" + log_text()[-5000:])
-    type_command("net udp 10.0.2.3 53 KIX")
-    if not wait_for("UDP: datagram transmitted.", 8):
-        raise SystemExit("QEMU smoke test: UDP datagram transmission failed\n" + log_text()[-5000:])
-    type_command("net tcp connect 10.0.2.3 53")
-    if not wait_for("TCP: connection established.", 10):
-        raise SystemExit("QEMU smoke test: TCP connection to the QEMU DNS forwarder failed\n" + log_text()[-5000:])
     
 print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, DNS, UDP and TCP." if not usb_only else "."))
 sock.close()
