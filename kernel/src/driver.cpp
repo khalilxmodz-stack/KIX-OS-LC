@@ -40,7 +40,12 @@ u32 irq_save(){u32 flags;asm volatile("pushfl; popl %0; cli":"=r"(flags)::"memor
 void irq_restore(u32 flags){asm volatile("pushl %0; popfl"::"r"(flags):"memory","cc");}
 bool equals(const char* a,const char* b){
     if(!a||!b)return false;
-    while(*a&&*b){if(*a++!=*b++)return false;}
+    while(*a&&*b){
+        char x=*a++,y=*b++;
+        if(x>='A'&&x<='Z')x=(char)(x-'A'+'a');
+        if(y>='A'&&y<='Z')y=(char)(y-'A'+'a');
+        if(x!=y)return false;
+    }
     return *a==0&&*b==0;
 }
 bool copy_text(char* out,u32 capacity,const char* in){

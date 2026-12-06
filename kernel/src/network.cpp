@@ -347,13 +347,28 @@ void show_udp(){
 }
 namespace {
 bool block_driver_start(){return block_init();}
+bool ethernet_driver_start(){
+ for(u32 i=0;i<ARP_CACHE_SIZE;++i)arp_cache[i]={};
+ local_ip=netmask=gateway=dns_server=0;
+ ping_waiting=ping_received=dhcp_offer=dhcp_ack=false;
+ tcp_socket={};udp_received=false;udp_last_length=0;
+ return ethernet_init();
+}
+bool ethernet_driver_stop(){
+ if(!ethernet_shutdown())return false;
+ for(u32 i=0;i<ARP_CACHE_SIZE;++i)arp_cache[i]={};
+ local_ip=netmask=gateway=dns_server=0;
+ ping_waiting=ping_received=dhcp_offer=dhcp_ack=false;
+ tcp_socket={};udp_received=false;udp_last_length=0;
+ return true;
+}
 }
 bool network_init(){
  pci_init();driver_manager_init();for(u32 i=0;i<ARP_CACHE_SIZE;++i)arp_cache[i]={};
  local_ip=netmask=gateway=dns_server=0;ping_waiting=ping_received=dhcp_offer=dhcp_ack=false;tcp_socket={};
  console_write("PCI: ");print_number(pci_device_count());console_write_line(" devices enumerated.");
  driver_register("ATA/USB block storage","storage",block_driver_start);
- driver_register("Ethernet network adapter","network",ethernet_init);driver_start_all();
+ driver_register_ex("Ethernet network adapter","network",0,ethernet_driver_start,ethernet_driver_stop);driver_start_all();
  if(block_sector_count()){console_write("Storage driver: ");console_write_line(block_device_name());}
  if(ethernet_ready()){console_write("Ethernet adapter: ");console_write_line(ethernet_name());console_write_line("Network stack: Ethernet, ARP, IPv4, ICMP, UDP and TCP ready.");}
  else console_write_line("Network stack: no supported Ethernet adapter.");
