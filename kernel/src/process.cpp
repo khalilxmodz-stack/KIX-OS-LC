@@ -44,6 +44,7 @@ void build_user_api(Process& p){
  api->yield=reinterpret_cast<void(*)(void)>(USER_API_PAGE+0x0A0u);
  api->sleep=reinterpret_cast<void(*)(unsigned int)>(USER_API_PAGE+0x0C0u);
 }
+TrapFrame* schedule_next();
 bool destroy_process(Process& p){
  if(!p.used||p.state==PROCESS_RUNNING)return false;
  const u32 owner=p.owner,kernel_stack=p.kernel_stack;
