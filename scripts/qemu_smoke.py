@@ -392,7 +392,7 @@ time.sleep(1.0)
 type_command("windows")
 if not wait_for("Wallpaper Settings", 7):
     raise SystemExit("QEMU wallpaper test: settings window did not remain open after image selection\\n" + log_text()[-7000:])
-if not wait_for("PNG Image Viewer - nebula.png", 7):
+if not wait_for("PNG Image Viewer - NEBULA.PNG", 7):
     raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG could not be previewed/applied\\n" + log_text()[-7000:])
 type_command("close")
 type_command("close")
