@@ -79,9 +79,13 @@ def type_command(text):
     previous_timeout = sock.gettimeout()
     sock.settimeout(0.01)
     try:
-        while sock.recv(4096):
-            pass
-    except (socket.timeout, OSError):
+        for _ in range(4):
+            try:
+                if not sock.recv(4096):
+                    break
+            except socket.timeout:
+                break
+    except OSError:
         pass
     finally:
         sock.settimeout(previous_timeout)
