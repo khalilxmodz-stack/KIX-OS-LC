@@ -233,7 +233,8 @@ bool driver_register_ex(const char* name,const char* category,DriverProbeFunctio
     irq_restore(flags);return true;
 }
 bool driver_register(const char* name,const char* category,DriverStartFunction start){
-    return driver_register_ex(name,category,0,start,0);
+    (void)name;(void)category;(void)start;
+    return false;
 }
 bool driver_unregister(const char* name){
     const i32 index=find_driver(name);if(index<0)return false;
