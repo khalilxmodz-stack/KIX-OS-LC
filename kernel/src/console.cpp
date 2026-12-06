@@ -157,8 +157,8 @@ void render_cell(u32 column,u32 row){
  if(column>=terminal_columns||row>=terminal_rows)return;
  const Cell& cell=cells[row*MAX_COLUMNS+column];
  if(framebuffer_active){
-  const u32 x=body_x+column*8u,y=body_y+row*8u;
-  fill_rect(x,y,8u,8u,pack_rgb(9u,27u,49u));
+  const u32 x=body_x+column*8u,y=body_y+row*12u;
+  fill_rect(x,y,8u,12u,pack_rgb(9u,27u,49u));
   if(cell.character!=' ')draw_char(x,y,(char)cell.character,palette_color(cell.color&15u));
  }else{
   VGA_MEMORY[row*VGA_WIDTH+column]=make_cell(cell.character,cell.color);
@@ -171,7 +171,7 @@ void render_body(){
 }
 void render_cursor(){
  if(!framebuffer_active||cursor_x>=terminal_columns||cursor_y>=terminal_rows)return;
- const u32 x=body_x+cursor_x*8u,y=body_y+cursor_y*8u+6u;
+ const u32 x=body_x+cursor_x*8u,y=body_y+cursor_y*12u+10u;
  blend_rect(x,y,8u,2u,70u,210u,255u,235u);
 }
 void scroll_if_needed(){
