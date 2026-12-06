@@ -64,7 +64,7 @@ void send_arp(u32 target_ip,bool reply,const u8* target_mac){
 bool resolve_arp(u32 ip,u8* mac){
  ArpEntry* e=find_arp(ip);if(e){copy_mac(mac,e->mac);return true;}
  send_arp(ip,false,0);const u32 start=service_uptime_ticks();
- while(service_uptime_ticks()-start<300u){network_poll();e=find_arp(ip);if(e){copy_mac(mac,e->mac);return true;}}
+ u32 spins=0;while(service_uptime_ticks()-start<300u&&spins++<3000000u){network_poll();e=find_arp(ip);if(e){copy_mac(mac,e->mac);return true;}}
  return false;
 }
 bool ipv4_send(u32 destination,u8 protocol,const u8* payload,u32 length){
@@ -230,7 +230,7 @@ bool tcp_connect(u32 ip,u16 port){
  ++tcp_socket.send_next;
  for(u32 attempt=0;attempt<3u&&tcp_socket.state==1u&&!tcp_socket.reset;++attempt){
   const u32 start=service_uptime_ticks(),timeout=100u<<(attempt);
-  while(service_uptime_ticks()-start<timeout&&tcp_socket.state==1u&&!tcp_socket.reset)network_poll();
+  u32 spins=0;while(service_uptime_ticks()-start<timeout&&spins++<2000000u&&tcp_socket.state==1u&&!tcp_socket.reset)network_poll();
   if(tcp_socket.state==4u){console_write_line("TCP: connection established.");return true;}
   if(tcp_socket.reset)break;
   if(attempt<2u)tcp_send_segment(0x02u,0,0,syn_sequence);
@@ -244,7 +244,7 @@ bool tcp_send_text(const char* text){
  for(u32 attempt=0;attempt<3u;++attempt){
   if(!tcp_send_segment(0x18u,data,length,sequence))return false;
   const u32 start=service_uptime_ticks(),timeout=100u<<(attempt);
-  while(service_uptime_ticks()-start<timeout&&tcp_socket.last_ack<tcp_socket.send_next)network_poll();
+  u32 spins=0;while(service_uptime_ticks()-start<timeout&&spins++<2000000u&&tcp_socket.last_ack<tcp_socket.send_next)network_poll();
   if(tcp_socket.last_ack>=tcp_socket.send_next){console_write_line("TCP: data acknowledged.");return true;}
  }
  console_write_line("TCP: data acknowledgement timed out after retransmissions.");return false;
@@ -307,7 +307,7 @@ bool dns_query(const char* hostname,u32* address){
   console_write_line("DNS: query transmission failed.");return false;
  }
  const u32 start=service_uptime_ticks();
- while(service_uptime_ticks()-start<500u&&!udp_received)network_poll();
+ u32 spins=0;while(service_uptime_ticks()-start<500u&&spins++<4000000u&&!udp_received)network_poll();
  if(!udp_received||udp_source_ip!=dns_server||udp_source_port!=53u||udp_destination_port!=source_port){
   udp_received=false;console_write_line("DNS: query timed out.");return false;
  }
