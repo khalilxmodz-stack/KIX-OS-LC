@@ -82,7 +82,7 @@ bool rtl8139_shutdown(){
  }
  if(pci_device_valid){
   const u16 command=(u16)pci_config_read32(&pci_device,0x04u);
-  pci_config_write16(&pci_device,0x04u,(u16)(command&~0x0004u));
+  pci_config_write16(&pci_device,0x04u,(u16)(command&~0x0005u));
  }
  if(!release_dma())return false;
  io_base=0;pci_device_valid=false;return true;

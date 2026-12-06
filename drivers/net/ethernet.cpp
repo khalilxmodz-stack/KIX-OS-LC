@@ -7,7 +7,9 @@ ActiveNic active=NIC_NONE;
 }
 bool ethernet_init(){
  if(active!=NIC_NONE)return ethernet_ready();
- if(!rtl8139_shutdown()||!e1000_shutdown())return false;
+ const bool rtl_stopped=rtl8139_shutdown();
+ const bool e1000_stopped=e1000_shutdown();
+ if(!rtl_stopped||!e1000_stopped)return false;
  if(rtl8139_init()){active=NIC_RTL8139;return true;}
  if(!rtl8139_shutdown())return false;
  if(e1000_init()){active=NIC_E1000;return true;}
