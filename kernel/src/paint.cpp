@@ -3,12 +3,14 @@
 #include "filesystem.hpp"
 
 namespace {
-const u32 CANVAS_WIDTH = 256u;
-const u32 CANVAS_HEIGHT = 144u;
+const u32 CANVAS_WIDTH = 320u;
+const u32 CANVAS_HEIGHT = 180u;
 const u32 CANVAS_BYTES = CANVAS_WIDTH * CANVAS_HEIGHT * 3u;
 
 u8 canvas[CANVAS_BYTES];
+u8 undo_canvas[CANVAS_BYTES];
 u8 bitmap_file[54u + CANVAS_BYTES];
+bool undo_available = false;
 bool active = false;
 bool drawing = false;
 bool previous_left = false;
@@ -44,6 +46,15 @@ void put_le32(u8* output, u32 offset, u32 value) {
     output[offset + 1u] = (u8)(value >> 8);
     output[offset + 2u] = (u8)(value >> 16);
     output[offset + 3u] = (u8)(value >> 24);
+}
+
+void copy_canvas(u8* destination, const u8* source) {
+    for (u32 i = 0; i < CANVAS_BYTES; ++i) destination[i] = source[i];
+}
+
+void save_undo_snapshot() {
+    copy_canvas(undo_canvas, canvas);
+    undo_available = true;
 }
 
 void fill_canvas(u32 rgb) {
@@ -155,12 +166,14 @@ bool inside_canvas(u32 x, u32 y) {
 bool paint_app_open() {
     if (!filesystem_ready()) return false;
     fill_canvas(0xFFFFFFFFu);
+    undo_available = false;
     active = true;
     drawing = false;
     previous_left = false;
     selected_color = 0;
     brush_size = 4u;
     tool = 0;
+    undo_available = false;
     canvas_x = canvas_y = 0;
     canvas_scale = 1u;
     set_status("New canvas. Ctrl+S saves ART.BMP.");
@@ -176,7 +189,8 @@ void paint_app_close() {
 void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     if (!active || width < 270u || height < 185u) return;
 
-    canvas_scale = (width >= 530u && height >= 340u) ? 2u : 1u;
+    canvas_scale = (width >= CANVAS_WIDTH * 2u + 16u &&
+        height >= CANVAS_HEIGHT * 2u + 82u) ? 2u : 1u;
     const u32 display_width = CANVAS_WIDTH * canvas_scale;
     const u32 display_height = CANVAS_HEIGHT * canvas_scale;
     canvas_x = x + (width - display_width) / 2u;
@@ -188,8 +202,8 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     console_gui_fill_rect(x, y, width, 21u, 0x163B58u);
     console_gui_draw_text(x + 5u, y + 5u,
         tool == 1u ? "ERASER" : "BRUSH", 0xC5E8FAu);
-    console_gui_draw_text(x + 83u, y + 5u, "B Brush  E Eraser  [ ] Size", 0xA9C7D9u);
-    console_gui_draw_text(x + 310u, y + 5u, "1-8 Colors  C Clear  Ctrl+S Save", 0xA9C7D9u);
+    console_gui_draw_text(x + 83u, y + 5u, "B Brush  E Eraser  U Undo  [ ] Size", 0xA9C7D9u);
+    console_gui_draw_text(x + 365u, y + 5u, "1-8 Colors  C Clear  Ctrl+S Save", 0xA9C7D9u);
 
     for (u32 i = 0; i < 8u; ++i) {
         const u32 swatch_x = x + 5u + i * 27u;
@@ -227,7 +241,16 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == ']' || key == '=') {
         if (brush_size < 18u) ++brush_size;
         set_status("Brush size increased.");
+    } else if (key == 'u' || key == 'U' || key == 26) {
+        if (undo_available) {
+            copy_canvas(canvas, undo_canvas);
+            undo_available = false;
+            set_status("Last canvas operation undone.");
+        } else {
+            set_status("Nothing to undo.");
+        }
     } else if (key == 'c' || key == 'C') {
+        save_undo_snapshot();
         fill_canvas(0xFFFFFFFFu);
         set_status("Canvas cleared.");
     } else if (key >= '1' && key <= '8') {
@@ -260,6 +283,7 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
                 handled = true;
             }
         } else if (inside_canvas(mouse_x, mouse_y)) {
+            save_undo_snapshot();
             const u32 px = (mouse_x - canvas_x) / canvas_scale;
             const u32 py = (mouse_y - canvas_y) / canvas_scale;
             last_x = px;
