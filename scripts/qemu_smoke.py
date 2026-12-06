@@ -323,6 +323,20 @@ if not network_only:
     if not wait_for("Removed.", 4):
         raise SystemExit("QEMU smoke test: FAT32 file removal/write failed\n" + log_text()[-5000:])
 
+    # Unmount the live FAT32 volume, stop the USB host controller, then recover
+    # the storage driver and verify that the volume is mounted again without reboot.
+    type_command("umount")
+    if not wait_for("FAT32 unmounted.", 5):
+        raise SystemExit("QEMU driver recovery: mounted volume was not safely unmounted\n" + log_text()[-6000:])
+    type_command("driver recover ATA/USB block storage")
+    if not wait_for("Driver recovered and restarted.", 12):
+        raise SystemExit("QEMU driver recovery: USB storage controller did not stop and restart\n" + log_text()[-7000:])
+    if not wait_for("FAT32 remounted via USB", 12):
+        raise SystemExit("QEMU driver recovery: FAT32 volume was not remounted after storage restart\n" + log_text()[-7000:])
+    type_command("ls")
+    if not wait_for("HELLO.KX", 5):
+        raise SystemExit("QEMU driver recovery: disk was not readable after storage restart\n" + log_text()[-7000:])
+
 if expect_hid:
     # Attach HID only after storage and FAT32 have passed their write/read checks.
     # Add one device at a time and wait for its enumeration before changing topology again.
