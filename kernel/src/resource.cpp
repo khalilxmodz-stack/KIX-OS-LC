@@ -184,11 +184,16 @@ u32 resource_reference_count(){
 bool resource_self_test(){
     const u32 baseline_objects=resource_active_count();
     const u32 baseline_refs=resource_reference_count();
+    TestPayload denied={0,0,0,false};
+    injected_failures|=FAIL_CREATE;
+    if(resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&denied,sizeof(denied),test_destructor)||
+       resource_active_count()!=baseline_objects||resource_reference_count()!=baseline_refs)return false;
     TestPayload first={0,0,0,false};
     ResourceHandle h=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&first,sizeof(first),test_destructor);
     if(!h)return false;
     first.handle=h;
     ResourceInfo info={};
+    if(resource_query(h,0x000002FEu,&info)||resource_release(h,0x000002FEu))return false;
     if(!resource_query(h,0x000001FEu,&info)||info.references!=1u||
        info.type!=RESOURCE_TYPE_CUSTOM||info.payload!=&first)return false;
     if(!resource_retain(h,0x000001FEu)||!resource_query(h,0x000001FEu,&info)||
@@ -208,7 +213,8 @@ bool resource_self_test(){
     TestPayload second={0,0,0,false};
     ResourceHandle old=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&second,sizeof(second),test_destructor);
     if(!old)return false;second.handle=old;
-    if(!resource_release_owner(0x000001FEu)||resource_is_valid(old,0x000001FEu)||
+    if(!resource_retain(old,0x000001FEu)||!resource_retain(old,0x000001FEu)||
+       !resource_release_owner(0x000001FEu)||resource_is_valid(old,0x000001FEu)||
        second.destructor_calls!=1u||resource_release(old,0x000001FEu))return false;
     TestPayload third={0,0,0,false};
     ResourceHandle fresh=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&third,sizeof(third),test_destructor);
@@ -225,6 +231,12 @@ bool resource_self_test(){
         if(!resource_retain(current,0x000001FEu)||!resource_release(current,0x000001FEu)||
            !resource_release(current,0x000001FEu)||resource_is_valid(current,0x000001FEu)||
            stress.destructor_calls!=1u)return false;
+        if((i&31u)==31u){
+            u32 saved_flags;
+            asm volatile("pushfl; popl %0":"=r"(saved_flags)::"memory");
+            if(saved_flags&(1u<<9))asm volatile("sti; hlt; cli":::"memory");
+            asm volatile("pushl %0; popfl"::"r"(saved_flags):"memory","cc");
+        }
     }
     return resource_active_count()==baseline_objects&&resource_reference_count()==baseline_refs;
 }
