@@ -809,6 +809,7 @@ bool filesystem_touch(const char* path) {
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
+        console_write_line("FAT32 touch: path or parent directory is invalid.");
         return false;
     }
 
