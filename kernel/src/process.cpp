@@ -78,6 +78,7 @@ bool release_address_space_resource(u32 owner,void* raw,u32 size){
  return paging_destroy_address_space(space);
 }
 bool release_kernel_stack_resource(u32 owner,void* raw,u32 size){
+ (void)owner;
  if(!raw||size!=sizeof(u32))return false;
  u32* stack=(u32*)raw;
  if(!*stack)return true;
@@ -436,7 +437,7 @@ bool process_self_test(){
  const u32 baseline=memory_free_pages(),resource_baseline=resource_active_count();const u8 image[1]={0x90u};
  // Inject failure at each allocation stage during process construction and
  // verify that all acquired resources return to their original state.
- for(u32 fail_after=0;fail_after<6u;++fail_after){
+ for(u32 fail_after=0;fail_after<7u;++fail_after){
   pmm_test_inject_failure(PMM_FAULT_ALLOC,fail_after);
   const u32 failed_pid=process_create("allocation-fault",image,sizeof(image),PAGE_SIZE,0u);
   pmm_test_clear_failures();

@@ -139,6 +139,10 @@ if not wait_for("ATA/USB block storage", 4):
 if not usb_only and (not wait_for("Ethernet network adapter", 4) or not wait_for("ACTIVE", 4)):
     raise SystemExit("QEMU smoke test: unified driver registry did not report the active Ethernet driver\\n" + log_text()[-7000:])
 
+type_command("drivertest")
+if not wait_for("Driver framework self-test: PASS", 6):
+    raise SystemExit("QEMU driver test: registration, lifecycle rollback or resource teardown failed\\n" + log_text()[-7000:])
+
 type_command("run hello.kx")
 if not wait_for("Hello from a native KIX C program!"):
     raise SystemExit("QEMU smoke test: Ring 3 C program did not run\n" + log_text()[-5000:])

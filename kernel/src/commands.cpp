@@ -51,7 +51,9 @@ void print_help(){
  console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
  console_write_line("  pci               List discovered PCI hardware");
  console_write_line("  drivers           List registered hardware drivers");
- console_write_line("  driver start NAME / driver retry NAME / driver stop NAME");console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
+ console_write_line("  driver start NAME / driver retry NAME / driver stop NAME");
+ console_write_line("  drivertest        Test driver registration, failure rollback and safe removal");
+ console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
 }
 void reboot_system(){console_write_line("Restarting...");for(u32 i=0;i<100000u;++i)asm volatile("pause");asm volatile("outb %0, %1"::"a"((unsigned char)0xFE),"Nd"((unsigned short)0x64));for(;;)asm volatile("cli; hlt");}
 void halt_system(){console_write_line("CPU halted.");for(;;)asm volatile("cli; hlt");}
@@ -130,6 +132,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
  else if(text_equals(line,"net"))network_command(args);
  else if(text_equals(line,"drivers"))driver_list();
+ else if(text_equals(line,"drivertest"))console_write_line(driver_self_test()?"Driver framework self-test: PASS":"Driver framework self-test: FAIL");
  else if(text_equals(line,"driver"))command_driver(args);
  else if(text_equals(line,"usb")) {
   if(text_equals(args,"list")||!*args)usb_hid_list();

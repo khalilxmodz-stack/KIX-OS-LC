@@ -383,6 +383,13 @@ bool memory_self_test(){
      !pmm_validate_user_pages(address,2u,owner)||memory_free_pages()!=baseline-2u)goto failed;
   pmm_test_clear_failures();
   if(!pmm_free_user_frames(pair,2u,owner)||!pmm_user_owner_is_clean(owner)||memory_free_pages()!=baseline)goto failed;
+  const u32 contiguous=pmm_alloc_user_pages(owner,1u);if(!contiguous)goto failed;
+  pmm_test_inject_failure(PMM_FAULT_FREE,0u);
+  if(pmm_free_user_pages(contiguous,1u,owner)||!pmm_validate_user_pages(contiguous,1u,owner)||
+     memory_free_pages()!=baseline-1u)goto failed;
+  pmm_test_clear_failures();
+  if(!pmm_free_user_pages(contiguous,1u,owner)||!pmm_user_owner_is_clean(owner)||
+     memory_free_pages()!=baseline)goto failed;
  }
  pmm_test_clear_failures();
  return memory_free_pages()==baseline;
