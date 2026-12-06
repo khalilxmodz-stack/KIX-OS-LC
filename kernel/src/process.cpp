@@ -6,7 +6,7 @@
 #include "arch.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
-const u32 MAX_USER_OWNER=255u,MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
+const u32 MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
 const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
 const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
@@ -18,7 +18,7 @@ struct Process{
  TrapFrame* frame;u32 heap_next;HeapAllocation heap[MAX_HEAP_ALLOCS];
 };
 Process processes[MAX_PROCESSES];u32 slot_generations[MAX_PROCESSES];
-i32 current_index=-1,last_index=-1;u32 next_pid=1,next_owner=1;TrapFrame* shell_frame=0;
+i32 current_index=-1,last_index=-1;u32 next_pid=1;TrapFrame* shell_frame=0;
 
 void zero_bytes(void* dst,u32 size){u8* p=(u8*)dst;for(u32 i=0;i<size;++i)p[i]=0;}
 void copy_bytes(u8* dst,const u8* src,u32 size){for(u32 i=0;i<size;++i)dst[i]=src[i];}
@@ -97,15 +97,6 @@ Process* find_pid(u32 pid){
 u32 allocate_pid(){
  if(!next_pid)return 0;
  const u32 result=next_pid;next_pid=(next_pid==0xFFFFFFFFu)?0u:next_pid+1u;return result;
-}
-u32 allocate_owner(){
- for(u32 attempt=0;attempt<MAX_USER_OWNER;++attempt){
-  const u32 candidate=next_owner;next_owner=(next_owner>=MAX_USER_OWNER)?1u:next_owner+1u;
-  bool active=false;
-  for(u32 i=0;i<MAX_PROCESSES;++i)if(processes[i].used&&processes[i].owner==candidate){active=true;break;}
-  if(!active&&pmm_user_owner_is_clean(candidate))return candidate;
- }
- return 0;
 }
 bool process_kernel_frame_valid(const Process& p,const TrapFrame* frame){
  if(!frame||!p.kernel_stack||!pmm_range_is_allocated(p.kernel_stack,KERNEL_STACK_PAGES))return false;
@@ -226,7 +217,7 @@ bool user_free(Process& p,u32 address){
 }
 void process_manager_init(){
  zero_bytes(processes,sizeof(processes));zero_bytes(slot_generations,sizeof(slot_generations));
- current_index=-1;last_index=-1;next_pid=1;next_owner=1;shell_frame=0;
+ current_index=-1;last_index=-1;next_pid=1;shell_frame=0;
 }
 
 u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_size,u32 entry_offset){
@@ -237,7 +228,7 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  if(slot==MAX_PROCESSES)return 0;
  Process& p=processes[slot];zero_bytes(&p,sizeof(Process));
  p.handle=allocate_handle(slot);p.generation=p.handle>>8;
- p.owner=allocate_owner();p.pid=allocate_pid();
+ p.owner=p.handle;p.pid=allocate_pid();
  if(!p.owner||!p.pid||!p.handle){zero_bytes(&p,sizeof(Process));return 0;}
  p.used=true;p.state=PROCESS_DEAD;
  if(current_index>=0&&current_index<(i32)MAX_PROCESSES&&
