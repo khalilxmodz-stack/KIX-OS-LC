@@ -15,6 +15,8 @@
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
+char ascii_lower(char c){return c>='A'&&c<='Z'?(char)(c-'A'+'a'):c;}
+bool text_equals_ci(const char* a,const char* b){while(*a&&*b){if(ascii_lower(*a)!=ascii_lower(*b))return false;++a;++b;}return *a==0&&*b==0;}
 void write_number(u32 value){
  char digits[11];u32 count=0;if(!value){console_put_char('0');return;}
  while(value&&count<sizeof(digits)){digits[count++]=(char)('0'+value%10u);value/=10u;}
@@ -86,20 +88,20 @@ void command_driver(char* args){
  if(text_equals(action,"start")||text_equals(action,"retry")||text_equals(action,"recover")){
   if(!*args){console_write_line("Usage: driver start NAME | driver retry NAME | driver recover NAME");return;}
   const bool recovering=text_equals(action,"recover");
-  if(recovering&&text_equals(args,"ATA/USB block storage")&&filesystem_ready()){
+  if(recovering&&text_equals_ci(args,"ATA/USB block storage")&&filesystem_ready()){
    console_write_line("Unmount FAT32 before recovering storage.");return;
   }
   const bool started=recovering?driver_recover(args):driver_start(args);
   if(started){
    console_write_line(recovering?"Driver recovered and restarted.":"Driver is active.");
-   if(text_equals(args,"ATA/USB block storage")&&!filesystem_ready()){
+   if(text_equals_ci(args,"ATA/USB block storage")&&!filesystem_ready()){
     if(filesystem_init()){console_write("FAT32 remounted via ");console_write_line(filesystem_device_name());}
     else console_write_line("Storage driver is active; no mountable FAT32 volume was found.");
    }
   }else console_write_line("Driver start/recovery failed; inspect 'drivers'. Device memory remains protected unless hardware stop is confirmed.");
  }else if(text_equals(action,"stop")){
   if(!*args){console_write_line("Usage: driver stop NAME");return;}
-  if(text_equals(args,"ATA/USB block storage")&&filesystem_ready()){
+  if(text_equals_ci(args,"ATA/USB block storage")&&filesystem_ready()){
    console_write_line("Unmount FAT32 first with 'umount'.");return;
   }
   if(driver_stop(args))console_write_line("Driver stopped and its owned resources were released.");
