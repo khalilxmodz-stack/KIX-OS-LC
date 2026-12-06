@@ -4,7 +4,6 @@
 #include "memory.hpp"
 #include "program.hpp"
 #include "service.hpp"
-#include "network.hpp"
 #include "driver.hpp"
 #include "pci.hpp"
 #include "usb_hid.hpp"
@@ -43,13 +42,13 @@ void print_help(){
  console_write_line("  pmmtest           Test physical allocator failure injection and atomic rollback");
  console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
  console_write_line("  uptime            Show uptime service time");
- console_write_line("  net info          Show network adapter and IPv4 settings");
- console_write_line("  net config IP MASK GATEWAY  Set static IPv4 settings");
- console_write_line("  net ping IP       Send an ICMP echo request");
- console_write_line("  net dhcp          Acquire IPv4 settings automatically");
- console_write_line("  net dns HOSTNAME  Resolve an IPv4 A record using DHCP DNS");
- console_write_line("  net udp IP PORT TEXT  Send a UDP datagram");
- console_write_line("  net tcp connect IP PORT / send TEXT / recv / close");
+
+
+
+
+
+
+
  console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
  console_write_line("  pci               List discovered PCI hardware");
  console_write_line("  drivers           List registered hardware drivers");
@@ -149,7 +148,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"service"))command_service(args);
  else if(text_equals(line,"kmod"))command_kmod(args);
  else if(text_equals(line,"uptime")){console_write("Uptime service: ");write_number(service_uptime_seconds());console_write_line(" seconds.");}
- else if(text_equals(line,"net"))network_command(args);
+
  else if(text_equals(line,"drivers"))driver_list();
  else if(text_equals(line,"drivertest"))console_write_line(driver_self_test()?"Driver framework self-test: PASS":"Driver framework self-test: FAIL");
  else if(text_equals(line,"driver"))command_driver(args);
