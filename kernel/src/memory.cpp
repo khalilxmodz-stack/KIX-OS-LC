@@ -147,12 +147,14 @@ bool pmm_validate_user_pages(u32 address,u32 count,u32 owner){
      !bit_is_set(allocated_bitmap,frame)||user_owner[frame]!=(u8)owner)return false;
   const u32 previous=user_owner_prev[frame],next=user_owner_next[frame];
   if(previous){
-   if(previous<FIRST_FRAME||previous>=MAX_FRAMES||user_owner[previous]!=(u8)owner||
-      user_owner_next[previous]!=frame)return false;
+   if(previous<FIRST_FRAME||previous>=limit||user_owner[previous]!=(u8)owner||
+      !bit_is_set(usable_bitmap,previous)||!bit_is_set(used_bitmap,previous)||
+      !bit_is_set(allocated_bitmap,previous)||user_owner_next[previous]!=frame)return false;
   }else if(user_owner_head[owner]!=frame)return false;
   if(next){
-   if(next<FIRST_FRAME||next>=MAX_FRAMES||user_owner[next]!=(u8)owner||
-      user_owner_prev[next]!=frame)return false;
+   if(next<FIRST_FRAME||next>=limit||user_owner[next]!=(u8)owner||
+      !bit_is_set(usable_bitmap,next)||!bit_is_set(used_bitmap,next)||
+      !bit_is_set(allocated_bitmap,next)||user_owner_prev[next]!=frame)return false;
   }
  }
  return true;
