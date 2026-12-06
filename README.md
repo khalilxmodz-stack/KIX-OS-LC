@@ -134,6 +134,17 @@ The e1000 implementation has been validated with QEMU's emulated 82540EM (8086:1
   * The common driver registry now has explicit probe/start/stop callbacks and lifecycle states: REGISTERED, PROBING, STARTING, ACTIVE, STOPPING, FAILED and NO DEVICE.
   * Driver start/retry/stop commands expose lifecycle control. Existing storage and Ethernet registrations remain source-compatible; stop is unavailable unless a driver supplies a safe stop callback.
 
+## KIX OS 0.14-dev — Physical page ownership and process isolation
+
+- Each Ring 3 process receives a nonzero physical-page owner token tied to its process-table slot. Code, API, user-stack and heap frames are allocated through the user-page allocator and tagged to that owner.
+- A user PTE may reference only a currently allocated frame tagged to the owning address space. Kernel-owned allocations, page directories, page tables, reserved memory, MMIO windows and frames owned by another process are rejected.
+- Generic `pmm_free_pages` refuses to release user-owned frames. User frames can be released only by the matching owner or by process teardown after its address space has been deactivated and destroyed.
+- Address-space walks verify the directory, supervisor-owned page tables, user PDE/PTE flags and exact physical-frame owner before user copies or unmaps.
+- Process teardown switches away from an active address space, destroys its page tables and directory, releases all remaining frames carrying its owner token (including partial-construction allocations), frees its kernel stack and clears the process slot.
+- `vmtest` checks cross-owner mapping rejection, kernel/reserved/MMIO frame rejection, read/write permissions, cross-page copies, stale PTE rejection and page-table reclamation.
+- `proctest` repeatedly creates and destroys batches of processes and verifies that the free-page count returns to its original value.
+- QEMU runs a victim/probe pair: one process maps and writes a private heap page while another attempts to read the same virtual address. The expected user-mode page fault must terminate only the probe, allow the victim to resume and return control to the shell. A separate invalid-opcode test checks Ring 3 exception containment.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3
@@ -157,7 +168,8 @@ Existing storage and editor commands include ls, cd, pwd, mkdir, touch, cat, rm 
 - PCI MMIO regions are mapped through a shared supervisor-only 4 MiB window at 0xC0000000 with cache-disable/write-through page flags.
 - Process virtual addresses from 1 GiB to 2 GiB are reserved for user mappings. Each process receives its own page directory and code, heap, API and stack page tables.
 - Physical allocations are currently kept in the first 1 GiB so the kernel can access frames through its direct identity map.
-- User pointers passed to the puts syscall are checked against the calling process's present user pages and allocator-owned backing frames. The syscall dispatcher also checks the privilege level and active address space.
+- User pointers passed to syscalls are checked against the calling process's present user pages and owner-tagged backing frames. The syscall dispatcher also checks the privilege level and active address space.
+- Physical user frames are owner-tagged; a frame allocated for one process cannot be mapped or released through another process's address space or the generic kernel-page release API.
 - Ring 3 processes cannot access the supervisor-only kernel identity map.
 - The process scheduler is PIT-driven and uses a simple round-robin policy.
 - The service manager is a callback registry; the built-in uptime service counts timer ticks.
@@ -184,7 +196,7 @@ This is an actively developed hobby operating system, not a production-secure ge
 - The physical allocator currently manages only the first 1 GiB to keep kernel frame access simple and fast.
 - The KX32 loader supports a small flat executable format, not ELF dynamic linking, shared libraries or a hosted C/C++ runtime.
 - The C/C++ compiler helper still runs on the build host. A self-hosted compiler is a future milestone.
-- The process table currently has 16 fixed slots and each process image is limited to 4 MiB.
+- The process table currently has 16 fixed slots and each process image is limited to 4 MiB. Per-process physical ownership is enforced for user-backed frames, but this remains an early single-core kernel design rather than a formally verified security boundary.
 - User heap allocation is page-granular and limited to a 4 MiB virtual arena per process.
 - Services are lifecycle callbacks, not yet independent daemon processes.
 - USB supports UHCI 1.1 and EHCI 2.0 for boot-time mass-storage discovery and BOT. Control and bulk transfers support storage; boot-protocol HID keyboards and mice plus interrupt-IN polling and periodic hot-plug detection have been added but remain under validation. Generic HID report descriptors, isochronous transfers, UAS, OHCI, xHCI, USB network adapters and a complete plug-and-play event model are not implemented. EHCI supports 32-bit BAR0 MMIO and 32-bit DMA addresses only. The hub walkers are bounded to four levels and one mass-storage device is exposed through the block layer. QEMU direct-EHCI storage and UHCI hub storage are tested; physical hardware and high-speed-hub transaction-translator combinations still require validation.

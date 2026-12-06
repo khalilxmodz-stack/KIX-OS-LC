@@ -107,6 +107,10 @@ type_command("vmtest")
 if not wait_for("Paging self-test: PASS", 6):
     raise SystemExit("QEMU smoke test: paging and process-isolation self-test failed\\n" + log_text()[-7000:])
 
+type_command("proctest")
+if not wait_for("Process lifecycle self-test: PASS", 8):
+    raise SystemExit("QEMU smoke test: repeated process teardown leaked pages or failed\\n" + log_text()[-7000:])
+
 type_command("drivers")
 if not wait_for("ATA/USB block storage", 4):
     raise SystemExit("QEMU smoke test: unified driver registry did not report block storage\\n" + log_text()[-7000:])
@@ -156,6 +160,38 @@ if not wait_for("Service stopped.", 4):
 type_command("service start uptime")
 if not wait_for("Service started.", 4):
     raise SystemExit("QEMU smoke test: service start command failed\n" + log_text()[-5000:])
+
+# A Ring 3 process attempts to read a heap page mapped only in another process.
+created = count_marker("Process created, PID")
+type_command("spawn isovictim.kx")
+if not wait_for_new_marker("Process created, PID", created, 5):
+    raise SystemExit("QEMU isolation test: victim process was not created\\n" + log_text()[-7000:])
+created = count_marker("Process created, PID")
+type_command("spawn isoprobe.kx")
+if not wait_for_new_marker("Process created, PID", created, 5):
+    raise SystemExit("QEMU isolation test: probe process was not created\\n" + log_text()[-7000:])
+faults_before = count_marker("User process exception vector 14")
+type_command("runall")
+if not wait_for("ISOLATION_VICTIM_READY", 8):
+    raise SystemExit("QEMU isolation test: victim did not allocate its private page\\n" + log_text()[-7000:])
+if not wait_for("ISOLATION_VICTIM_SURVIVED", 10):
+    raise SystemExit("QEMU isolation test: victim did not resume after the probe fault\\n" + log_text()[-7000:])
+if count_marker("User process exception vector 14") <= faults_before or "CR2 0x60000000" not in log_text():
+    raise SystemExit("QEMU isolation test: foreign-page access did not cause the expected user page fault\\n" + log_text()[-7000:])
+if "ISOLATION_FAILURE_PROCESS_A_READ_PROCESS_B" in log_text() or "ISOLATION_FAILURE_UNEXPECTED_DATA" in log_text():
+    raise SystemExit("QEMU isolation test: a process read another process's memory\\n" + log_text()[-7000:])
+type_command("echo ISOLATION_SHELL_ALIVE")
+if not wait_for("ISOLATION_SHELL_ALIVE", 4):
+    raise SystemExit("QEMU isolation test: shell did not recover after the user page fault\\n" + log_text()[-7000:])
+
+# A separate invalid-opcode exception must also terminate only the Ring 3 task.
+faults_before = count_marker("User process exception vector 6")
+type_command("run isoudf.kx")
+if not wait_for_new_marker("User process exception vector 6", faults_before, 6):
+    raise SystemExit("QEMU fault test: Ring 3 invalid-opcode exception was not contained\\n" + log_text()[-7000:])
+type_command("echo RING3_EXCEPTION_RECOVERY")
+if not wait_for("RING3_EXCEPTION_RECOVERY", 4):
+    raise SystemExit("QEMU fault test: kernel shell did not recover after Ring 3 exception\\n" + log_text()[-7000:])
 
 # Verify a relocatable ELF32 kernel module executes and unloads in Ring 0.
 type_command("kmod load HELLO.KO")
@@ -246,5 +282,5 @@ type_command("pci")
 if not wait_for("VENDOR DEVICE", 4):
     raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
 
-print("QEMU smoke test passed: Ring 3 contexts, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, UDP and TCP." if not usb_only else "."))
+print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, UDP and TCP." if not usb_only else "."))
 sock.close()

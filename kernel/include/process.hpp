@@ -8,6 +8,7 @@ void process_execute_all();
 bool process_kill(u32 pid);
 void process_list();
 void process_reap();
+bool process_self_test();
 TrapFrame* process_schedule_from_interrupt(TrapFrame* frame);
 TrapFrame* process_syscall(TrapFrame* frame);
 TrapFrame* process_fault(TrapFrame* frame);
