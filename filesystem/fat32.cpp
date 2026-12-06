@@ -409,11 +409,13 @@ namespace {
         u32 lba = 0;
         u32 offset = 0;
         if (!find_free_slot(directory, &lba, &offset)) {
+            console_write_line("FAT32 add_entry: no free directory slot or cluster allocation failed.");
             return false;
         }
 
         u8 sector[SECTOR_SIZE];
         if (!block_read(lba, sector)) {
+            console_write_line("FAT32 add_entry: directory sector read failed.");
             return false;
         }
 
@@ -430,7 +432,11 @@ namespace {
         write16(sector, offset + 26u, (u16)first_cluster);
         write32(sector, offset + 28u, file_size);
 
-        return block_write(lba, sector);
+        if (!block_write(lba, sector)) {
+            console_write_line("FAT32 add_entry: directory sector write failed.");
+            return false;
+        }
+        return true;
     }
 
     u32 entry_cluster(const u8* entry) {
@@ -757,6 +763,7 @@ bool filesystem_make_directory(const char* path) {
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
+        console_write_line("FAT32 touch: path or parent directory is invalid.");
         return false;
     }
 
