@@ -342,3 +342,11 @@ Terminal commands:
 Window controls: drag the title bar with the mouse, click a window to focus it, and click its \`X\` button to close it. Press \`Esc\` to return keyboard focus to the terminal while leaving windows open. Use \`windows\` to list open windows and \`close\` to close the focused or topmost window.
 
 The current applications are trusted built-in kernel components using the existing Ring 0 framebuffer, keyboard and FAT32 APIs. They are not yet independent Ring 3 application binaries. If a supported framebuffer is unavailable, the system retains its VGA terminal fallback; the graphical application windows require the framebuffer.
+
+
+## Built-in application workflow improvements
+
+- The File Manager supports creating files with `N`, creating folders with `M`, and deleting the selected file or empty folder with `D` followed by `Y`. Use `Home` and `End` to navigate to the first or last entry, `R` to refresh, `Enter` to open, and `Backspace` to move to the parent folder.
+- Nano supports automatic indentation after Enter and four-space indentation with Tab. Use `Ctrl+S` to save and `Ctrl+Q` to close; unsaved changes require a second close confirmation.
+- Calculator supports integer remainder with `%` in addition to `+`, `-`, `*`, and `/`.
+- Window input refreshes only the affected top-level window. Moving a window redraws the union of its previous and new screen areas, while clipped terminal rendering avoids visiting cells outside the affected region.

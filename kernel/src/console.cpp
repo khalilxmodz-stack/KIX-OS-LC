@@ -198,6 +198,19 @@ void render_body(){
  for(u32 row=0;row<terminal_rows;++row)for(u32 col=0;col<terminal_columns;++col)render_cell(col,row);
  render_cursor();
 }
+void render_body_region(u32 left,u32 top,u32 right,u32 bottom){
+ if(!framebuffer_active||right<=body_x||bottom<=body_y||
+    left>=body_x+terminal_columns*8u||top>=body_y+terminal_rows*12u)return;
+ u32 first_column=left>body_x?(left-body_x)/8u:0u;
+ u32 first_row=top>body_y?(top-body_y)/12u:0u;
+ u32 end_column=right>body_x?(right-body_x+7u)/8u:0u;
+ u32 end_row=bottom>body_y?(bottom-body_y+11u)/12u:0u;
+ if(end_column>terminal_columns)end_column=terminal_columns;
+ if(end_row>terminal_rows)end_row=terminal_rows;
+ for(u32 row=first_row;row<end_row;++row)
+  for(u32 col=first_column;col<end_column;++col)render_cell(col,row);
+ render_cursor();
+}
 void render_cursor(){
  if(!framebuffer_active||cursor_x>=terminal_columns||cursor_y>=terminal_rows)return;
  const u32 x=body_x+cursor_x*8u,y=body_y+cursor_y*12u+10u;
@@ -400,6 +413,24 @@ void console_gui_redraw(){
  mouse_pointer_draw();
 }
 
+void console_gui_begin_window_update(u32 x,u32 y,u32 width,u32 height){
+ if(!framebuffer_active||!width||!height)return;
+ mouse_pointer_restore();
+ if(x>=framebuffer_width||y>=framebuffer_height){
+  gui_clip_left=gui_clip_top=gui_clip_right=gui_clip_bottom=0;
+ }else{
+  if(width>framebuffer_width-x)width=framebuffer_width-x;
+  if(height>framebuffer_height-y)height=framebuffer_height-y;
+  gui_clip_left=x;gui_clip_top=y;gui_clip_right=x+width;gui_clip_bottom=y+height;
+ }
+ gui_clip_active=true;
+}
+void console_gui_end_window_update(){
+ if(!framebuffer_active)return;
+ gui_clip_active=false;
+ mouse_pointer_draw();
+}
+
 void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
  if(!framebuffer_active||!width||!height||x>=framebuffer_width||y>=framebuffer_height)return;
  if(width>framebuffer_width-x)width=framebuffer_width-x;
@@ -408,7 +439,7 @@ void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
  gui_clip_left=x;gui_clip_top=y;gui_clip_right=x+width;gui_clip_bottom=y+height;
  gui_clip_active=true;
  draw_terminal_frame();
- render_body();
+ render_body_region(x,y,x+width,y+height);
  window_render_all();
  gui_clip_active=false;
  mouse_pointer_draw();

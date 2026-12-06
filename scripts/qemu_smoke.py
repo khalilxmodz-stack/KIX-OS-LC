@@ -315,6 +315,35 @@ if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
 print("QEMU GUI application open/close smoke test passed.")
 
+# Exercise File Manager's interactive create prompts, then clean up through
+# the shell to keep the image deterministic for the storage recovery tests.
+type_command("files")
+send_key("n")
+for key in ("g", "u", "i", "t", "e", "s", "t", "dot", "t", "x", "t"):
+    send_key(key)
+send_key("ret")
+send_key("esc")
+type_command("ls")
+if not wait_for("GUITEST.TXT", 5):
+    raise SystemExit("QEMU File Manager test: GUI file creation failed\\n" + log_text()[-7000:])
+type_command("rm GUITEST.TXT")
+if not wait_for("Removed.", 5):
+    raise SystemExit("QEMU File Manager test: cleanup of GUI-created file failed\\n" + log_text()[-7000:])
+
+type_command("files")
+send_key("m")
+for key in ("g", "u", "i", "d", "i", "r"):
+    send_key(key)
+send_key("ret")
+send_key("esc")
+type_command("ls")
+if not wait_for("GUIDIR", 5):
+    raise SystemExit("QEMU File Manager test: GUI folder creation failed\\n" + log_text()[-7000:])
+type_command("rm GUIDIR")
+if not wait_for("Removed.", 5):
+    raise SystemExit("QEMU File Manager test: cleanup of GUI-created folder failed\\n" + log_text()[-7000:])
+print("QEMU File Manager create-file/create-folder smoke test passed.")
+
 # Exercise USB block writes and read-back unless this is the isolated network run.
 if not usb_only:
     type_command("touch usbtest.txt")

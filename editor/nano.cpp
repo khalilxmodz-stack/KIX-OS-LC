@@ -150,6 +150,19 @@ namespace {
         status_message[0] = '\0';
     }
 
+    void insert_newline_with_indent() {
+        u32 indent = 0;
+        const u32 start = line_start(cursor);
+        while (start + indent < cursor && document[start + indent] == ' ') {
+            ++indent;
+        }
+        if (indent > 32u) indent = 32u;
+        insert_character('\n');
+        for (u32 i = 0; i < indent; ++i) {
+            insert_character(' ');
+        }
+    }
+
     void remove_character_before_cursor() {
         if (cursor == 0) {
             return;
@@ -367,7 +380,7 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
     const u32 footer_y = y + height - 27u;
     console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
     console_gui_draw_text(x + 6u, footer_y + 3u,
-        "Ctrl-S Save   Ctrl-Q Close   Esc Terminal", 0xB9E5FFu);
+        "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
     console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
     console_gui_draw_text(x + 6u, y + height - 11u,
         status_message[0] ? status_message : (modified ? "Modified" : "Ready"),
@@ -419,7 +432,9 @@ void editor_gui_key(int key) {
     } else if (key == '\b') {
         remove_character_before_cursor();
     } else if (key == '\n') {
-        insert_character('\n');
+        insert_newline_with_indent();
+    } else if (key == '\t') {
+        for (u32 i = 0; i < 4u; ++i) insert_character(' ');
     } else if (key >= 32 && key <= 126) {
         insert_character((char)key);
     }
