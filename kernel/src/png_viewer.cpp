@@ -545,19 +545,32 @@ void copy_filename(const char* source) {
 
 bool load_file(const char* path) {
     u32 file_size = 0;
-    if (!filesystem_file_size(path, &file_size) || file_size >= sizeof(file_data)) {
-        set_status("Cannot read PNG: file missing or larger than 512 KiB.");
+    if (!filesystem_file_size(path, &file_size)) {
+        set_status("PNG file was not found in the current FAT32 directory.");
+        console_write("PNG Viewer: ");
+        console_write_line(status);
+        loaded = false;
+        return false;
+    }
+    if (file_size >= sizeof(file_data)) {
+        set_status("PNG file exceeds the 512 KiB viewer limit.");
+        console_write("PNG Viewer: ");
+        console_write_line(status);
         loaded = false;
         return false;
     }
     u32 bytes_read = 0;
     if (!filesystem_read_file(path, (char*)file_data, sizeof(file_data), &bytes_read) ||
         bytes_read != file_size) {
-        set_status("PNG file could not be read from FAT32.");
+        set_status("FAT32 could not read the complete PNG file.");
+        console_write("PNG Viewer: ");
+        console_write_line(status);
         loaded = false;
         return false;
     }
     if (!decode_png(file_data, bytes_read)) {
+        console_write("PNG Viewer: ");
+        console_write_line(status);
         loaded = false;
         return false;
     }
