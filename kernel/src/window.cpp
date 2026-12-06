@@ -2,6 +2,7 @@
 #include "console.hpp"
 #include "editor.hpp"
 #include "filesystem.hpp"
+#include "keyboard.hpp"
 #include "memory.hpp"
 #include "process.hpp"
 #include "service.hpp"
@@ -318,7 +319,7 @@ void draw_task_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
         draw_text(x + 170u, row_y, info.name, 0xD6EAF8u);
     }
     if (window.status[0]) draw_text(x, y + height - 46u, window.status, 0xFFD27Au);
-    draw_text(x, y + height - 26u, "Up/Down Select   K Stop selected   R Refresh", 0x8CB8D4u);
+    draw_text(x, y + height - 26u, "Up/Down Select   K Stop   R Refresh   Esc Terminal", 0x8CB8D4u);
 }
 
 void draw_calculator(Window& window, u32 x, u32 y, u32 width, u32 height) {
@@ -327,7 +328,7 @@ void draw_calculator(Window& window, u32 x, u32 y, u32 width, u32 height) {
     draw_text(x + 7u, y + 38u, window.input_length ? window.input : "_", 0xF1FAFFu);
     draw_text(x, y + 82u, window.result, 0x9CE6B4u);
     draw_text(x, y + 125u, "Examples: 12+4*3   (80-20)/5", 0xA5C4D8u);
-    draw_text(x, y + height - 23u, "Type numbers and + - * / ( )   Enter =   C Clear", 0x8CB8D4u);
+    draw_text(x, y + height - 23u, "Type + - * / ( )   Enter =   C Clear   Esc Terminal", 0x8CB8D4u);
 }
 
 void draw_system_monitor(u32 x, u32 y, u32 width, u32 height) {
@@ -368,7 +369,7 @@ void draw_system_monitor(u32 x, u32 y, u32 width, u32 height) {
     draw_number(x + 135u, y + 237u, uptime, 0xF0F8FFu);
     draw_text(x + 220u, y + 237u, "Processes:", 0xA9C6DAu);
     draw_number(x + 305u, y + 237u, processes, 0xF0F8FFu);
-    draw_text(x, y + height - 23u, "Offline mode   |   Values refresh when the window redraws", 0x8CB8D4u);
+    draw_text(x, y + height - 23u, "Offline   |   Refresh on redraw   |   Esc Terminal", 0x8CB8D4u);
 }
 
 void draw_file_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
@@ -391,7 +392,7 @@ void draw_file_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
         if (!entry.is_directory) draw_number(x + width - 90u, row_y, entry.size, 0x9BBBD0u);
     }
     if (!window.entry_count) draw_text(x, y + 54u, "This directory is empty.", 0xA9C6DAu);
-    draw_text(x, y + height - 25u, "Up/Down Select   Enter Open   Backspace Parent   R Refresh", 0x8CB8D4u);
+    draw_text(x, y + height - 25u, "Up/Down Enter Open Backspace Parent R Refresh Esc Terminal", 0x8CB8D4u);
     if (window.status[0]) draw_text(x, y + height - 45u, window.status, 0xFFD27Au);
 }
 
@@ -527,7 +528,7 @@ void window_render_all() {
     }
 }
 
-bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
+bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
     const bool pressed = (buttons & 1u) != 0;
     const bool just_pressed = pressed && (previous_buttons & 1u) == 0;
     const bool was_dragging = dragging_window >= 0;
