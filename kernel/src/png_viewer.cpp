@@ -112,12 +112,13 @@ bool build_huffman(Huffman& tree, const u8* lengths, u32 count) {
     if (!lengths || !count || count > 320u) return false;
     u32 counts[16] = {};
     u32 next_code[16] = {};
+    u32 maximum_length = 0;
     for (u32 i = 0; i < count; ++i) {
         if (lengths[i] > 15u) return false;
         if (lengths[i]) ++counts[lengths[i]];
-        if (lengths[i] > tree.max_length) tree.max_length = lengths[i];
+        if (lengths[i] > maximum_length) maximum_length = lengths[i];
     }
-    if (!tree.max_length) return false;
+    if (!maximum_length) return false;
 
     u32 code = 0;
     for (u32 bits = 1; bits <= 15u; ++bits) {
@@ -127,6 +128,7 @@ bool build_huffman(Huffman& tree, const u8* lengths, u32 count) {
     }
 
     clear_huffman(tree);
+    tree.max_length = maximum_length;
     for (u32 bits = 1; bits <= 15u; ++bits) {
         if (bits > tree.max_length) break;
         for (u32 symbol = 0; symbol < count; ++symbol) {
@@ -606,8 +608,10 @@ void draw_loaded_image(u32 x, u32 y, u32 width, u32 height) {
     u32 percent = zoom_percent == 100u ? fit : (fit * zoom_percent) / 100u;
     if (percent < 10u) percent = 10u;
     if (percent > 400u) percent = 400u;
-    const u32 draw_width = (image_width * percent) / 100u;
-    const u32 draw_height = (image_height * percent) / 100u;
+    u32 draw_width = (image_width * percent) / 100u;
+    u32 draw_height = (image_height * percent) / 100u;
+    if (!draw_width) draw_width = 1u;
+    if (!draw_height) draw_height = 1u;
     const u32 area_x = x + 4u;
     const u32 area_y = y + 42u;
     const u32 area_height = height > 72u ? height - 72u : 1u;

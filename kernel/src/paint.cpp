@@ -13,6 +13,7 @@ bool active = false;
 bool drawing = false;
 bool previous_left = false;
 u32 canvas_x = 0, canvas_y = 0, canvas_scale = 1;
+u32 palette_x = 0, palette_y = 0;
 u32 brush_size = 4;
 u32 selected_color = 0;
 u32 tool = 0;
@@ -180,6 +181,8 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     const u32 display_height = CANVAS_HEIGHT * canvas_scale;
     canvas_x = x + (width - display_width) / 2u;
     canvas_y = y + 48u;
+    palette_x = x + 5u;
+    palette_y = y + 27u;
 
     console_gui_fill_rect(x, y, width, height, 0x0B1A28u);
     console_gui_fill_rect(x, y, width, 21u, 0x163B58u);
@@ -247,9 +250,9 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
 
     if (just_pressed) {
         const u32 swatch_y = canvas_y - 21u;
-        if (mouse_y >= swatch_y && mouse_y < swatch_y + 19u &&
-            mouse_x >= canvas_x - 5u) {
-            const u32 relative = mouse_x - (canvas_x - 5u);
+        if (mouse_y >= palette_y - 2u && mouse_y < palette_y + 17u &&
+            mouse_x >= palette_x - 2u) {
+            const u32 relative = mouse_x - palette_x;
             const u32 index = relative / 27u;
             if (index < 8u && relative % 27u < 24u) {
                 selected_color = index;
@@ -279,14 +282,13 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
     previous_left = left;
     if (handled && just_pressed && !drawing) {
         // The palette is small; redraw its active marker without touching the canvas.
-        const u32 swatch_y = canvas_y - 21u;
-        console_gui_fill_rect(canvas_x - 5u, swatch_y, 8u * 27u, 19u, 0x0B1A28u);
+        console_gui_fill_rect(palette_x - 2u, palette_y - 2u, 8u * 27u, 19u, 0x0B1A28u);
         for (u32 i = 0; i < 8u; ++i) {
-            const u32 sx = canvas_x - 5u + i * 27u;
-            console_gui_fill_rect(sx + 3u, swatch_y + 2u, 22u, 15u, palette[i]);
+            const u32 sx = palette_x + i * 27u;
+            console_gui_fill_rect(sx, palette_y, 22u, 15u, palette[i]);
             if (i == selected_color) {
-                console_gui_fill_rect(sx + 1u, swatch_y, 26u, 2u, 0x58D8FFu);
-                console_gui_fill_rect(sx + 1u, swatch_y + 17u, 26u, 2u, 0x58D8FFu);
+                console_gui_fill_rect(sx - 2u, palette_y - 2u, 26u, 2u, 0x58D8FFu);
+                console_gui_fill_rect(sx - 2u, palette_y + 15u, 26u, 2u, 0x58D8FFu);
             }
         }
     }
