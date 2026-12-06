@@ -1,6 +1,7 @@
 #include "png_viewer.hpp"
 #include "console.hpp"
 #include "filesystem.hpp"
+#include "keyboard.hpp"
 
 namespace {
 const u32 PNG_FILE_CAPACITY = 512u * 1024u;
