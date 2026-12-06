@@ -15,7 +15,6 @@ void console_gui_redraw();
 void console_gui_begin_window_update(u32 x, u32 y, u32 width, u32 height);
 void console_gui_end_window_update();
 void console_gui_redraw_region(u32 x, u32 y, u32 width, u32 height);
-void console_gui_redraw_region(u32 x, u32 y, u32 width, u32 height);
 
 void console_init();
 void console_clear();

@@ -394,7 +394,7 @@ void raise_window(u32 index) {
     focused_window = (i32)window_count - 1;
 }
 
-void draw_task_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
+void draw_task_manager(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     draw_text(x, y, "RUNNING PROCESSES", 0x77D4FFu);
     draw_text(x, y + 20u, "PID       STATE       PROGRAM", 0x83AFC9u);
     const u32 count = process_count();
@@ -420,7 +420,7 @@ void draw_task_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
     draw_text(x, y + height - 26u, "Up/Down Select   K Stop   R Refresh   Esc Terminal", 0x8CB8D4u);
 }
 
-void draw_calculator(Window& window, u32 x, u32 y, u32 width, u32 height) {
+void draw_calculator(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     draw_text(x, y, "INTEGER EXPRESSION  (+ - * / %)", 0x77D4FFu);
     console_gui_fill_rect(x - 3u, y + 26u, width - 2u, 39u, 0x102B43u);
     draw_text(x + 7u, y + 38u, window.input_length ? window.input : "_", 0xF1FAFFu);
@@ -470,7 +470,7 @@ void draw_system_monitor(u32 x, u32 y, u32 width, u32 height) {
     draw_text(x, y + height - 23u, "Offline   |   Refresh on redraw   |   Esc Terminal", 0x8CB8D4u);
 }
 
-void draw_file_manager(Window& window, u32 x, u32 y, u32 width, u32 height) {
+void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     draw_text(x, y, "LOCATION", 0x77D4FFu);
     draw_text(x + 82u, y, filesystem_current_path(), 0xF0F8FFu);
     draw_text(x, y + 19u, "VOLUME", 0x77D4FFu);
