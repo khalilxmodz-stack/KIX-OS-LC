@@ -8,6 +8,7 @@
 #include "process.hpp"
 #include "service.hpp"
 #include "resource.hpp"
+#include "driver.hpp"
 static const u32 MULTIBOOT_BOOTLOADER_MAGIC=0x2BADB002u;
 extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_init();
@@ -36,6 +37,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_write_line("Service manager: ready (callback-based services).");
  console_write_line("Timer: PIT at approximately 100 Hz.");
  arch_enable_interrupts();
+ storage_driver_init();
 
  console_write_line("Console: framebuffer GUI with VGA text fallback");
  console_write_line("Keyboard and mouse: PS/2 keyboard, USB HID keyboard/mouse");
