@@ -150,6 +150,9 @@ bool fake_stop(){
     if(stop_failures){--stop_failures;return false;}
     return true;
 }
+bool driver_test_fail(const char* stage){
+    console_write("DRIVERTEST_DETAIL: ");console_write_line(stage);return false;
+}
 }
 
 void driver_manager_init(){
@@ -306,47 +309,87 @@ void driver_list(){
 }
 bool driver_self_test(){
     if(find_driver("KIX TEST DRIVER")>=0||find_driver("KIX TEST FAIL")>=0||
-       find_driver("KIX TEST NODEVICE")>=0)return false;
+       find_driver("KIX TEST NODEVICE")>=0)return driver_test_fail("test driver name already registered");
     const u32 baseline=resource_active_count(),baseline_pages=memory_free_pages();
-    probe_calls=start_calls=stop_calls=stop_failures=0;fake_start_success=true;fake_dma=fake_mmio=0;
-    if(!driver_register_ex("KIX TEST DRIVER","test",fake_probe,fake_start,fake_stop)||
-       driver_register_ex("KIX TEST DRIVER","test",fake_probe,fake_start,fake_stop))return false;
+    probe_calls=start_calls=stop_calls=stop_failures=0;
+    fake_start_success=true;fake_dma=fake_mmio=0;
+    if(!driver_register_ex("KIX TEST DRIVER","test",fake_probe,fake_start,fake_stop))
+        return driver_test_fail("registration failed");
+    if(driver_register_ex("KIX TEST DRIVER","test",fake_probe,fake_start,fake_stop))
+        return driver_test_fail("duplicate registration accepted");
+
     resource_test_inject_failure(RESOURCE_FAULT_CREATE,0u);
-    if(driver_start("KIX TEST DRIVER"))return false;resource_test_clear_failures();
-    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)return false;
+    if(driver_start("KIX TEST DRIVER"))return driver_test_fail("root Resource Object allocation fault was ignored");
+    resource_test_clear_failures();
+    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)
+        return driver_test_fail("root Resource Object allocation leaked state");
+
     pmm_test_inject_failure(PMM_FAULT_ALLOC,0u);
-    if(driver_start("KIX TEST DRIVER"))return false;pmm_test_clear_failures();
-    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)return false;
+    if(driver_start("KIX TEST DRIVER"))return driver_test_fail("DMA page allocation fault was ignored");
+    pmm_test_clear_failures();
+    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)
+        return driver_test_fail("DMA allocation rollback leaked state");
+
     resource_test_inject_failure(RESOURCE_FAULT_CREATE,1u);
-    if(driver_start("KIX TEST DRIVER"))return false;resource_test_clear_failures();
-    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)return false;
+    if(driver_start("KIX TEST DRIVER"))return driver_test_fail("DMA Resource Object creation fault was ignored");
+    resource_test_clear_failures();
+    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)
+        return driver_test_fail("DMA Resource Object creation rollback leaked state");
+
     resource_test_inject_failure(RESOURCE_FAULT_CREATE,2u);
-    if(driver_start("KIX TEST DRIVER"))return false;resource_test_clear_failures();
-    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)return false;
-    if(!driver_start("KIX TEST DRIVER")||resource_active_count()!=baseline+3u||
-       memory_free_pages()!=baseline_pages-2u||probe_calls!=5u||start_calls!=4u)return false;
-    if(!driver_start("KIX TEST DRIVER")||probe_calls!=5u||start_calls!=4u)return false;
+    if(driver_start("KIX TEST DRIVER"))return driver_test_fail("MMIO Resource Object creation fault was ignored");
+    resource_test_clear_failures();
+    if(resource_active_count()!=baseline||memory_free_pages()!=baseline_pages)
+        return driver_test_fail("MMIO Resource Object creation rollback leaked state");
+
+    if(!driver_start("KIX TEST DRIVER"))return driver_test_fail("driver start after fault recovery failed");
+    if(resource_active_count()!=baseline+3u||memory_free_pages()!=baseline_pages-2u||
+       !fake_dma||!fake_mmio||probe_calls!=5u||start_calls!=4u)
+        return driver_test_fail("active driver did not retain exactly root, DMA, and MMIO resources");
+    if(!driver_start("KIX TEST DRIVER")||probe_calls!=5u||start_calls!=4u)
+        return driver_test_fail("repeated start was not idempotent");
+
     stop_failures=1u;
     if(driver_stop("KIX TEST DRIVER")||resource_active_count()!=baseline+3u||
-       memory_free_pages()!=baseline_pages-2u)return false;
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("failed hardware stop freed active device resources");
+
     resource_test_inject_failure(RESOURCE_FAULT_OWNER_RELEASE,0u);
     if(driver_stop("KIX TEST DRIVER")||resource_active_count()!=baseline+3u||
-       memory_free_pages()!=baseline_pages-2u)return false;
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("owner-release fault was not retryable");
     resource_test_clear_failures();
+
     pmm_test_inject_failure(PMM_FAULT_FREE,0u);
     if(driver_stop("KIX TEST DRIVER")||resource_active_count()!=baseline+2u||
-       memory_free_pages()!=baseline_pages-2u)return false;
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("DMA destructor failure did not preserve the remaining resource");
     pmm_test_clear_failures();
+
     if(!driver_stop("KIX TEST DRIVER")||resource_active_count()!=baseline||
-       memory_free_pages()!=baseline_pages||stop_calls!=5u)return false;
-    if(!driver_unregister("KIX TEST DRIVER"))return false;
-    fake_start_success=false;
-    if(!driver_register_ex("KIX TEST FAIL","test",fake_probe,fake_start,fake_stop))return false;
-    if(driver_start("KIX TEST FAIL")||resource_active_count()!=baseline||
-       memory_free_pages()!=baseline_pages||!driver_unregister("KIX TEST FAIL"))return false;
-    if(!driver_register_ex("KIX TEST NODEVICE","test",fake_probe_failure,fake_start,fake_stop))return false;
+       memory_free_pages()!=baseline_pages||stop_calls!=5u)
+        return driver_test_fail("driver stop retry failed to reclaim all child and root resources");
+    if(!driver_unregister("KIX TEST DRIVER"))
+        return driver_test_fail("stopped driver could not be unregistered");
+
+    fake_start_success=false;stop_failures=1u;
+    if(!driver_register_ex("KIX TEST FAIL","test",fake_probe,fake_start,fake_stop))
+        return driver_test_fail("failed-start test driver registration failed");
+    if(driver_start("KIX TEST FAIL")||resource_active_count()!=baseline+3u||
+       memory_free_pages()!=baseline_pages-2u)
+        return driver_test_fail("partial-start resources were not retained after stop rollback failure");
+    if(!driver_stop("KIX TEST FAIL")||resource_active_count()!=baseline||
+       memory_free_pages()!=baseline_pages||!driver_unregister("KIX TEST FAIL"))
+        return driver_test_fail("partial-start rollback retry did not reclaim resources");
+
+    if(!driver_register_ex("KIX TEST NODEVICE","test",fake_probe_failure,fake_start,fake_stop))
+        return driver_test_fail("no-device test driver registration failed");
     if(driver_start("KIX TEST NODEVICE")||resource_active_count()!=baseline||
-       !driver_unregister("KIX TEST NODEVICE"))return false;
-    fake_start_success=true;stop_failures=0;pmm_test_clear_failures();resource_test_clear_failures();
-    return resource_active_count()==baseline&&memory_free_pages()==baseline_pages;
+       !driver_unregister("KIX TEST NODEVICE"))
+        return driver_test_fail("probe failure allocated resources or could not be removed");
+
+    fake_start_success=true;stop_failures=0;
+    pmm_test_clear_failures();resource_test_clear_failures();
+    return resource_active_count()==baseline&&memory_free_pages()==baseline_pages?
+        true:driver_test_fail("final resource/page accounting did not return to baseline");
 }
