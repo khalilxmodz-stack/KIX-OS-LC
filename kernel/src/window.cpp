@@ -484,7 +484,7 @@ void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height
         const u32 index = window.offset + row;
         if (index >= window.entry_count) break;
         const u32 row_y = y + 66u + row * 22u;
-        FilesystemEntry& entry = window.entries[index];
+        const FilesystemEntry& entry = window.entries[index];
         if (window.selected == index) {
             console_gui_fill_rect(x - 4u, row_y - 3u, width - 4u, 19u, 0x173A57u);
         }
