@@ -8,6 +8,7 @@ from pathlib import Path
 monitor_path = Path(sys.argv[1])
 log_path = Path(sys.argv[2])
 usb_only = "--usb-only" in sys.argv[3:]
+network_only = "--network-only" in sys.argv[3:]
 expect_companion = "--expect-ehci-companion" in sys.argv[3:]
 expect_hid = "--expect-hid" in sys.argv[3:]
 expect_hid_hotplug = "--expect-hid-hotplug" in sys.argv[3:]
@@ -307,16 +308,17 @@ type_command("kmod unload HELLO.KO")
 if not wait_for("HELLO MODULE: clean shutdown.", 5):
     raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\n" + log_text()[-7000:])
 
-# Exercise USB block writes and read-back through FAT32 on either UHCI or EHCI.
-type_command("touch usbtest.txt")
-if not wait_for("File ready.", 4):
-    raise SystemExit("QEMU smoke test: FAT32 file creation/write failed\n" + log_text()[-5000:])
-type_command("ls")
-if not wait_for("USBTEST.TXT", 4):
-    raise SystemExit("QEMU smoke test: created file was not readable from FAT32\n" + log_text()[-5000:])
-type_command("rm usbtest.txt")
-if not wait_for("Removed.", 4):
-    raise SystemExit("QEMU smoke test: FAT32 file removal/write failed\n" + log_text()[-5000:])
+# Exercise USB block writes and read-back unless this is the isolated network run.
+if not network_only:
+    type_command("touch usbtest.txt")
+    if not wait_for("File ready.", 4):
+        raise SystemExit("QEMU smoke test: FAT32 file creation/write failed\n" + log_text()[-5000:])
+    type_command("ls")
+    if not wait_for("USBTEST.TXT", 4):
+        raise SystemExit("QEMU smoke test: created file was not readable from FAT32\n" + log_text()[-5000:])
+    type_command("rm usbtest.txt")
+    if not wait_for("Removed.", 4):
+        raise SystemExit("QEMU smoke test: FAT32 file removal/write failed\n" + log_text()[-5000:])
 
 if expect_hid:
     # Attach HID only after storage and FAT32 have passed their write/read checks.
@@ -365,5 +367,5 @@ if not wait_for("VENDOR DEVICE", 4):
     raise SystemExit("QEMU smoke test: PCI inventory command failed\n" + log_text()[-5000:])
 
     
-print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI, USB storage" + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, DNS, UDP and TCP." if not usb_only else "."))
+print("QEMU smoke test passed: per-process page ownership, cross-process isolation, Ring 3 page-fault and invalid-opcode recovery, process lifecycle stress, sleeping/yielding, services, PCI" + (", USB storage" if not network_only else "") + (", USB HID and hot-plug" if expect_hid else "") + (", DHCP, DNS, UDP and TCP." if not usb_only else "."))
 sock.close()

@@ -151,7 +151,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 180s python3 scripts/qemu_smoke.py qemu-e1000-monitor.sock qemu-e1000-debug.log
+          timeout 180s python3 scripts/qemu_smoke.py qemu-e1000-monitor.sock qemu-e1000-debug.log --network-only
           trap - EXIT
           cleanup
 
