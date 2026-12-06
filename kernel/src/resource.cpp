@@ -6,6 +6,7 @@ const u32 MAX_GENERATION=0x00FFFFFFu;
 enum ResourceState { RESOURCE_FREE=0,RESOURCE_ACTIVE=1,RESOURCE_DESTROYING=2 };
 struct ResourceSlot {
     u32 generation;
+    u32 sequence;
     u32 owner;
     u32 type;
     u32 references;
@@ -18,6 +19,8 @@ ResourceSlot slots[MAX_RESOURCES];
 u32 injected_failures=0;
 u32 active_objects=0;
 u32 total_references=0;
+u32 next_sequence=1u;
+bool manager_initialized=false;
 
 u32 irq_save(){
     u32 flags;
@@ -68,7 +71,7 @@ bool complete_destroy(u32 index,u32 generation,u32 owner,u32 old_references){
     if(slot.state==RESOURCE_DESTROYING&&slot.generation==generation&&slot.owner==owner){
         if(released){
             slot.owner=slot.type=slot.references=slot.size=0;
-            slot.payload=0;slot.destructor=0;slot.state=RESOURCE_FREE;
+            slot.payload=0;slot.destructor=0;slot.sequence=0;slot.state=RESOURCE_FREE;
             if(active_objects)--active_objects;
         }else{
             slot.references=old_references?old_references:1u;
@@ -84,11 +87,14 @@ struct TestPayload {
     u32 destructor_calls;
     u32 fail_count;
     bool reentrant_retain_rejected;
+    u32* destruction_order;
+    u32 destroyed_at;
 };
 bool test_destructor(u32 owner,void* raw,u32){
     TestPayload* payload=(TestPayload*)raw;
     if(!payload)return false;
     ++payload->destructor_calls;
+    if(payload->destruction_order)payload->destroyed_at=++*payload->destruction_order;
     payload->reentrant_retain_rejected=!resource_retain(payload->handle,owner);
     if(payload->fail_count){--payload->fail_count;return false;}
     return true;
@@ -97,23 +103,28 @@ bool test_destructor(u32 owner,void* raw,u32){
 
 void resource_manager_init(){
     const u32 flags=irq_save();
+    // The manager is a boot-time singleton. Reinitializing it would erase
+    // generation history and silently invalidate handles to live resources.
+    if(manager_initialized){irq_restore(flags);return;}
     for(u32 i=0;i<MAX_RESOURCES;++i){
-        slots[i].generation=0;
+        slots[i].generation=0;slots[i].sequence=0;
         slots[i].owner=slots[i].type=slots[i].references=slots[i].size=0;
         slots[i].payload=0;slots[i].destructor=0;slots[i].state=RESOURCE_FREE;
     }
     injected_failures=0;active_objects=0;total_references=0;
+    next_sequence=1u;manager_initialized=true;
     irq_restore(flags);
 }
 ResourceHandle resource_create(u32 owner,u32 type,void* payload,u32 size,ResourceDestructor destructor){
     if(!owner||!type||type==RESOURCE_TYPE_NONE)return 0;
     const u32 flags=irq_save();
-    if(consume_failure(FAIL_CREATE)){irq_restore(flags);return 0;}
-    if(total_references==0xFFFFFFFFu){irq_restore(flags);return 0;}
+    if(!manager_initialized||consume_failure(FAIL_CREATE)||
+       total_references==0xFFFFFFFFu||!next_sequence){irq_restore(flags);return 0;}
     for(u32 i=0;i<MAX_RESOURCES;++i){
         ResourceSlot& slot=slots[i];
         if(slot.state!=RESOURCE_FREE||slot.generation>=MAX_GENERATION)continue;
         ++slot.generation;
+        slot.sequence=next_sequence++;
         slot.owner=owner;slot.type=type;slot.references=1u;slot.size=size;
         slot.payload=payload;slot.destructor=destructor;slot.state=RESOURCE_ACTIVE;
         ++active_objects;++total_references;
@@ -148,19 +159,27 @@ bool resource_release(ResourceHandle handle,u32 owner){
 }
 bool resource_release_owner(u32 owner){
     if(!owner)return false;
-    // Unwind in reverse creation order: dependent resources (such as heaps)
-    // must be released before their address space.
-    for(u32 cursor=MAX_RESOURCES;cursor>0u;--cursor){
-        const u32 i=cursor-1u;
+    // Select by a monotonic creation sequence, not by slot index: freed slots
+    // can be reused out of order, while destructors must unwind dependencies
+    // in strict last-created-first-destroyed order.
+    for(;;){
         const u32 flags=irq_save();
-        ResourceSlot& slot=slots[i];
-        if(slot.state!=RESOURCE_ACTIVE||slot.owner!=owner){irq_restore(flags);continue;}
+        u32 selected=MAX_RESOURCES,selected_sequence=0;
+        for(u32 i=0;i<MAX_RESOURCES;++i){
+            const ResourceSlot& candidate=slots[i];
+            if(candidate.state!=RESOURCE_ACTIVE||candidate.owner!=owner)continue;
+            if(selected==MAX_RESOURCES||candidate.sequence>selected_sequence){
+                selected=i;selected_sequence=candidate.sequence;
+            }
+        }
+        if(selected==MAX_RESOURCES){irq_restore(flags);break;}
+        ResourceSlot& slot=slots[selected];
         const u32 generation=slot.generation,old_refs=slot.references;
-        if(!old_refs){irq_restore(flags);return false;}
+        if(!old_refs||!slot.sequence){irq_restore(flags);return false;}
         slot.state=RESOURCE_DESTROYING;slot.references=0;
         if(total_references>=old_refs)total_references-=old_refs;else total_references=0;
         irq_restore(flags);
-        if(!complete_destroy(i,generation,owner,old_refs))return false;
+        if(!complete_destroy(selected,generation,owner,old_refs))return false;
     }
     const u32 flags=irq_save();
     for(u32 i=0;i<MAX_RESOURCES;++i)
@@ -188,6 +207,16 @@ u32 resource_reference_count(){
 bool resource_self_test(){
     const u32 baseline_objects=resource_active_count();
     const u32 baseline_refs=resource_reference_count();
+    {
+        TestPayload guard={0,0,0,false};
+        const u32 owner=0x000001E3u;
+        const ResourceHandle handle=resource_create(owner,RESOURCE_TYPE_CUSTOM,&guard,sizeof(guard),test_destructor);
+        if(!handle)return false;
+        guard.handle=handle;
+        resource_manager_init();
+        if(!resource_is_valid(handle,owner)||resource_active_count()!=baseline_objects+1u||
+           !resource_release(handle,owner))return false;
+    }
     TestPayload denied={0,0,0,false};
     injected_failures|=FAIL_CREATE;
     if(resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&denied,sizeof(denied),test_destructor)||
@@ -213,6 +242,29 @@ bool resource_self_test(){
     if(!resource_release(h,0x000001FEu)||resource_is_valid(h,0x000001FEu)||
        first.destructor_calls!=2u)return false;
     if(resource_release(h,0x000001FEu))return false;
+
+    // Reuse a lower-numbered hole after creating an older dependent object.
+    // Slot order would destroy the older object first; sequence order must not.
+    {
+        const u32 order_owner=0x000001E1u,blocker_owner=0x000001E2u;
+        u32 order=0;
+        TestPayload blocker={0,0,0,false};
+        TestPayload older={0,0,0,false};older.destruction_order=&order;
+        TestPayload newer={0,0,0,false};newer.destruction_order=&order;
+        const ResourceHandle blocker_handle=resource_create(blocker_owner,RESOURCE_TYPE_CUSTOM,
+                                                              &blocker,sizeof(blocker),test_destructor);
+        const ResourceHandle older_handle=resource_create(order_owner,RESOURCE_TYPE_CUSTOM,
+                                                           &older,sizeof(older),test_destructor);
+        if(!blocker_handle||!older_handle)return false;
+        blocker.handle=blocker_handle;older.handle=older_handle;
+        if(!resource_release(blocker_handle,blocker_owner))return false;
+        const ResourceHandle newer_handle=resource_create(order_owner,RESOURCE_TYPE_CUSTOM,
+                                                            &newer,sizeof(newer),test_destructor);
+        if(!newer_handle)return false;
+        newer.handle=newer_handle;
+        if(!resource_release_owner(order_owner)||newer.destroyed_at!=1u||older.destroyed_at!=2u||
+           order!=2u||resource_active_count()!=baseline_objects)return false;
+    }
 
     TestPayload second={0,0,0,false};
     ResourceHandle old=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&second,sizeof(second),test_destructor);
