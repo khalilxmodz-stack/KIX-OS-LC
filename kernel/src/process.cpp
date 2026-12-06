@@ -572,6 +572,18 @@ bool process_self_test(){
     p->kernel_stack_resource^=0x100u;
     if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: stale kernel-stack resource handle was accepted.");}
     p->kernel_stack_resource=saved_stack;
+    const u32 saved_directory=p->address_space_payload.directory;
+    p->address_space_payload.directory^=PAGE_SIZE;
+    if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: modified page-directory snapshot was accepted.");}
+    p->address_space_payload.directory=saved_directory;
+    const u32 saved_stack_base=p->kernel_stack_payload.base;
+    p->kernel_stack_payload.base^=PAGE_SIZE;
+    if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: modified kernel-stack snapshot was accepted.");}
+    p->kernel_stack_payload.base=saved_stack_base;
+    u32* saved_stack_pointer=p->kernel_stack_payload.address;
+    p->kernel_stack_payload.address=0;
+    if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: null kernel-stack payload pointer was accepted.");}
+    p->kernel_stack_payload.address=saved_stack_pointer;
     const u32 heap_object=user_alloc(*p,PAGE_SIZE+64u);
     if(!heap_object){identity_ok=false;console_write_line("PROCTEST_DETAIL: first process heap allocation failed.");}
     if(resource_active_count()!=resource_baseline+3u){identity_ok=false;console_write_line("PROCTEST_DETAIL: heap Resource Object count is wrong.");}
