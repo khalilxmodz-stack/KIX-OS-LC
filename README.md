@@ -390,7 +390,7 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB, the KX32 sample progr
 - Run `wallpaper` or open **Wallpaper Settings** from `apps` to choose Classic Blue, Starfield, Sunset Mountains, Forest or Cyber Grid.
 - Use Up/Down and Enter, or keys 1–5, to select a preset. Supported mouse users can click a row.
 - Open a PNG in the PNG Viewer and press `W` to use it as the desktop background. The viewer copies the decoded image into a bounded kernel wallpaper buffer, so the background remains available after the viewer closes.
-- The current background choice is saved to `KIXBG.CFG` on the mounted FAT32 volume and restored during the next boot. A custom image background is stretched to fill the framebuffer.
+- The current background choice is saved to `KIXBG.CFG` on the mounted FAT32 volume and restored during the next boot. A custom image background is stretched to fill the framebuffer. Four bundled 320 × 180 PNG wallpapers are installed at the FAT32 root: `KIX-NEBULA.PNG`, `KIX-DAWN.PNG`, `KIX-FOREST.PNG` and `KIX-CIRCUIT.PNG`. Select one in Wallpaper Settings to preview it, then press `W` in PNG Viewer to apply it.
 - Built-in themes are rendered procedurally and require no extra image files or graphics driver. PNG wallpapers inherit the viewer's current format and image-size limits.
 
 ### Application launcher

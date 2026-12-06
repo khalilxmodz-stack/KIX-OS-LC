@@ -462,39 +462,69 @@ WindowApplication launcher_application(u32 selected) {
     }
 }
 
+const u32 WALLPAPER_PRESET_COUNT = 5u;
+const u32 WALLPAPER_IMAGE_COUNT = 4u;
+const u32 WALLPAPER_CHOICE_COUNT = WALLPAPER_PRESET_COUNT + WALLPAPER_IMAGE_COUNT;
+
 void draw_wallpaper_settings(const Window& window, u32 x, u32 y, u32 width, u32 height) {
-    static const char* names[5] = {
-        "Classic Blue", "Starfield", "Sunset Mountains", "Forest", "Cyber Grid"
+    static const char* names[WALLPAPER_CHOICE_COUNT] = {
+        "Classic Blue", "Starfield", "Sunset Mountains", "Forest", "Cyber Grid",
+        "KIX Nebula", "KIX Mountain Dawn", "KIX Forest Valley", "KIX Circuit"
     };
-    static const u32 colors[5] = {
-        0x0B315Au, 0x080F2Du, 0xA64D55u, 0x124A37u, 0x35145Au
+    static const u32 colors[WALLPAPER_CHOICE_COUNT] = {
+        0x0B315Au, 0x080F2Du, 0xA64D55u, 0x124A37u, 0x35145Au,
+        0x38236Fu, 0xD16D4Du, 0x17533Bu, 0x145B78u
     };
     draw_text(x, y, "DESKTOP BACKGROUND", 0x77D4FFu);
     draw_text(x, y + 19u, console_gui_wallpaper_has_image() ?
-        "Custom PNG wallpaper is active." : "Choose a built-in visual theme.", 0xA9C6DAu);
-    for (u32 i = 0; i < 5u; ++i) {
-        const u32 row_y = y + 48u + i * 43u;
-        if (window.selected == i) {
-            console_gui_fill_rect(x - 4u, row_y - 4u, width - 8u, 36u, 0x173A57u);
-            console_gui_fill_rect(x - 4u, row_y - 4u, 3u, 36u, 0x58D8FFu);
+        "Custom PNG wallpaper is active." : "Five themes + four bundled image wallpapers", 0xA9C6DAu);
+    u32 visible = height > 88u ? (height - 84u) / 30u : 1u;
+    if (visible > WALLPAPER_CHOICE_COUNT) visible = WALLPAPER_CHOICE_COUNT;
+    for (u32 row = 0; row < visible; ++row) {
+        const u32 index = window.offset + row;
+        if (index >= WALLPAPER_CHOICE_COUNT) break;
+        const u32 row_y = y + 48u + row * 30u;
+        if (window.selected == index) {
+            console_gui_fill_rect(x - 4u, row_y - 3u, width - 8u, 26u, 0x173A57u);
+            console_gui_fill_rect(x - 4u, row_y - 3u, 3u, 26u, 0x58D8FFu);
         }
-        console_gui_fill_rect(x + 5u, row_y, 76u, 26u, colors[i]);
-        console_gui_fill_rect(x + 5u, row_y + 22u, 76u, 4u, 0x58D8FFu);
-        draw_text(x + 96u, row_y + 2u, names[i], 0xE7F4FFu);
-        if (console_gui_wallpaper_theme() == i && !console_gui_wallpaper_has_image())
+        console_gui_fill_rect(x + 5u, row_y, 68u, 19u, colors[index]);
+        console_gui_fill_rect(x + 5u, row_y + 16u, 68u, 3u, 0x58D8FFu);
+        draw_text(x + 88u, row_y + 2u, names[index], 0xE7F4FFu);
+        if (index < WALLPAPER_PRESET_COUNT &&
+            console_gui_wallpaper_theme() == index && !console_gui_wallpaper_has_image())
             draw_text(x + 310u, row_y + 2u, "ACTIVE", 0x8BE0A8u);
     }
-    draw_text(x, y + height - 24u, "Up/Down Select  Enter Apply  1-5 Quick Apply", 0x8CB8D4u);
+    draw_text(x, y + height - 24u, "Up/Down Select  Enter Preview/Apply  1-9 Quick Select", 0x8CB8D4u);
 }
 
 void apply_wallpaper_theme(Window& window, u32 theme) {
-    if (theme >= 5u) return;
+    if (theme >= WALLPAPER_PRESET_COUNT) return;
     console_gui_set_wallpaper_theme(theme);
     const char config[3] = {'T', (char)('0' + theme), '\0'};
     const bool saved = filesystem_ready() && filesystem_write_file("KIXBG.CFG", config, 2u);
     copy_text(window.status, sizeof(window.status), saved ?
         "Wallpaper changed and saved." :
         "Wallpaper changed; mount FAT32 to save it.");
+}
+
+void apply_wallpaper_choice(Window& window, u32 choice) {
+    static const char* images[WALLPAPER_IMAGE_COUNT] = {
+        "KIX-NEBULA.PNG", "KIX-DAWN.PNG", "KIX-FOREST.PNG", "KIX-CIRCUIT.PNG"
+    };
+    if (choice < WALLPAPER_PRESET_COUNT) {
+        apply_wallpaper_theme(window, choice);
+        return;
+    }
+    const u32 image_index = choice - WALLPAPER_PRESET_COUNT;
+    if (image_index >= WALLPAPER_IMAGE_COUNT) return;
+    if (window_open_app(WINDOW_APP_PNG_VIEWER, images[image_index])) {
+        copy_text(window.status, sizeof(window.status),
+            "Preview opened. Press W in PNG Viewer to set wallpaper.");
+    } else {
+        copy_text(window.status, sizeof(window.status),
+            "Wallpaper image could not be opened. Check FAT32 mount.");
+    }
 }
 
 bool filename_is_assembly(const char* name) {
@@ -964,10 +994,13 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                     const u32 content_top = top.y + 41u;
                     const u32 content_left = top.x + 14u;
                     if (mouse_x >= content_left && mouse_x < top.x + top.width - 8u &&
-                        mouse_y >= content_top + 44u && mouse_y < content_top + 44u + 5u * 43u) {
-                        const u32 selected = (mouse_y - (content_top + 44u)) / 43u;
-                        windows[window_count - 1u].selected = selected;
-                        apply_wallpaper_theme(windows[window_count - 1u], selected);
+                        mouse_y >= content_top + 48u && mouse_y < content_top + 48u + 9u * 30u) {
+                        const u32 row = (mouse_y - (content_top + 48u)) / 30u;
+                        const u32 selected = windows[window_count - 1u].offset + row;
+                        if (selected < WALLPAPER_CHOICE_COUNT) {
+                            windows[window_count - 1u].selected = selected;
+                            apply_wallpaper_choice(windows[window_count - 1u], selected);
+                        }
                         redraw_window_region(windows[window_count - 1u]);
                     }
                 }
@@ -1162,10 +1195,15 @@ bool window_handle_key(int key) {
         else redraw_nano_update(window);
     } else if (window.application == APP_WALLPAPER) {
         if (key == KEY_UP && window.selected) --window.selected;
-        else if (key == KEY_DOWN && window.selected < 4u) ++window.selected;
-        else if (key >= '1' && key <= '5') window.selected = (u32)(key - '1');
-        if (key == '\n' || (key >= '1' && key <= '5'))
-            apply_wallpaper_theme(window, window.selected);
+        else if (key == KEY_DOWN && window.selected + 1u < WALLPAPER_CHOICE_COUNT) ++window.selected;
+        else if (key >= '1' && key <= '9') window.selected = (u32)(key - '1');
+        const u32 content_height = window.height > 54u ? window.height - 54u : 0u;
+        const u32 visible = content_height > 88u ? (content_height - 84u) / 30u : 1u;
+        if (window.selected < window.offset) window.offset = window.selected;
+        if (visible && window.selected >= window.offset + visible)
+            window.offset = window.selected - visible + 1u;
+        if (key == '\n' || (key >= '1' && key <= '9'))
+            apply_wallpaper_choice(window, window.selected);
     }
 
     if (focused_window >= 0 && (u32)focused_window < window_count &&
