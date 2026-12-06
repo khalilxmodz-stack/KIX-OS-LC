@@ -455,10 +455,11 @@ bool process_self_test(){
    handles[created]=p->handle;owners[created]=p->owner;owned_frames[created]=p->api_page;
    if(!process_handle_is_valid(handles[created])||!owners[created]||!owned_frames[created]||
       owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
-      !pmm_user_owner_page_count(owners[created]))identity_ok=false;
+      !pmm_user_owner_page_count(owners[created])||
+      resource_active_count()!=resource_baseline+2u*(created+1u))identity_ok=false;
    if(created==0u){
     const u32 heap_object=user_alloc(*p,PAGE_SIZE+64u);
-    if(!heap_object||resource_active_count()!=resource_baseline+1u)identity_ok=false;
+    if(!heap_object||resource_active_count()!=resource_baseline+3u)identity_ok=false;
    }
    if(previous_handles[created]&&
       (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])||
@@ -497,8 +498,18 @@ bool process_self_test(){
    if(handles[i]&&process_handle_is_valid(handles[i]))clean=false;
    if(owners[i]&&!pmm_user_owner_is_clean(owners[i]))clean=false;
   }
-  if(created!=batch||!identity_ok||!clean||memory_free_pages()!=baseline||
-     resource_active_count()!=resource_baseline)return false;
+  if(created!=batch||!identity_ok||!clean){
+   console_write_line("PROCTEST: identity, permissions, or resource teardown invariant failed.");
+   return false;
+  }
+  if(memory_free_pages()!=baseline){
+   console_write_line("PROCTEST: physical pages were not fully reclaimed.");
+   return false;
+  }
+  if(resource_active_count()!=resource_baseline){
+   console_write_line("PROCTEST: Resource Objects remain after process teardown.");
+   return false;
+  }
  }
  return memory_free_pages()==baseline&&resource_active_count()==resource_baseline;
 }
