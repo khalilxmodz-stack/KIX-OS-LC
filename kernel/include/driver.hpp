@@ -5,6 +5,7 @@ typedef bool (*DriverProbeFunction)();
 typedef bool (*DriverStartFunction)();
 typedef bool (*DriverStopFunction)();
 void driver_manager_init();
+void storage_driver_init();
 bool driver_register(const char* name, const char* category, DriverStartFunction start);
 bool driver_register_ex(const char* name, const char* category, DriverProbeFunction probe,
                         DriverStartFunction start, DriverStopFunction stop);
