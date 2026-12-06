@@ -134,7 +134,8 @@ bool driver_has_owned_resources(u32 owner){
 bool driver_resource_destroy(u32 owner,void* raw,u32 size){
     if(owner!=DRIVER_RESOURCE_OWNER||!raw||size!=sizeof(Driver))return false;
     Driver* driver=(Driver*)raw;
-    return driver->registered&&!driver->started;
+    // A root object cannot disappear while any DMA/MMIO child is still owned.
+    return driver->registered&&!driver->started&&!driver_has_owned_resources(driver->owner);
 }
 
 u32 probe_calls=0,start_calls=0,stop_calls=0,stop_failures=0;
