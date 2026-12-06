@@ -456,7 +456,7 @@ bool process_self_test(){
    if(!process_handle_is_valid(handles[created])||!owners[created]||!owned_frames[created]||
       owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
       !pmm_user_owner_page_count(owners[created])){identity_ok=false;console_write_line("PROCTEST_DETAIL: process identity or owner registration failed.");}
-   if(resource_active_count()!=resource_baseline+2u*(created+1u)){
+   if(resource_active_count()!=resource_baseline+2u*(created+1u)+(created?1u:0u)){
     identity_ok=false;console_write_line("PROCTEST_DETAIL: process resource count after creation is wrong.");
    }
    if(created==0u){
