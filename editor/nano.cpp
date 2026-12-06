@@ -453,7 +453,7 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
             console_gui_draw_char(x + 6u + column * 8u, line_y,
-                document[index], editor_line_color(line_number));
+                document[index], editor_line_color(top_line + row));
             ++index;
             ++column;
         }
