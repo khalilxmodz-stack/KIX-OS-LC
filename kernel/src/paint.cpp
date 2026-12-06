@@ -9,6 +9,8 @@ const u32 CANVAS_BYTES = CANVAS_WIDTH * CANVAS_HEIGHT * 3u;
 
 u8 canvas[CANVAS_BYTES];
 u8 undo_canvas[CANVAS_BYTES];
+u32 flood_queue[CANVAS_WIDTH * CANVAS_HEIGHT];
+u32 app_x=0,app_y=0,app_width=0,app_height=0;
 u8 bitmap_file[54u + CANVAS_BYTES];
 bool undo_available = false;
 bool active = false;
@@ -219,6 +221,43 @@ bool inside_canvas(u32 x, u32 y) {
 }
 }
 
+
+void flood_fill(u32 start_x,u32 start_y) {
+    const u32 start=(start_y*CANVAS_WIDTH+start_x)*3u;
+    const u8 target_r=canvas[start],target_g=canvas[start+1u],target_b=canvas[start+2u];
+    const u32 rgb=palette[selected_color];
+    const u8 replacement_r=(u8)(rgb>>16),replacement_g=(u8)(rgb>>8),replacement_b=(u8)rgb;
+    if(target_r==replacement_r&&target_g==replacement_g&&target_b==replacement_b){
+        set_status("Area already has this color.");
+        return;
+    }
+    u32 head=0,tail=0;
+    const u32 first=start_y*CANVAS_WIDTH+start_x;
+    canvas[start]=replacement_r;canvas[start+1u]=replacement_g;canvas[start+2u]=replacement_b;
+    flood_queue[tail++]=first;
+    while(head<tail){
+        const u32 index=flood_queue[head++];
+        const u32 x=index%CANVAS_WIDTH,y=index/CANVAS_WIDTH;
+        const u32 neighbors[4]={
+            x?index-1u:index,
+            x+1u<CANVAS_WIDTH?index+1u:index,
+            y?index-CANVAS_WIDTH:index,
+            y+1u<CANVAS_HEIGHT?index+CANVAS_WIDTH:index
+        };
+        for(u32 n=0;n<4u;++n){
+            const u32 next=neighbors[n];
+            if(next==index)continue;
+            const u32 offset=next*3u;
+            if(canvas[offset]!=target_r||canvas[offset+1u]!=target_g||
+               canvas[offset+2u]!=target_b)continue;
+            canvas[offset]=replacement_r;canvas[offset+1u]=replacement_g;canvas[offset+2u]=replacement_b;
+            if(tail<CANVAS_WIDTH*CANVAS_HEIGHT)flood_queue[tail++]=next;
+        }
+    }
+    set_status("Connected area filled.");
+    blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);
+}
+
 bool paint_app_open() {
     if (!filesystem_ready()) return false;
     fill_canvas(0xFFFFFFFFu);
@@ -237,6 +276,36 @@ bool paint_app_open() {
     return true;
 }
 
+bool paint_app_import_rgb24(const u8* rgb,u32 width,u32 height) {
+    if(!active||!rgb||!width||!height||width>512u||height>512u)return false;
+    save_undo_snapshot();
+    fill_canvas(0xFFFFFFu);
+    u32 target_width=CANVAS_WIDTH,target_height=CANVAS_HEIGHT;
+    if(width*CANVAS_HEIGHT>height*CANVAS_WIDTH)
+        target_height=(height*CANVAS_WIDTH)/width;
+    else
+        target_width=(width*CANVAS_HEIGHT)/height;
+    if(!target_width)target_width=1u;
+    if(!target_height)target_height=1u;
+    const u32 origin_x=(CANVAS_WIDTH-target_width)/2u;
+    const u32 origin_y=(CANVAS_HEIGHT-target_height)/2u;
+    for(u32 y=0;y<target_height;++y){
+        const u32 source_y=(y*height)/target_height;
+        for(u32 x=0;x<target_width;++x){
+            const u32 source_x=(x*width)/target_width;
+            const u32 source=(source_y*width+source_x)*3u;
+            const u32 target=((origin_y+y)*CANVAS_WIDTH+origin_x+x)*3u;
+            canvas[target]=rgb[source];
+            canvas[target+1u]=rgb[source+1u];
+            canvas[target+2u]=rgb[source+2u];
+        }
+    }
+    drawing=false;preview_valid=false;
+    set_status("PNG imported. Ctrl+S saves ART.BMP; U restores old canvas.");
+    blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);
+    return true;
+}
+
 void paint_app_close() {
     active = false;
     drawing = false;
@@ -246,6 +315,7 @@ void paint_app_close() {
 void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     if (!active || width < 270u || height < 185u) return;
 
+    app_x=x;app_y=y;app_width=width;app_height=height;
     canvas_scale = (width >= CANVAS_WIDTH * 2u + 16u &&
         height >= CANVAS_HEIGHT * 2u + 82u) ? 2u : 1u;
     const u32 display_width = CANVAS_WIDTH * canvas_scale;
@@ -258,10 +328,11 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     console_gui_fill_rect(x, y, width, height, 0x0B1A28u);
     console_gui_fill_rect(x, y, width, 21u, 0x163B58u);
     const char* tool_name = tool == 1u ? "ERASER" :
-        tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" : "BRUSH";
+        tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" :
+        tool == 4u ? "FILL BUCKET" : "BRUSH";
     console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
     console_gui_draw_text(x + 83u, y + 5u,
-        "B Brush  E Eraser  L Line  R Rect  U Undo  [ ] Size", 0xA9C7D9u);
+        "B Brush E Eraser L Line R Rect F Fill U Undo +/- Size", 0xA9C7D9u);
     console_gui_draw_text(x + 240u, y + 30u,
         "C Clear   Ctrl+S Save", 0xA9C7D9u);
 
@@ -301,6 +372,9 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == 'r' || key == 'R') {
         tool = 3u;
         set_status("Rectangle tool selected.");
+    } else if (key == 'f' || key == 'F') {
+        tool = 4u;
+        set_status("Fill bucket selected.");
     } else if (key == '[' || key == '-') {
         if (brush_size > 1u) --brush_size;
         set_status("Brush size decreased.");
@@ -358,9 +432,14 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
             stroke_start_x = px;
             stroke_start_y = py;
             preview_valid = false;
-            drawing = true;
-            if (tool == 2u || tool == 3u) draw_preview_shape(px, py);
-            else draw_segment(px, py, px, py);
+            if(tool==4u){
+                flood_fill(px,py);
+                if(app_width&&app_height)paint_app_draw(app_x,app_y,app_width,app_height);
+            }else{
+                drawing = true;
+                if (tool == 2u || tool == 3u) draw_preview_shape(px, py);
+                else draw_segment(px, py, px, py);
+            }
             handled = true;
         }
     } else if (left && drawing && inside_canvas(mouse_x, mouse_y)) {

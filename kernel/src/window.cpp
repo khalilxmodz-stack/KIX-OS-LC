@@ -1204,8 +1204,9 @@ bool window_handle_key(int key) {
         (void)paint_app_key(key, window.x + 14u, window.y + 41u,
             window.width - 28u, window.height - 54u);
     } else if (window.application == APP_PNG) {
+        const i32 previous_focus = focused_window;
         (void)png_viewer_key(key);
-        redraw_window_region(window);
+        if (focused_window == previous_focus) redraw_window_region(window);
     } else if (window.application == APP_ASM) {
         editor_gui_key(key);
         if (!editor_gui_is_active()) (void)close_window((u32)focused_window);

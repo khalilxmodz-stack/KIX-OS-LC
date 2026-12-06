@@ -2,6 +2,8 @@
 #include "console.hpp"
 #include "filesystem.hpp"
 #include "keyboard.hpp"
+#include "paint.hpp"
+#include "window.hpp"
 
 namespace {
 const u32 PNG_FILE_CAPACITY = 512u * 1024u;
@@ -645,7 +647,7 @@ void draw_loaded_image(u32 x, u32 y, u32 width, u32 height) {
     while (digits && out + 1u < sizeof(dimension_text)) dimension_text[out++] = reverse[--digits];
     dimension_text[out] = '\0';
     console_gui_draw_text(x, y + height - 24u, dimension_text, 0x8CB8D4u);
-    console_gui_draw_text(x + 155u, y + height - 24u, "+ / - Zoom   W Wallpaper   B Files", 0x8CB8D4u);
+    console_gui_draw_text(x + 155u, y + height - 24u, "+/- Zoom  W BG  E Paint  B Files", 0x8CB8D4u);
 }
 }
 
@@ -705,6 +707,14 @@ bool png_viewer_key(int key) {
     } else if (key == 'w' || key == 'W') {
         if (png_viewer_apply_wallpaper()) set_status("Applied as desktop wallpaper.");
         else set_status("Wallpaper could not be applied.");
+    } else if (key == 'e' || key == 'E') {
+        if (window_open_app(WINDOW_APP_PAINT, "") &&
+            paint_app_import_rgb24(rgb_data, image_width, image_height)) {
+            console_gui_redraw_region(0u, 0u, console_gui_screen_width(), console_gui_screen_height());
+            set_status("Image sent to Paint Studio.");
+        } else {
+            set_status("Could not open Paint Studio or import this image.");
+        }
     } else if (key == 'b' || key == 'B') {
         loaded = false;
         refresh_png_list();
