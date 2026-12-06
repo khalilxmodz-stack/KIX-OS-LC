@@ -269,9 +269,13 @@ void refresh_files(Window& window) {
     }
 }
 
+char ascii_upper(char value) {
+    return value >= 'a' && value <= 'z' ? (char)(value - 'a' + 'A') : value;
+}
+
 bool text_equals(const char* left, const char* right) {
     if (!left || !right) return false;
-    while (*left && *right && *left == *right) {
+    while (*left && *right && ascii_upper(*left) == ascii_upper(*right)) {
         ++left;
         ++right;
     }
@@ -611,8 +615,12 @@ bool window_open_app(WindowApplication application, const char* argument) {
     if (application == WINDOW_APP_NANO) {
         for (u32 i = 0; i < window_count; ++i) {
             if (windows[i].application == APP_NANO) {
+                const Window previous_top = windows[window_count - 1u];
                 raise_window(i);
-                redraw_window_region(windows[window_count - 1u]);
+                const Window& top = windows[window_count - 1u];
+                redraw_rect_union(previous_top.x, previous_top.y,
+                    previous_top.width, previous_top.height,
+                    top.x, top.y, top.width, top.height);
                 return true;
             }
         }
@@ -687,13 +695,16 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
         for (i32 i = (i32)window_count - 1; i >= 0; --i) {
             Window& window = windows[(u32)i];
             if (!point_inside(window, mouse_x, mouse_y)) continue;
+            const Window previous_top = windows[window_count - 1u];
             raise_window((u32)i);
             Window& top = windows[window_count - 1u];
             const u32 close_x = top.x + top.width - 25u;
             if (mouse_y < top.y + 28u && mouse_x >= close_x && mouse_x < close_x + 18u) {
                 if (!close_window(window_count - 1u)) window_render_all();
             } else {
-                redraw_window_region(top);
+                redraw_rect_union(previous_top.x, previous_top.y,
+                    previous_top.width, previous_top.height,
+                    top.x, top.y, top.width, top.height);
                 if (mouse_y < top.y + 28u) {
                     dragging_window = (i32)window_count - 1;
                     drag_offset_x = (i32)mouse_x - (i32)top.x;
@@ -752,23 +763,35 @@ bool window_handle_key(int key) {
     }
 
     if (window.application == APP_TASK) {
-        if (key == KEY_UP && window.selected) --window.selected;
-        else if (key == KEY_DOWN && window.selected + 1u < process_count()) ++window.selected;
-        if (window.selected < window.offset) window.offset = window.selected;
-        if (window.selected >= window.offset + 7u) window.offset = window.selected - 6u;
-        else if (key == 'r' || key == 'R') {
-            if (window.selected >= process_count()) window.selected = process_count() ? process_count() - 1u : 0u;
+        if (key == KEY_UP && window.selected) {
+            --window.selected;
+        } else if (key == KEY_DOWN && window.selected + 1u < process_count()) {
+            ++window.selected;
+        } else if (key == 'r' || key == 'R') {
+            if (window.selected >= process_count()) {
+                window.selected = process_count() ? process_count() - 1u : 0u;
+            }
+            copy_text(window.status, sizeof(window.status), "Process list refreshed.");
         } else if (key == 'k' || key == 'K') {
             ProcessInfo info = {};
             if (process_get_info(window.selected, &info)) {
-                if (!process_kill(info.pid)) copy_text(window.status, sizeof(window.status), "Selected process is running or cannot stop.");
-                else {
+                if (!process_kill(info.pid)) {
+                    copy_text(window.status, sizeof(window.status),
+                        "Selected process is active or cannot stop.");
+                } else {
                     process_reap();
-                    copy_text(window.status, sizeof(window.status), "Process stopped and resources released.");
-                    if (window.selected >= process_count() && window.selected) --window.selected;
+                    copy_text(window.status, sizeof(window.status),
+                        "Process stopped; resources released.");
+                    if (window.selected >= process_count() && window.selected) {
+                        --window.selected;
+                    }
                 }
+            } else {
+                copy_text(window.status, sizeof(window.status), "No process selected.");
             }
         }
+        if (window.selected < window.offset) window.offset = window.selected;
+        if (window.selected >= window.offset + 7u) window.offset = window.selected - 6u;
     } else if (window.application == APP_CALC) {
         if (key == '\b') {
             if (window.input_length) window.input[--window.input_length] = '\0';
