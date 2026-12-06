@@ -109,6 +109,7 @@ ResourceHandle resource_create(u32 owner,u32 type,void* payload,u32 size,Resourc
     if(!owner||!type||type==RESOURCE_TYPE_NONE)return 0;
     const u32 flags=irq_save();
     if(consume_failure(FAIL_CREATE)){irq_restore(flags);return 0;}
+    if(total_references==0xFFFFFFFFu){irq_restore(flags);return 0;}
     for(u32 i=0;i<MAX_RESOURCES;++i){
         ResourceSlot& slot=slots[i];
         if(slot.state!=RESOURCE_FREE||slot.generation>=MAX_GENERATION)continue;
