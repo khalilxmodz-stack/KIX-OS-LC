@@ -4,6 +4,7 @@
 
 void window_render_all();
 bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons);
+bool window_region_covered(u32 x, u32 y, u32 width, u32 height);
 
 void console_write_number(u32 value);
 void console_write_hex(u32 value);
@@ -187,6 +188,7 @@ void render_cell(u32 column,u32 row){
  const Cell& cell=cells[row*MAX_COLUMNS+column];
  if(framebuffer_active){
   const u32 x=body_x+column*8u,y=body_y+row*12u;
+  if(window_region_covered(x,y,8u,12u))return;
   fill_rect(x,y,8u,12u,pack_rgb(9u,27u,49u));
   if(cell.character!=' ')draw_char(x,y,(char)cell.character,palette_color(cell.color&15u));
  }else{
@@ -214,6 +216,7 @@ void render_body_region(u32 left,u32 top,u32 right,u32 bottom){
 void render_cursor(){
  if(!framebuffer_active||cursor_x>=terminal_columns||cursor_y>=terminal_rows)return;
  const u32 x=body_x+cursor_x*8u,y=body_y+cursor_y*12u+10u;
+ if(window_region_covered(x,y,8u,2u))return;
  blend_rect(x,y,8u,2u,70u,210u,255u,235u);
 }
 void scroll_if_needed(){
@@ -299,7 +302,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
 void console_clear(){
  mouse_pointer_restore();cursor_x=cursor_y=0;
  for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
- if(framebuffer_active){draw_terminal_frame();render_body();render_cursor();}
+ if(framebuffer_active){draw_terminal_frame();render_body();render_cursor();window_render_all();}
  else for(u32 i=0;i<VGA_WIDTH*VGA_HEIGHT;++i)VGA_MEMORY[i]=make_cell(' ',terminal_color);
  update_hardware_cursor();mouse_pointer_draw();
 }
