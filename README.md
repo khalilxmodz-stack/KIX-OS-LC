@@ -17,6 +17,26 @@ The long-term platform may grow to include graphics and application technologies
 
 This vision is a permanent design constraint for future KIX OS work: **lightweight first, fast first, open and extensible by design**. Do not turn KIX OS into a heavy desktop environment just to add a GUI.
 
+## Permanent application architecture decision — kernel-resident applications
+
+**This is a permanent KIX OS design decision:** all built-in KIX OS applications will run inside the kernel in **Ring 0**. They are kernel-resident components, not separate user-space processes, and this project will not migrate these built-in applications to Ring 3 as a future architecture goal.
+
+This policy applies to the built-in graphical and system applications, including:
+
+- Task Manager
+- Calculator
+- System Monitor
+- File Manager
+- Nano Editor
+
+The applications will continue to use the kernel's own window manager, framebuffer renderer, input handling, filesystem and kernel services. Their windows may be opened, moved, focused and closed independently through terminal commands, while the application code itself remains part of the kernel.
+
+This choice is intentional and is not a temporary development shortcut. KIX OS prioritizes a compact, directly integrated, terminal-first system with full kernel-level control. Future development should improve the safety and reliability of kernel-resident applications through strict internal APIs, resource ownership, bounds checking, lifecycle management and failure handling **without changing this Ring 0 decision**.
+
+**Accepted trade-off:** a fault in a kernel-resident application can affect or crash the whole operating system, and these applications do not receive Ring 3 process isolation from one another. This risk is accepted as part of the chosen architecture and should be reduced through careful kernel engineering, not by moving the built-in applications to user space.
+
+This policy concerns the built-in KIX OS applications. It does not prohibit the operating system from supporting other kinds of user programs or processes where separately required; it specifically fixes the execution model of the built-in applications listed above.
+
 ## Target hardware and boot
 
 - Intel Pentium 4 and compatible 32-bit x86 CPUs
