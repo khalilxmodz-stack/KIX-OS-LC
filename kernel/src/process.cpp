@@ -69,6 +69,18 @@ void build_user_api(Process& p){
  api->terminate=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x140u);
 }
 TrapFrame* schedule_next();
+bool process_resources_valid(const Process& p){
+ if(!p.used||!p.handle||p.owner!=p.handle||!p.pid||p.space.owner!=p.owner||
+    !p.space.directory||!p.kernel_stack||!p.address_space_resource||!p.kernel_stack_resource)return false;
+ ResourceInfo address_info={},stack_info={};
+ if(!resource_query(p.address_space_resource,p.owner,&address_info)||
+    address_info.type!=RESOURCE_TYPE_ADDRESS_SPACE||address_info.payload!=&p.space||
+    address_info.size!=sizeof(AddressSpace)||!address_info.references)return false;
+ if(!resource_query(p.kernel_stack_resource,p.owner,&stack_info)||
+    stack_info.type!=RESOURCE_TYPE_KERNEL_STACK||stack_info.payload!=&p.kernel_stack||
+    stack_info.size!=sizeof(p.kernel_stack)||!stack_info.references)return false;
+ return true;
+}
 bool release_address_space_resource(u32 owner,void* raw,u32 size){
  if(!raw||size!=sizeof(AddressSpace))return false;
  AddressSpace* space=(AddressSpace*)raw;
@@ -107,7 +119,8 @@ bool destroy_process(Process& p){
  zero_bytes(&p,sizeof(Process));return true;
 }
 bool process_identity_valid(const Process& p,u32 slot){
- if(slot>=MAX_PROCESSES||!p.used||!p.generation||p.generation!=slot_generations[slot])return false;
+ if(slot>=MAX_PROCESSES||!p.used||!p.generation||!p.pid||
+    p.owner!=p.handle||p.generation!=slot_generations[slot])return false;
  return (p.handle&0xFFu)==slot+1u&&(p.handle>>8)==p.generation;
 }
 ProcessHandle allocate_handle(u32 slot){
@@ -133,7 +146,8 @@ u32 allocate_pid(){
  const u32 result=next_pid;next_pid=(next_pid==0xFFFFFFFFu)?0u:next_pid+1u;return result;
 }
 bool process_kernel_frame_valid(const Process& p,const TrapFrame* frame){
- if(!frame||!p.kernel_stack||!pmm_range_is_allocated(p.kernel_stack,KERNEL_STACK_PAGES))return false;
+ if(!frame||!process_resources_valid(p)||
+    !pmm_range_is_allocated(p.kernel_stack,KERNEL_STACK_PAGES))return false;
  for(u32 i=0;i<KERNEL_STACK_PAGES;++i)if(pmm_page_user_owner(p.kernel_stack+i*PAGE_SIZE)!=0u)return false;
  const u32 top=p.kernel_stack+KERNEL_STACK_PAGES*PAGE_SIZE;
  return (u32)frame==top-(u32)sizeof(TrapFrame);
@@ -459,7 +473,18 @@ bool process_self_test(){
    if(resource_active_count()!=resource_baseline+2u*(created+1u)+(created?1u:0u)){
     identity_ok=false;console_write_line("PROCTEST_DETAIL: process resource count after creation is wrong.");
    }
+   if(!process_resources_valid(*p)){
+    identity_ok=false;console_write_line("PROCTEST_DETAIL: kernel stack or address-space resource handle is invalid.");
+   }
    if(created==0u){
+    const ResourceHandle saved_space=p->address_space_resource;
+    p->address_space_resource^=0x100u;
+    if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: stale address-space resource handle was accepted.");}
+    p->address_space_resource=saved_space;
+    const ResourceHandle saved_stack=p->kernel_stack_resource;
+    p->kernel_stack_resource^=0x100u;
+    if(process_resources_valid(*p)){identity_ok=false;console_write_line("PROCTEST_DETAIL: stale kernel-stack resource handle was accepted.");}
+    p->kernel_stack_resource=saved_stack;
     const u32 heap_object=user_alloc(*p,PAGE_SIZE+64u);
     if(!heap_object){identity_ok=false;console_write_line("PROCTEST_DETAIL: first process heap allocation failed.");}
     if(resource_active_count()!=resource_baseline+3u){identity_ok=false;console_write_line("PROCTEST_DETAIL: heap Resource Object count is wrong.");}
