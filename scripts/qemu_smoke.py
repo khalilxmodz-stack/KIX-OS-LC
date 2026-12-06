@@ -224,6 +224,31 @@ type_command("echo isolationshellalive")
 if not wait_for("isolationshellalive", 4):
     raise SystemExit("QEMU isolation test: shell did not recover after the user page fault\\n" + log_text()[-7000:])
 
+# A second process attempts to write into the victim's private heap page.
+victims_before = count_marker("ISOLATION_VICTIM_READY")
+survivors_before = count_marker("ISOLATION_VICTIM_SURVIVED")
+faults_before = count_marker("User process exception vector 14")
+created = count_marker("Process created, PID")
+type_command("spawn isovic.kx")
+if not wait_for_new_marker("Process created, PID", created, 5):
+    raise SystemExit("QEMU isolation write test: victim process was not created\\n" + log_text()[-7000:])
+created = count_marker("Process created, PID")
+type_command("spawn isowrite.kx")
+if not wait_for_new_marker("Process created, PID", created, 5):
+    raise SystemExit("QEMU isolation write test: writer process was not created\\n" + log_text()[-7000:])
+type_command("runall")
+if not wait_for_new_marker("ISOLATION_VICTIM_READY", victims_before, 8):
+    raise SystemExit("QEMU isolation write test: victim did not allocate its private page\\n" + log_text()[-7000:])
+if not wait_for_new_marker("ISOLATION_VICTIM_SURVIVED", survivors_before, 10):
+    raise SystemExit("QEMU isolation write test: victim data changed or victim did not resume\\n" + log_text()[-7000:])
+if count_marker("User process exception vector 14")<=faults_before or "CR2 0x60000000" not in log_text():
+    raise SystemExit("QEMU isolation write test: foreign write did not cause the expected user page fault\\n" + log_text()[-7000:])
+if "ISOLATION_FAILURE_PROCESS_A_WROTE_PROCESS_B" in log_text() or "ISOLATION_VICTIM_DATA_CORRUPTED" in log_text():
+    raise SystemExit("QEMU isolation write test: a process modified another process's memory\\n" + log_text()[-7000:])
+type_command("echo isolationwriteshellalive")
+if not wait_for("isolationwriteshellalive", 4):
+    raise SystemExit("QEMU isolation write test: shell did not recover after the user page fault\\n" + log_text()[-7000:])
+
 # Repeat Ring 3 faults and verify shell recovery after every independent crash.
 for fault_round in range(3):
     faults_before = count_marker("User process exception vector 6")
