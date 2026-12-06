@@ -8,6 +8,7 @@ struct AddressSpace {
 };
 bool paging_init();
 bool paging_map_mmio(u32 physical_address,u32 length,u32* virtual_address);
+bool paging_unmap_mmio(u32 virtual_address,u32 length);
 bool paging_is_enabled();
 u32 paging_kernel_directory();
 u32 paging_active_directory();

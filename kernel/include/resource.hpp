@@ -13,6 +13,8 @@ enum ResourceType {
     RESOURCE_TYPE_KERNEL_STACK=4,
     RESOURCE_TYPE_DRIVER=5,
     RESOURCE_TYPE_KERNEL_MODULE=6,
+    RESOURCE_TYPE_DRIVER_DMA=7,
+    RESOURCE_TYPE_DRIVER_MMIO=8,
     RESOURCE_TYPE_CUSTOM=0x100
 };
 
@@ -34,6 +36,12 @@ bool resource_query(ResourceHandle handle,u32 owner,ResourceInfo* info);
 bool resource_is_valid(ResourceHandle handle,u32 owner);
 u32 resource_active_count();
 u32 resource_reference_count();
+enum ResourceFaultOperation {
+ RESOURCE_FAULT_CREATE=1u, RESOURCE_FAULT_RETAIN=2u,
+ RESOURCE_FAULT_RELEASE=4u, RESOURCE_FAULT_OWNER_RELEASE=8u
+};
+void resource_test_inject_failure(u32 operation,u32 successful_calls_before_failure);
+void resource_test_clear_failures();
 bool resource_self_test();
 
 #endif

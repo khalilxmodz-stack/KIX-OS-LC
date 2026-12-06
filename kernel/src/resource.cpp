@@ -17,6 +17,9 @@ struct ResourceSlot {
 };
 ResourceSlot slots[MAX_RESOURCES];
 u32 injected_failures=0;
+const u32 RESOURCE_NO_FAILURE=0xFFFFFFFFu;
+u32 fail_create_after=RESOURCE_NO_FAILURE,fail_retain_after=RESOURCE_NO_FAILURE;
+u32 fail_release_after=RESOURCE_NO_FAILURE,fail_owner_release_after=RESOURCE_NO_FAILURE;
 u32 active_objects=0;
 u32 total_references=0;
 u32 next_sequence=1u;
@@ -48,12 +51,18 @@ ResourceSlot* lookup_locked(ResourceHandle handle,u32 owner,u32* index_out){
     if(index_out)*index_out=index;
     return &slot;
 }
+enum { FAIL_CREATE=1u,FAIL_RETAIN=2u,FAIL_RELEASE=4u,FAIL_OWNER_RELEASE=8u };
 bool consume_failure(u32 operation){
-    if(!(injected_failures&operation))return false;
-    injected_failures&=~operation;
-    return true;
+    if(injected_failures&operation){injected_failures&=~operation;return true;}
+    u32* countdown=0;
+    if(operation==FAIL_CREATE)countdown=&fail_create_after;
+    else if(operation==FAIL_RETAIN)countdown=&fail_retain_after;
+    else if(operation==FAIL_RELEASE)countdown=&fail_release_after;
+    else if(operation==FAIL_OWNER_RELEASE)countdown=&fail_owner_release_after;
+    if(!countdown||*countdown==RESOURCE_NO_FAILURE)return false;
+    if(!*countdown){*countdown=RESOURCE_NO_FAILURE;return true;}
+    --*countdown;return false;
 }
-enum { FAIL_CREATE=1u,FAIL_RETAIN=2u,FAIL_RELEASE=4u };
 bool complete_destroy(u32 index,u32 generation,u32 owner,u32 old_references){
     ResourceDestructor destructor=0;void* payload=0;u32 size=0;
     {
@@ -112,6 +121,7 @@ void resource_manager_init(){
         slots[i].payload=0;slots[i].destructor=0;slots[i].state=RESOURCE_FREE;
     }
     injected_failures=0;active_objects=0;total_references=0;
+    fail_create_after=fail_retain_after=fail_release_after=fail_owner_release_after=RESOURCE_NO_FAILURE;
     next_sequence=1u;manager_initialized=true;
     irq_restore(flags);
 }
@@ -174,6 +184,7 @@ bool resource_release_owner(u32 owner){
         }
         if(selected==MAX_RESOURCES){irq_restore(flags);break;}
         ResourceSlot& slot=slots[selected];
+        if(consume_failure(FAIL_OWNER_RELEASE)){irq_restore(flags);return false;}
         const u32 generation=slot.generation,old_refs=slot.references;
         if(!old_refs||!slot.sequence){irq_restore(flags);return false;}
         slot.state=RESOURCE_DESTROYING;slot.references=0;
@@ -203,6 +214,20 @@ u32 resource_active_count(){
 }
 u32 resource_reference_count(){
     const u32 flags=irq_save();const u32 value=total_references;irq_restore(flags);return value;
+}
+void resource_test_inject_failure(u32 operation,u32 successful_calls_before_failure){
+    const u32 flags=irq_save();
+    if(operation&RESOURCE_FAULT_CREATE)fail_create_after=successful_calls_before_failure;
+    if(operation&RESOURCE_FAULT_RETAIN)fail_retain_after=successful_calls_before_failure;
+    if(operation&RESOURCE_FAULT_RELEASE)fail_release_after=successful_calls_before_failure;
+    if(operation&RESOURCE_FAULT_OWNER_RELEASE)fail_owner_release_after=successful_calls_before_failure;
+    irq_restore(flags);
+}
+void resource_test_clear_failures(){
+    const u32 flags=irq_save();
+    injected_failures=0u;
+    fail_create_after=fail_retain_after=fail_release_after=fail_owner_release_after=RESOURCE_NO_FAILURE;
+    irq_restore(flags);
 }
 bool resource_self_test(){
     const u32 baseline_objects=resource_active_count();
@@ -270,6 +295,10 @@ bool resource_self_test(){
     ResourceHandle old=resource_create(0x000001FEu,RESOURCE_TYPE_CUSTOM,&second,sizeof(second),test_destructor);
     if(!old)return false;second.handle=old;second.fail_count=1u;
     if(!resource_retain(old,0x000001FEu)||!resource_retain(old,0x000001FEu))return false;
+    resource_test_inject_failure(RESOURCE_FAULT_OWNER_RELEASE,0u);
+    if(resource_release_owner(0x000001FEu)||!resource_query(old,0x000001FEu,&info)||
+       info.references!=3u||second.destructor_calls)return false;
+    resource_test_clear_failures();
     if(resource_release_owner(0x000001FEu)||!resource_query(old,0x000001FEu,&info)||
        info.references!=3u||second.destructor_calls!=1u)return false;
     if(!resource_release_owner(0x000001FEu)||resource_is_valid(old,0x000001FEu)||
