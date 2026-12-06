@@ -354,8 +354,8 @@ send_key("m")
 for key in ("g", "u", "i", "d", "i", "r"):
     send_key(key)
 send_key("ret")
-if not wait_for("File Manager: folder creation succeeded.", 5) and
-   not wait_for("File Manager: folder creation failed.", 1):
+if not (wait_for("File Manager: folder creation succeeded.", 5) or
+        wait_for("File Manager: folder creation failed.", 1)):
     raise SystemExit("QEMU File Manager test: folder prompt was not completed\\n" + log_text()[-7000:])
 send_key("esc")
 type_command("ls")
