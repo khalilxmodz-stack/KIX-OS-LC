@@ -175,8 +175,8 @@ This is additional hardening for the current single-core hobby kernel, not a for
 
 - Process address spaces register an ADDRESS_SPACE Resource Object before the page directory is allocated; Kernel Stack Resource Objects are registered before their physical pages are reserved.
 - Failed process construction can unwind empty, partially constructed, and fully constructed address spaces and stacks through the same destructors.
-- Driver Resource Objects act as roots for their DMA and MMIO child objects. Driver callbacks acquire resources under their root handle.
-- Driver shutdown stops hardware first, then revokes child objects in reverse creation order, so DMA memory is not released while a device may still be using it.
+- Driver Resource Objects act as roots for their DMA and MMIO child objects. Each driver receives a child-resource owner token in a namespace disjoint from Process Handles (process slots 1–16 versus driver tokens 0x21–0x30), preventing process teardown from revoking device resources.
+- A driver root refuses destruction while any child object remains. Driver shutdown stops hardware first, then revokes child objects in reverse creation order, so DMA memory is not released while a device may still be using it.
 - RTL8139 and e1000 DMA rings/buffers are Resource Objects. e1000 and EHCI BAR mappings are Resource Objects with an MMIO unmap destructor.
 - MMIO mappings can be unmapped, TLB-invalidated, and reclaimed from the shared mapping window.
 - Resource fault injection supports failures after a chosen number of successful creates, retains, releases, or owner-wide release attempts. Process and driver tests cover allocation rollback, failed stack/page-directory/DMA release, failed owner cleanup, retry, and leak accounting.
