@@ -18,5 +18,9 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame);
 TrapFrame* process_syscall(TrapFrame* frame);
 TrapFrame* process_fault(TrapFrame* frame);
 u32 process_current_id();
+ProcessHandle process_current_handle();
+bool process_handle_is_valid(ProcessHandle handle);
+bool process_access_allowed(ProcessHandle actor,ProcessHandle target,u32 rights);
+bool process_terminate_handle(ProcessHandle actor,ProcessHandle target);
 void process_timer_tick();
 #endif
