@@ -253,6 +253,7 @@ bool paging_self_test(){
     frames[1]=pmm_alloc_user_pages(owner_a,1u);
     frames[2]=pmm_alloc_user_pages(owner_b,1u);
     if(!frames[0]||!frames[1]||!frames[2])goto cleanup;
+    if(pmm_free_user_pages(frames[0],1u,owner_b))goto cleanup;
     ((u8*)frames[0])[PAGE_SIZE-1u]=0x3Cu;
     ((u8*)frames[1])[0]=0xC3u;
     ((u8*)frames[2])[0]=0x5Au;
@@ -283,8 +284,10 @@ bool paging_self_test(){
     ((u32*)first_table)[(first_va>>12)&0x3FFu]=0x00001000u|PAGE_PRESENT|PAGE_USER;
     if(paging_user_access(&first_space,first_va))goto cleanup;
     ((u32*)first_table)[(first_va>>12)&0x3FFu]=frames[0]|PAGE_PRESENT|PAGE_USER;
-    if(!paging_unmap_user(&first_space,first_va,0))goto cleanup;
+    if(!paging_unmap_user(&first_space,first_va,&physical)||physical!=frames[0])goto cleanup;
     mapped[0]=false;
+    if(!pmm_free_user_pages(frames[0],1u,owner_a))goto cleanup;
+    if(pmm_free_user_pages(frames[0],1u,owner_a))goto cleanup;
     if(!first_space.tables[0]||!pmm_page_is_allocated(first_table))goto cleanup;
     if(!paging_unmap_user(&first_space,first_va+PAGE_SIZE,0))goto cleanup;
     mapped[1]=false;
