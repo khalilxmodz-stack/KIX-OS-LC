@@ -332,20 +332,30 @@ type_command("close")
 type_command("close")
 
 type_command("png SMOKE.PNG")
+send_key("e")
+send_key("f")
 send_key("esc")
 type_command("windows")
 if not wait_for("PNG Image Viewer - smoke.png", 5):
     raise SystemExit("QEMU PNG test: RGBA PNG could not be decoded or opened\\n" + log_text()[-7000:])
+if not wait_for("Paint Studio", 5):
+    raise SystemExit("QEMU Paint import test: PNG was not imported into Paint Studio\\n" + log_text()[-7000:])
 type_command("close")
+type_command("close")
+
 type_command("wallpaper")
-send_key("2")
+send_key("6")
+send_key("w")
 send_key("esc")
 type_command("windows")
 if not wait_for("Wallpaper Settings", 5):
-    raise SystemExit("QEMU wallpaper test: settings window did not open or apply a theme\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU wallpaper test: settings window did not open\\n" + log_text()[-7000:])
+if not wait_for("PNG Image Viewer - nebula.png", 5):
+    raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG could not be previewed/applied\\n" + log_text()[-7000:])
+type_command("close")
 type_command("close")
 
-print("QEMU apps launcher, Paint launch, PNG decode and wallpaper theme smoke tests passed.")
+print("QEMU apps launcher, PNG-to-Paint import, fill-tool activation and bundled PNG wallpaper smoke tests passed.")
 
 # Exercise File Manager's interactive create prompts, then clean up through
 # the shell to keep the image deterministic for the storage recovery tests.
