@@ -34,6 +34,10 @@ void copy_bytes(u8* dst,const u8* src,u32 size){for(u32 i=0;i<size;++i)dst[i]=sr
 void copy_name(char* dst,const char* src){
  if(!src)src="program";u32 n=0;while(*src&&n<23u)dst[n++]=*src++;dst[n]='\0';
 }
+void process_test_hex(u32 value){
+ const char digits[]="0123456789ABCDEF";console_write("0x");
+ for(i32 shift=28;shift>=0;shift-=4)console_put_char(digits[(value>>(u32)shift)&15u]);
+}
 void emit_stub(u8* page,u32 offset,u32 number){
  u32 p=offset;page[p++]=0x53;page[p++]=0xB8;page[p++]=(u8)number;
  page[p++]=(u8)(number>>8);page[p++]=(u8)(number>>16);page[p++]=(u8)(number>>24);
@@ -521,7 +525,9 @@ bool process_self_test(){
  const u32 batch=8u,cycles=256u;
  ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0},previous_frames[8]={0};
  for(u32 cycle=0;cycle<cycles;++cycle){
-  u32 pids[8]={0},owners[8]={0},owned_frames[8]={0};ProcessHandle handles[8]={0};
+  u32 pids[8]={0},owners[8]={0},owned_frames[8]={0};
+  u32 kernel_stacks[8]={0},directories[8]={0},code_tables[8]={0},stack_tables[8]={0};
+  ProcessHandle handles[8]={0};
   u32 created=0;bool identity_ok=true;
   for(;created<batch;++created){
    pids[created]=process_create("identity-stress",image,sizeof(image),PAGE_SIZE,0u);
@@ -529,6 +535,8 @@ bool process_self_test(){
    Process* p=find_pid(pids[created]);
    if(!p){identity_ok=false;continue;}
    handles[created]=p->handle;owners[created]=p->owner;owned_frames[created]=p->api_page;
+   kernel_stacks[created]=p->kernel_stack;directories[created]=p->space.directory;
+   code_tables[created]=p->space.tables[0];stack_tables[created]=p->space.tables[255];
    if(!process_handle_is_valid(handles[created])||!owners[created]||!owned_frames[created]||
       owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
       !pmm_user_owner_page_count(owners[created])){identity_ok=false;console_write_line("PROCTEST_DETAIL: process identity or owner registration failed.");}
@@ -599,6 +607,22 @@ bool process_self_test(){
   }
   if(memory_free_pages()!=baseline){
    console_write_line("PROCTEST: physical pages were not fully reclaimed.");
+   console_write("PROCTEST_DETAIL: free pages baseline/current=");
+   process_test_hex(baseline);console_put_char('/');process_test_hex(memory_free_pages());console_write_line("");
+   for(u32 i=0;i<created;++i){
+    if(kernel_stacks[i]&&pmm_page_is_allocated(kernel_stacks[i])){
+     console_write("PROCTEST_DETAIL: kernel stack still allocated at ");process_test_hex(kernel_stacks[i]);console_write_line("");
+    }
+    if(directories[i]&&pmm_page_is_allocated(directories[i])){
+     console_write("PROCTEST_DETAIL: page directory still allocated at ");process_test_hex(directories[i]);console_write_line("");
+    }
+    if(code_tables[i]&&pmm_page_is_allocated(code_tables[i])){
+     console_write("PROCTEST_DETAIL: code page table still allocated at ");process_test_hex(code_tables[i]);console_write_line("");
+    }
+    if(stack_tables[i]&&pmm_page_is_allocated(stack_tables[i])){
+     console_write("PROCTEST_DETAIL: stack page table still allocated at ");process_test_hex(stack_tables[i]);console_write_line("");
+    }
+   }
    return false;
   }
   if(resource_active_count()!=resource_baseline){
