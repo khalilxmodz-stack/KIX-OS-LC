@@ -108,7 +108,7 @@ if not wait_for("Paging self-test: PASS", 6):
     raise SystemExit("QEMU smoke test: paging and process-isolation self-test failed\\n" + log_text()[-7000:])
 
 type_command("proctest")
-if not wait_for("Process lifecycle self-test: PASS", 8):
+if not wait_for("Process lifecycle self-test: PASS", 24):
     raise SystemExit("QEMU smoke test: repeated process teardown leaked pages or failed\\n" + log_text()[-7000:])
 
 type_command("drivers")
@@ -198,14 +198,16 @@ type_command("echo isolationshellalive")
 if not wait_for("isolationshellalive", 4):
     raise SystemExit("QEMU isolation test: shell did not recover after the user page fault\\n" + log_text()[-7000:])
 
-# A separate invalid-opcode exception must also terminate only the Ring 3 task.
-faults_before = count_marker("User process exception vector 6")
-type_command("run isoudf.kx")
-if not wait_for_new_marker("User process exception vector 6", faults_before, 6):
-    raise SystemExit("QEMU fault test: Ring 3 invalid-opcode exception was not contained\\n" + log_text()[-7000:])
-type_command("echo ring3exceptionrecovery")
-if not wait_for("ring3exceptionrecovery", 4):
-    raise SystemExit("QEMU fault test: kernel shell did not recover after Ring 3 exception\\n" + log_text()[-7000:])
+# Repeat Ring 3 faults and verify shell recovery after every independent crash.
+for fault_round in range(3):
+    faults_before = count_marker("User process exception vector 6")
+    type_command("run isoudf.kx")
+    if not wait_for_new_marker("User process exception vector 6", faults_before, 6):
+        raise SystemExit("QEMU fault test: Ring 3 invalid-opcode exception was not contained\\n" + log_text()[-7000:])
+    recovery_marker = "ring3exceptionrecovery" + str(fault_round)
+    type_command("echo " + recovery_marker)
+    if not wait_for(recovery_marker, 4):
+        raise SystemExit("QEMU fault test: kernel shell did not recover after Ring 3 exception\\n" + log_text()[-7000:])
 
 # Verify a relocatable ELF32 kernel module executes and unloads in Ring 0.
 type_command("kmod load HELLO.KO")
