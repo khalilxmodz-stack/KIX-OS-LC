@@ -86,6 +86,7 @@ static void render_cube(unsigned char* pixels, unsigned int frame) {
 void _start(const KixProgramAPI* api) {
     unsigned char* pixels;
     unsigned int window, frame;
+    int presented = 0;
     if (!api || !api->alloc || !api->gui_open || !api->gui_blit || !api->sleep) return;
     pixels = (unsigned char*)api->alloc(PIXELS);
     if (!pixels) { api->puts("KIX3D: surface allocation failed.\n"); return; }
@@ -95,12 +96,15 @@ void _start(const KixProgramAPI* api) {
         api->free(pixels);
         return;
     }
-    api->puts("KIX3D_FRAME_PASS\n");
     for (frame = 0; frame < 96u; ++frame) {
         render_cube(pixels, frame);
         if (api->gui_blit(window, pixels, WIDTH, HEIGHT) != 0) break;
+        if (!presented) {
+            api->puts("KIX3D_FRAME_PASS\n");
+            presented = 1;
+        }
         api->sleep(1u);
     }
-    api->puts("KIX3D_DONE\n");
+    api->puts(presented ? "KIX3D_DONE\n" : "KIX3D_PRESENT_FAIL\n");
     api->free(pixels);
 }

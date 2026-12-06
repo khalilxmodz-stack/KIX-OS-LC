@@ -262,7 +262,7 @@ Run KIXBOY.KX. This is an early Ring 3 emulator prototype, not yet a complete Ga
 
 ### Security test
 
-GUIPROBE.KX attempts to submit an unmapped user address as its graphics buffer. The QEMU smoke test expects the kernel to reject that pointer without dereferencing it or corrupting the process/kernel.
+GUIPROBE.KX first presents a valid user buffer, then attempts to submit an unmapped user address, and finally closes its own window. The QEMU smoke test expects the valid buffer to succeed, the unmapped pointer to be rejected without dereferencing it, and owner-authorized close to succeed.
 
 ### Paint Studio
 
