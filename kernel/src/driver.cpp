@@ -27,7 +27,8 @@ struct Driver {
 };
 struct DriverOwnedResource {
     bool used,active;
-    ResourceHandle object,owner;
+    ResourceHandle object;
+    u32 owner;
     u32 type,base,size;
 };
 Driver drivers[MAX_DRIVERS];
@@ -80,7 +81,7 @@ bool owned_resource_destroy(u32 owner,void* raw,u32 size){
     }
     *resource={};return true;
 }
-ResourceHandle reserve_owned_resource(ResourceHandle owner,u32 type,DriverOwnedResource** output){
+ResourceHandle reserve_owned_resource(u32 owner,u32 type,DriverOwnedResource** output){
     if(!owner||!output)return 0;
     DriverOwnedResource* selected=0;
     {
@@ -99,7 +100,7 @@ ResourceHandle reserve_owned_resource(ResourceHandle owner,u32 type,DriverOwnedR
     const u32 flags=irq_save();selected->object=object;irq_restore(flags);
     *output=selected;return object;
 }
-DriverOwnedResource* find_owned_resource(ResourceHandle owner,u32 type,u32 base,u32 size){
+DriverOwnedResource* find_owned_resource(u32 owner,u32 type,u32 base,u32 size){
     for(u32 i=0;i<MAX_DRIVER_RESOURCES;++i){
         DriverOwnedResource& resource=owned_resources[i];
         if(resource.used&&resource.active&&resource.owner==owner&&resource.type==type&&
@@ -125,7 +126,7 @@ bool cleanup_driver_instance(Driver& driver,ResourceHandle object){
     if(!resource_release(object,DRIVER_RESOURCE_OWNER))return false;
     driver.resource=0;return true;
 }
-bool driver_has_owned_resources(ResourceHandle owner){
+bool driver_has_owned_resources(u32 owner){
     for(u32 i=0;i<MAX_DRIVER_RESOURCES;++i)
         if(owned_resources[i].used&&owned_resources[i].owner==owner)return true;
     return false;
@@ -273,7 +274,7 @@ bool driver_start(const char* name){
     active_driver_owner=driver.owner;const bool started=start&&start();active_driver_owner=0;
     if(!started){
         // Never free device-visible memory when a failed driver has no safe stop hook.
-        driver.started=driver.stop!=0||driver_has_owned_resources(object);
+        driver.started=driver.stop!=0||driver_has_owned_resources(driver.owner);
         (void)cleanup_driver_instance(driver,object);
         const u32 flags=irq_save();driver.state=DRIVER_FAILED;irq_restore(flags);return false;
     }
