@@ -546,7 +546,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32, i32, u8 buttons) {
             Window& top = windows[window_count - 1u];
             const u32 close_x = top.x + top.width - 25u;
             if (mouse_y < top.y + 28u && mouse_x >= close_x && mouse_x < close_x + 18u) {
-                (void)close_window(window_count - 1u);
+                if (!close_window(window_count - 1u)) window_render_all();
             } else {
                 window_render_all();
                 if (mouse_y < top.y + 28u) {
