@@ -10,6 +10,8 @@ u32 memory_heap_reserved_bytes();
 u32 memory_heap_used_bytes();
 u32 pmm_alloc_pages(u32 count);
 u32 pmm_alloc_user_pages(u32 owner, u32 count);
+bool pmm_register_user_owner(u32 owner);
+bool pmm_user_owner_is_registered(u32 owner);
 bool pmm_page_is_user_owned(u32 address, u32 owner);
 u32 pmm_page_user_owner(u32 address);
 bool pmm_validate_user_pages(u32 address, u32 count, u32 owner);
