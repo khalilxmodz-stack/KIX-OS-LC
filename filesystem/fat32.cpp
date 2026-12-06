@@ -195,10 +195,30 @@ namespace {
     }
 
     u32 allocate_cluster() {
-        for (u32 cluster = 2u; cluster < cluster_count + 2u; ++cluster) {
-            if (fat_next(cluster) == 0u) {
+        const u32 selected_fat = fat_start +
+            (fat_mirroring ? 0u : active_fat_index * fat_sectors);
+
+        // Read each FAT sector once instead of issuing one block read per cluster.
+        // A single sector contains 128 FAT32 entries, so this greatly reduces
+        // synchronous storage I/O when creating directories on USB-backed volumes.
+        for (u32 sector_index = 0; sector_index < fat_sectors; ++sector_index) {
+            u8 sector[SECTOR_SIZE];
+            if (!block_read(selected_fat + sector_index, sector)) {
+                return 0;
+            }
+
+            for (u32 entry = 0; entry < SECTOR_SIZE / 4u; ++entry) {
+                const u32 cluster = sector_index * (SECTOR_SIZE / 4u) + entry;
+                if (cluster < 2u || cluster >= cluster_count + 2u) {
+                    continue;
+                }
+
+                if ((read32(sector, entry * 4u) & FAT_MASK) != 0u) {
+                    continue;
+                }
+
                 if (!fat_set(cluster, FAT_EOC) || !zero_cluster(cluster)) {
-                    fat_set(cluster, 0u);
+                    (void)fat_set(cluster, 0u);
                     return 0;
                 }
                 return cluster;
