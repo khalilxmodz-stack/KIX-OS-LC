@@ -370,23 +370,24 @@ bool process_self_test(){
  if(kernel_probe!=2u)return false;
  const u32 baseline=memory_free_pages();const u8 image[1]={0x90u};
  const u32 batch=8u,cycles=256u;
- ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0};
+ ProcessHandle previous_handles[8]={0};u32 previous_pids[8]={0},previous_frames[8]={0};
  for(u32 cycle=0;cycle<cycles;++cycle){
-  u32 pids[8]={0},owners[8]={0};ProcessHandle handles[8]={0};
+  u32 pids[8]={0},owners[8]={0},owned_frames[8]={0};ProcessHandle handles[8]={0};
   u32 created=0;bool identity_ok=true;
   for(;created<batch;++created){
    pids[created]=process_create("identity-stress",image,sizeof(image),PAGE_SIZE,0u);
    if(!pids[created])break;
    Process* p=find_pid(pids[created]);
    if(!p){identity_ok=false;continue;}
-   handles[created]=p->handle;owners[created]=p->owner;
-   if(!process_handle_is_valid(handles[created])||!owners[created]||
+   handles[created]=p->handle;owners[created]=p->owner;owned_frames[created]=p->api_page;
+   if(!process_handle_is_valid(handles[created])||!owners[created]||!owned_frames[created]||
       owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
       !pmm_user_owner_page_count(owners[created]))identity_ok=false;
    if(previous_handles[created]&&
       (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])||
        pmm_user_owner_is_registered(previous_handles[created])||
-       pmm_user_owner_is_clean(previous_handles[created])))identity_ok=false;
+       pmm_user_owner_is_clean(previous_handles[created])||
+       pmm_free_user_pages(previous_frames[created],1u,previous_handles[created])))identity_ok=false;
    if(previous_pids[created]&&
       (pids[created]<=previous_pids[created]||process_kill(previous_pids[created])))identity_ok=false;
    for(u32 j=0;j<created;++j)if(owners[j]==owners[created])identity_ok=false;
@@ -412,6 +413,7 @@ bool process_self_test(){
   for(u32 i=0;i<created;++i){
    if(handles[i])previous_handles[i]=handles[i];
    if(pids[i])previous_pids[i]=pids[i];
+   if(owned_frames[i])previous_frames[i]=owned_frames[i];
    if(i==1u&&child_terminated){
     if(process_kill(pids[i]))clean=false;
    }else if(pids[i]&&!process_kill(pids[i]))clean=false;
