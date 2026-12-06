@@ -455,11 +455,14 @@ bool process_self_test(){
    handles[created]=p->handle;owners[created]=p->owner;owned_frames[created]=p->api_page;
    if(!process_handle_is_valid(handles[created])||!owners[created]||!owned_frames[created]||
       owners[created]!=handles[created]||!pmm_user_owner_is_registered(handles[created])||
-      !pmm_user_owner_page_count(owners[created])||
-      resource_active_count()!=resource_baseline+2u*(created+1u))identity_ok=false;
+      !pmm_user_owner_page_count(owners[created])){identity_ok=false;console_write_line("PROCTEST_DETAIL: process identity or owner registration failed.");}
+   if(resource_active_count()!=resource_baseline+2u*(created+1u)){
+    identity_ok=false;console_write_line("PROCTEST_DETAIL: process resource count after creation is wrong.");
+   }
    if(created==0u){
     const u32 heap_object=user_alloc(*p,PAGE_SIZE+64u);
-    if(!heap_object||resource_active_count()!=resource_baseline+3u)identity_ok=false;
+    if(!heap_object){identity_ok=false;console_write_line("PROCTEST_DETAIL: first process heap allocation failed.");}
+    if(resource_active_count()!=resource_baseline+3u){identity_ok=false;console_write_line("PROCTEST_DETAIL: heap Resource Object count is wrong.");}
    }
    if(previous_handles[created]&&
       (handles[created]==previous_handles[created]||process_handle_is_valid(previous_handles[created])||
@@ -482,23 +485,28 @@ bool process_self_test(){
        !process_access_allowed(parent->handle,child->handle,PROCESS_ACCESS_QUERY|PROCESS_ACCESS_TERMINATE)||
        process_access_allowed(unrelated->handle,child->handle,PROCESS_ACCESS_QUERY)||
        process_access_allowed(child->handle,parent->handle,PROCESS_ACCESS_QUERY)||
-       process_terminate_handle(unrelated->handle,child->handle))identity_ok=false;
+       process_terminate_handle(unrelated->handle,child->handle)){
+     identity_ok=false;console_write_line("PROCTEST_DETAIL: process access-rights matrix failed.");
+    }
     child_terminated=process_terminate_handle(parent->handle,child->handle);
-    if(!child_terminated||process_handle_is_valid(handles[1])||process_kill(pids[1]))identity_ok=false;
-   }else identity_ok=false;
-  }else identity_ok=false;
+    if(!child_terminated||process_handle_is_valid(handles[1])||process_kill(pids[1])){
+     identity_ok=false;console_write_line("PROCTEST_DETAIL: direct-child termination or stale handle check failed.");
+    }
+   }else{identity_ok=false;console_write_line("PROCTEST_DETAIL: parent/child process lookup failed.");}
+  }else{identity_ok=false;console_write_line("PROCTEST_DETAIL: batch did not contain enough processes.");}
   bool clean=true;
   for(u32 i=0;i<created;++i){
    if(handles[i])previous_handles[i]=handles[i];
    if(pids[i])previous_pids[i]=pids[i];
    if(owned_frames[i])previous_frames[i]=owned_frames[i];
    if(i==1u&&child_terminated){
-    if(process_kill(pids[i]))clean=false;
-   }else if(pids[i]&&!process_kill(pids[i]))clean=false;
-   if(handles[i]&&process_handle_is_valid(handles[i]))clean=false;
-   if(owners[i]&&!pmm_user_owner_is_clean(owners[i]))clean=false;
+    if(process_kill(pids[i])){clean=false;console_write_line("PROCTEST_DETAIL: terminated child PID remained killable.");}
+   }else if(pids[i]&&!process_kill(pids[i])){clean=false;console_write_line("PROCTEST_DETAIL: process teardown callback failed.");}
+   if(handles[i]&&process_handle_is_valid(handles[i])){clean=false;console_write_line("PROCTEST_DETAIL: stale process handle remained valid.");}
+   if(owners[i]&&!pmm_user_owner_is_clean(owners[i])){clean=false;console_write_line("PROCTEST_DETAIL: PMM still tracks pages owned by a dead process.");}
   }
   if(created!=batch||!identity_ok||!clean){
+   if(created!=batch)console_write_line("PROCTEST_DETAIL: fewer than eight processes were created.");
    console_write_line("PROCTEST: identity, permissions, or resource teardown invariant failed.");
    return false;
   }
