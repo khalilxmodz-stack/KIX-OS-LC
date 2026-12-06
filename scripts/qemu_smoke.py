@@ -126,10 +126,18 @@ if not wait_for("Hello from KIX C++!"):
     raise SystemExit("QEMU smoke test: Ring 3 C++ program did not run\n" + log_text()[-5000:])
 
 # Queue ten processes at once to exercise the enlarged 16-slot process table.
-for _ in range(9):
-    type_command("spawn hello.kx")
-type_command("spawn hellocpp.kx")
-type_command("kill 12")
+# Capture actual PIDs because earlier stress tests deliberately consume PID values.
+queued_pids = []
+for program in ["hello.kx"] * 9 + ["hellocpp.kx"]:
+    before = count_marker("Process created, PID")
+    type_command("spawn " + program)
+    if not wait_for_new_marker("Process created, PID", before, 5):
+        raise SystemExit("QEMU smoke test: queued process was not created\\n" + log_text()[-6000:])
+    matches = re.findall(r"Process created, PID (\\d+)", log_text())
+    if not matches:
+        raise SystemExit("QEMU smoke test: created process PID was not reported\\n" + log_text()[-6000:])
+    queued_pids.append(int(matches[-1]))
+type_command("kill " + str(queued_pids[-1]))
 if not wait_for("Process stopped.", 4):
     raise SystemExit("QEMU smoke test: a ready Ring 3 process could not be terminated\\n" + log_text()[-6000:])
 type_command("spawn hellocpp.kx")
