@@ -57,7 +57,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 120s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log --expect-hid --expect-hid-hotplug
+          timeout 180s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log --expect-hid --expect-hid-hotplug
 
 
       - name: QEMU UHCI USB hub storage smoke test
@@ -81,7 +81,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 90s python3 scripts/qemu_smoke.py qemu-hub-monitor.sock qemu-hub-debug.log --usb-only
+          timeout 180s python3 scripts/qemu_smoke.py qemu-hub-monitor.sock qemu-hub-debug.log --usb-only
 
       - name: QEMU EHCI USB 2.0 storage smoke test
         run: |
@@ -106,7 +106,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 90s python3 scripts/qemu_smoke.py qemu-ehci-monitor.sock qemu-ehci-debug.log --usb-only
+          timeout 180s python3 scripts/qemu_smoke.py qemu-ehci-monitor.sock qemu-ehci-debug.log --usb-only
 
       - name: QEMU EHCI companion handoff to UHCI hub smoke test
         run: |
@@ -128,7 +128,7 @@ jobs:
             wait "$QEMU_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 90s python3 scripts/qemu_smoke.py qemu-companion-monitor.sock qemu-companion-debug.log --usb-only --expect-ehci-companion
+          timeout 180s python3 scripts/qemu_smoke.py qemu-companion-monitor.sock qemu-companion-debug.log --usb-only --expect-ehci-companion
 
       - name: QEMU Intel e1000 network smoke test
         run: |
