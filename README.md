@@ -327,39 +327,54 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB, the KX32 sample progr
 Made by **khalilxmodz™**
 
 
-## KIX OS 0.20-dev — Lightweight application windows
+## KIX OS 0.20-dev — Built-in applications and lightweight windows
 
-KIX keeps the terminal as its main interface and adds a small built-in window layer rendered directly by the existing framebuffer. The applications do not require a graphical server, GPU driver, network connection or a separate desktop environment.
+KIX OS keeps the terminal as its primary interface while providing a compact set of built-in graphical applications. The window layer is rendered directly into the existing framebuffer: it does not require a graphical server, a GPU driver, an Internet connection or a heavyweight desktop environment.
 
-Terminal commands:
+### Application launcher
 
-- \`taskmgr\` — list Ring 3 processes; use Up/Down to select, \`K\` to stop a non-running process, and \`R\` to refresh.
-- \`calc\` — integer calculator with operator precedence, parentheses and checked overflow; press Enter to calculate, Backspace to edit and \`C\` to clear.
-- \`monitor\` — physical page and kernel heap usage, uptime and process count.
-- \`files\` — browse the mounted FAT32 directory; use Up/Down, Enter, Backspace and \`R\). Enter opens a selected text file in Nano.
-- \`nano [FILE]\` — open the Nano editor in a window. \`Ctrl+S\` saves; \`Ctrl+Q\` closes and warns before discarding unsaved changes.
+Run `apps` to open the Applications window. Use **Up/Down** and **Enter**, or the number keys **1–7**, to launch an application. Direct terminal commands remain available, so the launcher is optional.
 
-Window controls: drag the title bar with the mouse, click a window to focus it, and click its \`X\` button to close it. Press \`Esc\` to return keyboard focus to the terminal while leaving windows open. Use \`windows\` to list open windows and \`close\` to close the focused or topmost window.
+| Application | Command | Purpose |
+|---|---|---|
+| Task Manager | `taskmgr` | Inspect Ring 3 processes; use Up/Down to select, `K` to stop an eligible waiting process, and `R` to refresh |
+| Calculator | `calc` | Integer calculator with operator precedence, parentheses, remainder and checked overflow |
+| System Monitor | `monitor` | View uptime, process count, physical-page usage and kernel-heap usage |
+| File Manager | `files` | Browse the mounted FAT32 volume, create files/folders, delete selected entries, and open supported files |
+| Nano Editor | `nano [FILE]` | Edit text files; `Ctrl+S` saves and `Ctrl+Q` closes with an unsaved-change warning |
+| Paint Studio | `paint` | Draw and edit simple bitmap artwork |
+| PNG Viewer | `png [FILE.PNG]` | Open a PNG directly or choose one from the current folder |
 
-The current applications are trusted built-in kernel components using the existing Ring 0 framebuffer, keyboard and FAT32 APIs. They are not yet independent Ring 3 application binaries. If a supported framebuffer is unavailable, the system retains its VGA terminal fallback; the graphical application windows require the framebuffer.
+### Paint Studio
 
+- 320 × 180 RGB drawing canvas.
+- Brush and eraser tools, straight-line and rectangle tools.
+- Eight selectable colors and adjustable brush size.
+- One-step Undo with `U` or `Ctrl+Z`; clear with `C`.
+- Save with `Ctrl+S` as a standard 24-bit `ART.BMP` file on the mounted FAT32 volume.
+- Shape previews redraw only the affected canvas region.
 
-## Built-in application workflow improvements
+### PNG Viewer
 
-- The File Manager supports creating files with `N`, creating folders with `M`, and deleting the selected file or empty folder with `D` followed by `Y`. Use `Home` and `End` to navigate to the first or last entry, `R` to refresh, `Enter` to open, and `Backspace` to move to the parent folder.
-- Nano supports automatic indentation after Enter and four-space indentation with Tab. Use `Ctrl+S` to save and `Ctrl+Q` to close; unsaved changes require a second close confirmation.
-- Calculator supports integer remainder with `%` in addition to `+`, `-`, `*`, and `/`.
-- Window input refreshes only the affected top-level window. Moving a window redraws the union of its previous and new screen areas, while clipped terminal rendering avoids visiting cells outside the affected region.
+- Opens PNG files from the terminal or File Manager.
+- Supports non-interlaced, 8-bit grayscale, grayscale-alpha, RGB, RGBA and indexed-palette images.
+- Supports stored, fixed-Huffman and dynamic-Huffman DEFLATE blocks.
+- Current limits: 512 × 512 pixels and 512 KiB per file.
+- Interlaced and non-8-bit PNG images are not supported yet.
+- Use `+` / `-` to zoom and `B` to return to the image list.
 
+A small RGBA PNG test fixture is included at `assets/SMOKE.PNG`. The QEMU smoke test exercises the kernel PNG decoder and launches Paint Studio through the `apps` window.
 
-## KIX OS built-in application launcher, Paint Studio and PNG Viewer
+### Window and input behavior
 
-- `apps` opens the Applications window. Use Up/Down and Enter, or keys 1–7, to launch an app. Existing direct commands such as `taskmgr`, `calc`, `monitor`, `files` and `nano` remain available.
-- `paint` opens Paint Studio. Use the mouse to draw, click a palette swatch or press 1–8 to select a color, `B` for brush, `E` for eraser, `[` / `]` to change brush size, `C` to clear and `Ctrl+S` to save as `ART.BMP` on the mounted FAT32 volume.
-- `png FILE.PNG` opens a PNG directly. `png` without a filename opens a picker for PNG files in the current folder. File Manager also opens PNG files in the image viewer. Use `+` / `-` to zoom and `B` to return to the image list.
-- The built-in PNG decoder supports non-interlaced, 8-bit PNG grayscale, grayscale-alpha, RGB, RGBA and indexed palette images, including stored, fixed-Huffman and dynamic-Huffman DEFLATE blocks. The current viewer limit is 512 × 512 pixels and 512 KiB per file. Interlaced and non-8-bit PNG images are not supported yet.
-- Paint Studio uses a 320 × 180 RGB canvas and exports a standard 24-bit BMP file. It includes brush, eraser, straight-line and rectangle tools, eight colors, adjustable brush size, one-step Undo (`U` / `Ctrl+Z`), clear and save (`Ctrl+S`). Shape previews redraw only the affected canvas region. Both Paint and the PNG viewer are kernel-resident Ring 0 components using the native framebuffer and FAT32 services.
-- Shell character input relies on the terminal's cell updates and no longer repaints every application window after each typed character.
+- Drag a window by its title bar with a supported mouse; click a window to focus it and its `X` control to close it.
+- Press `Esc` to return keyboard focus to the terminal without closing open windows.
+- Use `windows` to list open windows and `close` to close the focused or topmost window.
+- Nano supports automatic indentation after Enter and four-space indentation with Tab.
+- File Manager shortcuts: `N` creates a file, `M` creates a folder, and `D` followed by `Y` confirms deletion of the selected file or empty folder. `Home` / `End` jump to the first / last entry, `R` refreshes, `Enter` opens, and `Backspace` moves to the parent folder.
+- Window input redraws only the affected top-level window. Moving a window redraws the union of its old and new screen areas; clipped terminal rendering avoids updating cells outside the affected region.
 
+**Architecture note:** these graphical applications are currently trusted built-in kernel components running in Ring 0. They use the kernel framebuffer, keyboard and FAT32 services; they are not yet independent Ring 3 application binaries. A buggy built-in application can therefore affect the kernel. A supported framebuffer is required for graphical windows; otherwise KIX falls back to its VGA terminal.
 
-A small RGBA PNG fixture (`assets/SMOKE.PNG`) is included on the FAT32 test image. The primary QEMU smoke test opens it with the kernel PNG decoder and launches Paint Studio from the `apps` window.
+**Testing status:** the developer has run and tested the built-in applications. Automated QEMU smoke coverage also includes opening the PNG fixture and launching Paint Studio from the application launcher. This does not yet imply validation on a wide range of physical computers.
+
