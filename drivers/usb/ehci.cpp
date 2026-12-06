@@ -76,7 +76,8 @@ struct UsbDevice {
 };
 
 volatile u32* registers=0;
-u32 operational=0, port_count=0;
+u32 operational=0, port_count=0,mapped_controller_base=0;
+PciDevice controller_device={};bool controller_device_valid=false,quiescing=false;
 QueueHead async_queue __attribute__((aligned(32)));
 QueueHead transfer_queue __attribute__((aligned(32)));
 QueueTransferDescriptor transfer_descriptors[3] __attribute__((aligned(32)));
@@ -185,6 +186,7 @@ bool take_bios_ownership(const PciDevice& pci,u32 hccparams) {
 }
 
 bool find_controller(u32* bar_out,u32* hcs_out,u32* hcc_out) {
+    if(mapped_controller_base)return false;
     for(u32 i=0;i<pci_device_count();++i) {
         PciDevice pci;
         if(!pci_device_at(i,&pci))continue;
@@ -193,23 +195,30 @@ bool find_controller(u32* bar_out,u32* hcs_out,u32* hcc_out) {
         if(!bar||(bar&1u)||((bar>>1)&3u)==2u)continue;
         const u32 physical_bar=bar&0xFFFFFFF0u;
         if(!physical_bar)continue;
-        const u32 command=pci_config_read32(&pci,0x04u);
-        pci_config_write16(&pci,0x04u,(u16)(command|0x0006u));
         u32 virtual_bar=0;
         if(!driver_resource_map_mmio(physical_bar,0x1000u,&virtual_bar)) {
             console_write_line("USB EHCI: could not map controller MMIO.");
             continue;
         }
+        mapped_controller_base=virtual_bar;controller_device=pci;controller_device_valid=true;
+        const u32 command=pci_config_read32(&pci,0x04u);
+        pci_config_write16(&pci,0x04u,(u16)(command|0x0006u));
         registers=(volatile u32*)virtual_bar;
         const u32 cap_length=*(volatile u8*)((u8*)registers+EHCI_CAP_LENGTH);
         if(cap_length<0x10u||cap_length>0x40u){
-            driver_resource_unmap_mmio(virtual_bar,0x1000u);registers=0;continue;
+            const u16 enabled=(u16)pci_config_read32(&pci,0x04u);
+            pci_config_write16(&pci,0x04u,(u16)(enabled&~0x0006u));
+            if(!driver_resource_unmap_mmio(virtual_bar,0x1000u))return false;
+            mapped_controller_base=0;controller_device_valid=false;registers=0;continue;
         }
         operational=virtual_bar+cap_length;
         const u32 hcs=mmio_read(virtual_bar+EHCI_HCSPARAMS);
         const u32 hcc=mmio_read(virtual_bar+EHCI_HCCPARAMS);
         if(!take_bios_ownership(pci,hcc)){
-            driver_resource_unmap_mmio(virtual_bar,0x1000u);registers=0;continue;
+            const u16 enabled=(u16)pci_config_read32(&pci,0x04u);
+            pci_config_write16(&pci,0x04u,(u16)(enabled&~0x0006u));
+            if(!driver_resource_unmap_mmio(virtual_bar,0x1000u))return false;
+            mapped_controller_base=0;controller_device_valid=false;registers=0;operational=0;continue;
         }
         *bar_out=physical_bar;*hcs_out=hcs;*hcc_out=hcc;
         return true;
@@ -804,8 +813,54 @@ bool scan_root_ports() {
 }
 }
 
+bool usb_ehci_mass_storage_stop() {
+    quiescing=true;storage_ready=false;
+    if(mapped_controller_base&&operational){
+        mmio_write(operational+EHCI_USBINTR,0u);
+        u32 command=mmio_read(operational+EHCI_USBCMD);
+        command&=~(CMD_RUN|CMD_ASYNC_ENABLE|CMD_PERIODIC_ENABLE);
+        mmio_write(operational+EHCI_USBCMD,command);
+        bool quiet=false;
+        for(u32 spin=0;spin<2000000u;++spin){
+            const u32 status=mmio_read(operational+EHCI_USBSTS);
+            if((status&STS_HALTED)&&!(status&(STS_ASYNC|STS_PERIODIC))){quiet=true;break;}
+            if(!(spin&0x3FFu))pause_cpu();
+        }
+        if(!quiet)return false;
+    }
+    if(controller_device_valid){
+        const u16 command=(u16)pci_config_read32(&controller_device,0x04u);
+        pci_config_write16(&controller_device,0x04u,(u16)(command&~0x0004u));
+    }
+    if(mapped_controller_base&&operational){
+        mmio_write(operational+EHCI_USBCMD,CMD_RESET);
+        bool reset=false;
+        for(u32 spin=0;spin<2000000u;++spin){
+            if(!(mmio_read(operational+EHCI_USBCMD)&CMD_RESET)){reset=true;break;}
+            if(!(spin&0x3FFu))pause_cpu();
+        }
+        if(!reset)return false;
+    }
+    if(mapped_controller_base&&!driver_resource_unmap_mmio(mapped_controller_base,0x1000u))return false;
+    if(controller_device_valid){
+        const u16 command=(u16)pci_config_read32(&controller_device,0x04u);
+        pci_config_write16(&controller_device,0x04u,(u16)(command&~0x0002u));
+    }
+    usb_hid_unregister_controller(USB_HID_EHCI);
+    controller_ready=false;storage_ready=false;periodic_ready=false;
+    storage_sectors=0;storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;
+    hid_count=0;hub_count=0;port_count=0;root_connect_mask=0;hotplug_rescanning=false;
+    mapped_controller_base=0;controller_device_valid=false;registers=0;operational=0;quiescing=false;
+    for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
+    for(u32 i=0;i<MAX_DEVICES;++i){hubs[i]={};devices[i]={};}
+    for(u32 i=0;i<1024u;++i)periodic_frame_list[i]=1u;
+    async_queue={};transfer_queue={};
+    return true;
+}
+
 bool usb_ehci_mass_storage_init() {
-    controller_ready=false;storage_ready=false;storage_sectors=0;periodic_ready=false;
+    if(mapped_controller_base)return false;
+    quiescing=false;controller_ready=false;storage_ready=false;storage_sectors=0;periodic_ready=false;
     storage_index=0xFFFFFFFFu;device_count=0;next_address=1u;command_tag=1u;hid_count=0;hub_count=0;
     root_connect_mask=0;last_hotplug_tick=0;hotplug_rescanning=false;
     for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
@@ -858,7 +913,7 @@ bool usb_ehci_mass_storage_write(u32 lba,const u8* buffer) {
 u32 usb_ehci_mass_storage_sector_count() { return storage_ready?storage_sectors:0u; }
 
 void usb_ehci_poll() {
-    if(!controller_ready)return;
+    if(!controller_ready||quiescing)return;
     if(periodic_ready)for(u32 i=0;i<hid_count;++i) {
         EhciHidSlot& slot=hid_slots[i];if(!slot.active)continue;
         const u32 token=slot.qh.token;
