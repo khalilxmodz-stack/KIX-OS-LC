@@ -183,6 +183,17 @@ This is additional hardening for the current single-core hobby kernel, not a for
 
 Resource object slots remain fixed at 128 and are retired rather than wrapping their 24-bit generations. Driver-owned DMA/MMIO resources and process address spaces/stacks are tracked through Resource Objects. Drivers without a safe stop callback intentionally retain device-visible resources after partial startup failure rather than freeing memory while hardware may still use it. This provides explicit kernel lifetime management, not a security boundary for Ring 0 code or drivers.
 
+## KIX OS 0.18-dev — Safe driver unload and in-place recovery
+
+- The Driver Manager now exposes `driver recover NAME`: it retries a failed stop/owner cleanup first, then probes and starts a fresh instance. Transitional states remain protected against concurrent start/stop requests.
+- Storage and Ethernet are registered with stop callbacks. The storage callback drains both UHCI and EHCI host-controller paths; the Ethernet callback drains RTL8139 and e1000 backends.
+- UHCI clears the Run bit and waits for `HCHalted` before clearing the frame-list base and disabling PCI I/O/bus mastering. EHCI masks interrupts, disables asynchronous and periodic schedules, waits for the controller to halt with both schedules inactive, resets it, and releases its tracked BAR mapping.
+- RTL8139 disables receive/transmit, verifies the engines are inactive, resets the chip, disables PCI I/O/bus mastering, and frees its tracked RX/TX DMA pages. e1000 disables both DMA engines, verifies their enable bits, resets the device, disables bus mastering, frees DMA pages, and unmaps BAR0.
+- Resource handles are cleared only after their destructor succeeds. A failed PMM release or MMIO unmap therefore remains owned and can be retried; a timeout never causes device-visible memory to be freed optimistically.
+- FAT32 must be unmounted with `umount` before its storage driver can stop. `driver start`/`driver recover` remounts it when possible; `mount` retries the operation. Filesystem initialization starts storage through the Driver Manager so resources are never allocated outside the registered driver owner.
+- UHCI/EHCI schedules and transfer buffers are static kernel BSS objects, not individually PMM-allocated pages. Their memory remains reserved for the kernel lifetime; controllers are halted (EHCI is also reset) and the frame-list/schedule state is detached before reuse. Dynamic NIC DMA allocations and the EHCI MMIO BAR mapping are reclaimed.
+- `drivertest` now exercises a failed stop followed by cleanup retry and successful restart, checking that resource/page counts remain unchanged until stop succeeds.
+
 ## Terminal commands
 
 - run NAME.KX — create and run a program in Ring 3

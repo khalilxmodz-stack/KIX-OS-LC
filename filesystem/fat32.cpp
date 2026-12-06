@@ -1,5 +1,6 @@
 #include "filesystem.hpp"
 #include "block.hpp"
+#include "driver.hpp"
 #include "console.hpp"
 
 namespace {
@@ -624,7 +625,9 @@ namespace {
 
 bool filesystem_init() {
     mounted = false;
-    if (!block_init()) {
+    // Storage must be started by its registered driver callback so every DMA/MMIO
+    // allocation is charged to the correct driver owner.
+    if (!driver_start("ATA/USB block storage") || !block_sector_count()) {
         return false;
     }
 
