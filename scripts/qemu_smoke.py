@@ -155,6 +155,28 @@ type_command("run helloasm.kx")
 if not wait_for("Hello from KIX x86 Assembly!"):
     raise SystemExit("QEMU smoke test: Ring 3 Assembly program did not run\n" + log_text()[-5000:])
 
+
+# Exercise the bounded Ring 3 graphics ABI and rejection of unmapped user memory.
+type_command("run guiprobe.kx")
+if not wait_for("GUI_BAD_POINTER_REJECTED", 6):
+    raise SystemExit("QEMU graphics ABI test: an unmapped user buffer was not rejected\\n" + log_text()[-7000:])
+
+type_command("run cube3d.kx")
+if not wait_for("KIX3D_FRAME_PASS", 8):
+    raise SystemExit("QEMU 3D test: Ring 3 wireframe renderer did not present a frame\\n" + log_text()[-7000:])
+type_command("windows")
+if not wait_for("KIX 3D LAB", 5):
+    raise SystemExit("QEMU 3D test: user-owned 3D window did not appear\\n" + log_text()[-7000:])
+type_command("close")
+
+type_command("run kixboy.kx")
+if not wait_for("KIXBOY_ROM_PASS", 8):
+    raise SystemExit("QEMU Game Boy test: LR35902 demo ROM did not execute\\n" + log_text()[-7000:])
+type_command("windows")
+if not wait_for("KIXBOY - GAME BOY LAB", 5):
+    raise SystemExit("QEMU Game Boy test: Ring 3 framebuffer window did not appear\\n" + log_text()[-7000:])
+type_command("close")
+
 type_command("run syscall.kx")
 if not wait_for("SYSCALL_BOUNDARY_PASS", 8):
     raise SystemExit("QEMU syscall test: boundary regression failed\n" + log_text()[-7000:])

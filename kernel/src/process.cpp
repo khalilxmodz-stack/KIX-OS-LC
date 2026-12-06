@@ -5,9 +5,12 @@
 #include "kix_program.h"
 #include "resource.hpp"
 #include "arch.hpp"
+#include "window.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
 const u32 MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
+const u32 USER_GUI_WIDTH=160u,USER_GUI_HEIGHT=144u,USER_GUI_BYTES=USER_GUI_WIDTH*USER_GUI_HEIGHT*3u;
+u8 user_gui_staging[USER_GUI_BYTES];
 const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
 const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
@@ -56,12 +59,23 @@ void emit_stub2(u8* page,u32 offset,u32 number){
  page[p++]=(u8)(number>>16);page[p++]=(u8)(number>>24);
  page[p++]=0xCD;page[p++]=0x80;page[p++]=0x5B;page[p++]=0xC3;
 }
+void emit_stub4(u8* page,u32 offset,u32 number){
+ u32 p=offset;page[p++]=0x53;page[p++]=0x56;
+ page[p++]=0x8B;page[p++]=0x5C;page[p++]=0x24;page[p++]=0x0C;
+ page[p++]=0x8B;page[p++]=0x4C;page[p++]=0x24;page[p++]=0x10;
+ page[p++]=0x8B;page[p++]=0x54;page[p++]=0x24;page[p++]=0x14;
+ page[p++]=0x8B;page[p++]=0x74;page[p++]=0x24;page[p++]=0x18;
+ page[p++]=0xB8;page[p++]=(u8)number;page[p++]=(u8)(number>>8);
+ page[p++]=(u8)(number>>16);page[p++]=(u8)(number>>24);
+ page[p++]=0xCD;page[p++]=0x80;page[p++]=0x5E;page[p++]=0x5B;page[p++]=0xC3;
+}
 void build_user_api(Process& p){
  u8* page=(u8*)p.api_page;zero_bytes(page,PAGE_SIZE);
  emit_stub(page,0x000u,2u);emit_stub(page,0x020u,3u);
  emit_stub(page,0x040u,5u);emit_stub(page,0x060u,6u);emit_stub(page,0x0A0u,4u);emit_stub(page,0x0C0u,7u);
  emit_stub(page,0x0E0u,8u);emit_stub(page,0x100u,9u);
  emit_stub2(page,0x120u,10u);emit_stub(page,0x140u,11u);
+ emit_stub(page,0x160u,12u);emit_stub4(page,0x180u,13u);emit_stub(page,0x1C0u,14u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
  KixProgramAPI* api=(KixProgramAPI*)(page+0x300u);
@@ -75,6 +89,9 @@ void build_user_api(Process& p){
  api->get_handle=reinterpret_cast<unsigned int(*)(void)>(USER_API_PAGE+0x100u);
  api->can_access=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x120u);
  api->terminate=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x140u);
+ api->gui_open=reinterpret_cast<unsigned int(*)(const char*)>(USER_API_PAGE+0x160u);
+ api->gui_blit=reinterpret_cast<int(*)(unsigned int,const unsigned char*,unsigned int,unsigned int)>(USER_API_PAGE+0x180u);
+ api->gui_close=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x1C0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -442,6 +459,29 @@ TrapFrame* process_syscall(TrapFrame* frame){
   case 9u:frame->eax=p.handle;return frame;
   case 10u:frame->eax=process_access_allowed(p.handle,frame->ebx,frame->ecx)?1u:0u;return frame;
   case 11u:frame->eax=process_terminate_handle(p.handle,frame->ebx)?0u:0xFFFFFFFFu;return frame;
+  case 12u:{
+   char title[48];bool terminated=false;
+   for(u32 i=0;i<sizeof(title);++i){
+    if(frame->ebx>0xFFFFFFFFu-i)break;
+    char value=0;
+    if(!paging_copy_from_user(&p.space,&value,frame->ebx+i,1u))break;
+    title[i]=value;
+    if(!value){terminated=true;break;}
+   }
+   if(!terminated||!title[0]){frame->eax=0xFFFFFFFFu;return frame;}
+   frame->eax=window_user_create(p.handle,title);return frame;
+  }
+  case 13u:{
+   if(frame->ebx!=p.handle||frame->edx!=USER_GUI_WIDTH||frame->esi!=USER_GUI_HEIGHT||
+      !paging_copy_from_user(&p.space,user_gui_staging,frame->ecx,USER_GUI_BYTES)){
+    frame->eax=0xFFFFFFFFu;return frame;
+   }
+   frame->eax=window_user_blit(p.handle,user_gui_staging)?0u:0xFFFFFFFFu;
+   return frame;
+  }
+  case 14u:
+   if(frame->ebx!=p.handle){frame->eax=0xFFFFFFFFu;return frame;}
+   frame->eax=window_user_close(p.handle)?0u:0xFFFFFFFFu;return frame;
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
 }

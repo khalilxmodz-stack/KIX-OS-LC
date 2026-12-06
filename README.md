@@ -239,6 +239,31 @@ Run `apps` to open the Applications window. Use **Up/Down** and **Enter**, or th
 | Paint Studio | `paint` | Draw and edit simple bitmap artwork |
 | PNG Viewer | `png [FILE.PNG]` | Open a PNG directly or choose one from the current folder |
 
+
+## Ring 3 graphics ABI, 3D Lab and KixBoy prototype
+
+### Safe user graphics windows
+
+KX32 programs now receive three additional append-only KixProgramAPI calls:
+
+- gui_open(title) creates a window owned by the calling process handle.
+- gui_blit(window, rgb24, 160, 144) copies one 160 x 144 RGB24 surface from validated Ring 3 memory into a kernel-owned buffer, then asks the window manager to render it.
+- gui_close(window) closes only the caller's own window.
+
+The kernel does not map physical framebuffer memory into a user address space. The syscall checks the process handle and dimensions, validates and copies the complete user buffer through the current address space, and only then updates the window's private surface. A closed window causes the next present call to fail, allowing the demo process to exit. Existing KX32 API fields retain their offsets; the new function pointers are appended.
+
+### 3D Lab
+
+Run CUBE3D.KX. This Ring 3 sample renders a rotating, perspective-projected wireframe cube into its own RGB buffer and presents frames through the graphics ABI. It uses integer fixed-point transforms and does not access VGA, VBE, PCI or framebuffer memory directly.
+
+### KixBoy / Game Boy CPU and PPU experiment
+
+Run KIXBOY.KX. This is an early Ring 3 emulator prototype, not yet a complete Game Boy emulator. It executes a built-in LR35902 test ROM with a deliberately small opcode subset and renders the Game Boy 160 x 144 monochrome tile-map format (2 bits per pixel) through the user graphics API. It does not yet load external GB ROM files, emulate the full CPU instruction set, timers, interrupts, audio, sprites or cycle-accurate LCD timing. These are explicit next development stages.
+
+### Security test
+
+GUIPROBE.KX attempts to submit an unmapped user address as its graphics buffer. The QEMU smoke test expects the kernel to reject that pointer without dereferencing it or corrupting the process/kernel.
+
 ### Paint Studio
 
 - 320 × 180 RGB drawing canvas.

@@ -14,6 +14,10 @@ typedef struct KixProgramAPI {
     unsigned int (*get_handle)(void);
     int (*can_access)(unsigned int target_handle, unsigned int rights);
     int (*terminate)(unsigned int target_handle);
+    /* Bounded Ring 3 graphics API; buffers are copied through the syscall boundary. */
+    unsigned int (*gui_open)(const char* title);
+    int (*gui_blit)(unsigned int window, const unsigned char* rgb24, unsigned int width, unsigned int height);
+    int (*gui_close)(unsigned int window);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u

@@ -13,7 +13,8 @@ enum WindowApplication {
     WINDOW_APP_PAINT,
     WINDOW_APP_PNG_VIEWER,
     WINDOW_APP_ASSEMBLY_STUDIO,
-    WINDOW_APP_WALLPAPER_SETTINGS
+    WINDOW_APP_WALLPAPER_SETTINGS,
+    WINDOW_APP_USER_PROCESS
 };
 
 void window_manager_init();
@@ -24,5 +25,8 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons);
 bool window_handle_key(int key);
 bool window_close_top();
 void window_list();
+u32 window_user_create(u32 owner, const char* title);
+bool window_user_blit(u32 owner, const u8* rgb24);
+bool window_user_close(u32 owner);
 
 #endif

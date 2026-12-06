@@ -23,6 +23,10 @@ const u32 APP_PAINT = WINDOW_APP_PAINT;
 const u32 APP_PNG = WINDOW_APP_PNG_VIEWER;
 const u32 APP_ASM = WINDOW_APP_ASSEMBLY_STUDIO;
 const u32 APP_WALLPAPER = WINDOW_APP_WALLPAPER_SETTINGS;
+const u32 APP_USER = WINDOW_APP_USER_PROCESS;
+const u32 USER_SURFACE_WIDTH = 160u;
+const u32 USER_SURFACE_HEIGHT = 144u;
+const u32 USER_SURFACE_BYTES = USER_SURFACE_WIDTH * USER_SURFACE_HEIGHT * 3u;
 const u32 APP_LAUNCHER_COUNT = 9u;
 
 struct Window {
@@ -37,12 +41,16 @@ struct Window {
     char status[64];
     char prompt[13];
     char pending_name[13];
+    u32 user_owner;
+    u32 user_surface_slot;
     u32 prompt_length;
     u32 prompt_mode;
     FilesystemEntry entries[FILE_LIMIT];
 };
 
 Window windows[WINDOW_LIMIT];
+u8 user_surfaces[WINDOW_LIMIT][USER_SURFACE_BYTES];
+bool user_surface_used[WINDOW_LIMIT];
 u32 window_count = 0;
 i32 focused_window = -1;
 i32 dragging_window = -1;
@@ -388,7 +396,10 @@ bool close_window(u32 index) {
     if (windows[index].application == APP_NANO || windows[index].application == APP_ASM) editor_gui_close();
     if (windows[index].application == APP_PAINT) paint_app_close();
     if (windows[index].application == APP_PNG) png_viewer_close();
-    for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
+    if (windows[index].application == APP_USER && windows[index].user_owner &&
+        windows[index].user_surface_slot < WINDOW_LIMIT)
+        user_surface_used[windows[index].user_surface_slot] = false;
+    for (u32 i = index; i + 1u < window_count; ++i windows[i] = windows[i + 1u];
     --window_count;
     windows[window_count] = {};
     if (!window_count) {
@@ -712,6 +723,22 @@ void draw_window(const Window& window, bool focused) {
         editor_gui_draw(content_x, content_y, content_width, content_height);
     } else if (window.application == APP_WALLPAPER) {
         draw_wallpaper_settings(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_USER) {
+        console_gui_fill_rect(content_x, content_y, content_width, content_height, 0x050D18u);
+        if (window.user_owner && window.user_surface_slot < WINDOW_LIMIT && user_surface_used[window.user_surface_slot]) {
+            u32 sx = content_width / USER_SURFACE_WIDTH;
+            u32 sy = content_height / USER_SURFACE_HEIGHT;
+            u32 scale = sx < sy ? sx : sy;
+            if (!scale) scale = 1u;
+            if (scale > 3u) scale = 3u;
+            const u32 out_w = USER_SURFACE_WIDTH * scale;
+            const u32 out_h = USER_SURFACE_HEIGHT * scale;
+            console_gui_blit_rgb24_scaled(content_x + (content_width - out_w) / 2u,
+                content_y + (content_height - out_h) / 2u, out_w, out_h,
+                user_surfaces[window.user_surface_slot], USER_SURFACE_WIDTH, USER_SURFACE_HEIGHT);
+        } else {
+            draw_text(content_x + 8u, content_y + 8u, "Ring 3 surface is not initialized.", 0xA9C6DAu);
+        }
     }
 }
 
@@ -864,7 +891,7 @@ bool window_open_app(WindowApplication application, const char* argument) {
     const u32 screen_height = console_gui_screen_height();
     const bool spacious = application == APP_LAUNCHER ||
         application == APP_PAINT || application == APP_PNG || application == APP_ASM ||
-        application == APP_WALLPAPER;
+        application == APP_WALLPAPER || application == APP_USER;
     window.width = (screen_width * (spacious ? 82u : 68u)) / 100u;
     window.height = (screen_height * (spacious ? 80u : 66u)) / 100u;
     if (window.width > 860u) window.width = 860u;
@@ -912,6 +939,8 @@ bool window_open_app(WindowApplication application, const char* argument) {
         append_text(window.title, sizeof(window.title), argument && *argument ? argument : "UNTITLED.ASM");
     } else if (application == APP_WALLPAPER) {
         copy_text(window.title, sizeof(window.title), "Wallpaper Settings");
+    } else if (application == APP_USER) {
+        copy_text(window.title, sizeof(window.title), argument && *argument ? argument : "Ring 3 Application");
     }
 
     ++window_count;
@@ -1230,4 +1259,42 @@ void window_list() {
         console_write(i == (u32)focused_window ? "* " : "  ");
         console_write_line(windows[i].title);
     }
+}
+
+u32 window_user_create(u32 owner, const char* title) {
+    if (!owner || !title || !*title || !console_gui_available()) return 0;
+    for (u32 i = 0; i < window_count; ++i)
+        if (windows[i].application == APP_USER && windows[i].user_owner == owner) return owner;
+    u32 slot = WINDOW_LIMIT;
+    for (u32 i = 0; i < WINDOW_LIMIT; ++i)
+        if (!user_surface_used[i]) { slot = i; break; }
+    if (slot == WINDOW_LIMIT || !window_open_app(WINDOW_APP_USER_PROCESS, title)) return 0;
+    user_surface_used[slot] = true;
+    for (u32 i = 0; i < USER_SURFACE_BYTES; ++i) user_surfaces[slot][i] = 0u;
+    Window& window = windows[window_count - 1u];
+    window.user_owner = owner;
+    window.user_surface_slot = slot;
+    redraw_window_region(window);
+    return owner;
+}
+
+bool window_user_blit(u32 owner, const u8* rgb24) {
+    if (!owner || !rgb24) return false;
+    for (u32 i = 0; i < window_count; ++i) {
+        Window& window = windows[i];
+        if (window.application != APP_USER || window.user_owner != owner ||
+            window.user_surface_slot >= WINDOW_LIMIT || !user_surface_used[window.user_surface_slot]) continue;
+        u8* destination = user_surfaces[window.user_surface_slot];
+        for (u32 n = 0; n < USER_SURFACE_BYTES; ++n) destination[n] = rgb24[n];
+        redraw_window_region(window);
+        return true;
+    }
+    return false;
+}
+
+bool window_user_close(u32 owner) {
+    if (!owner) return false;
+    for (u32 i = 0; i < window_count; ++i)
+        if (windows[i].application == APP_USER && windows[i].user_owner == owner) return close_window(i);
+    return false;
 }
