@@ -3,6 +3,7 @@
 #include "memory.hpp"
 #include "paging.hpp"
 #include "kix_program.h"
+#include "resource.hpp"
 #include "arch.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
@@ -11,7 +12,14 @@ const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=
 const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
 enum ProcessState{PROCESS_FREE=0,PROCESS_READY=1,PROCESS_RUNNING=2,PROCESS_BLOCKED=3,PROCESS_DEAD=4};
-struct HeapAllocation{u32 base,pages;bool used;};
+struct Process;
+struct HeapAllocation{
+ u32 base,pages,owner;
+ bool used;
+ ResourceHandle object;
+ AddressSpace* space;
+ Process* process;
+};
 struct Process{
  bool used;u32 pid,generation,parent_pid,owner;ProcessHandle handle,parent_handle;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
  u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
@@ -63,6 +71,7 @@ TrapFrame* schedule_next();
 bool destroy_process(Process& p){
  if(!p.used||p.state==PROCESS_RUNNING)return false;
  const u32 owner=p.owner,kernel_stack=p.kernel_stack;
+ if(owner&&!resource_release_owner(owner))return false;
  if(p.space.directory&&paging_active_directory()==p.space.directory)paging_switch(paging_kernel_directory());
  if(!paging_destroy_address_space(&p.space))return false;
  if(owner){
@@ -156,6 +165,37 @@ TrapFrame* schedule_next(){
  }
  return 0;
 }
+bool release_user_heap_resource(u32 owner,void* raw,u32 size){
+ if(!raw||size!=sizeof(HeapAllocation))return false;
+ HeapAllocation& a=*(HeapAllocation*)raw;
+ if(!a.used||a.owner!=owner||!a.space||!a.process||!a.pages||a.pages>256u)return false;
+ u32 physical[256];bool writable[256];
+ for(u32 n=0;n<a.pages;++n){
+  if(!paging_user_query(a.space,a.base+n*PAGE_SIZE,&physical[n],&writable[n])||
+     (physical[n]&(PAGE_SIZE-1u))||!pmm_validate_user_pages(physical[n],1u,owner))return false;
+ }
+ for(u32 n=0;n<a.pages;++n){
+  u32 unmapped=0;
+  if(!paging_unmap_user(a.space,a.base+n*PAGE_SIZE,&unmapped)||unmapped!=physical[n]){
+   bool restored=true;
+   for(u32 j=0;j<=n;++j){
+    if(!paging_user_access(a.space,a.base+j*PAGE_SIZE)&&
+       !paging_map_user_flags(a.space,a.base+j*PAGE_SIZE,physical[j],writable[j]))restored=false;
+   }
+   if(!restored){a.process->state=PROCESS_DEAD;a.process->exit_code=0xFFFFFFFDu;}
+   return false;
+  }
+ }
+ if(!pmm_free_user_frames(physical,a.pages,owner)){
+  bool restored=true;
+  for(u32 n=0;n<a.pages;++n)
+   if(!paging_map_user_flags(a.space,a.base+n*PAGE_SIZE,physical[n],writable[n]))restored=false;
+  if(!restored){a.process->state=PROCESS_DEAD;a.process->exit_code=0xFFFFFFFCu;}
+  return false;
+ }
+ a.used=false;a.base=a.pages=a.owner=0;a.object=0;a.space=0;a.process=0;
+ return true;
+}
 u32 user_alloc(Process& p,u32 size){
  if(!size)size=1u;if(size>0x00100000u)return 0;
  const u32 pages=(size+PAGE_SIZE-1u)/PAGE_SIZE,bytes=pages*PAGE_SIZE;
@@ -174,49 +214,44 @@ u32 user_alloc(Process& p,u32 size){
  if(!found)return 0;
  u32 mapped=0;
  for(;mapped<pages;++mapped){
-  const u32 physical=pmm_alloc_user_pages(p.owner,1u);if(!physical)break;zero_bytes((void*)physical,PAGE_SIZE);
-  if(!paging_map_user(&p.space,base+mapped*PAGE_SIZE,physical)){pmm_free_user_pages(physical,1u,p.owner);break;}
+  const u32 physical=pmm_alloc_user_pages(p.owner,1u);if(!physical)break;
+  zero_bytes((void*)physical,PAGE_SIZE);
+  if(!paging_map_user(&p.space,base+mapped*PAGE_SIZE,physical)){
+   pmm_free_user_pages(physical,1u,p.owner);break;
+  }
  }
  if(mapped!=pages){
-  for(u32 i=0;i<mapped;++i){u32 physical=0;if(paging_unmap_user(&p.space,base+i*PAGE_SIZE,&physical))pmm_free_user_pages(physical,1u,p.owner);}
+  u32 frames[256];
+  for(u32 i=0;i<mapped;++i)
+   if(!paging_unmap_user(&p.space,base+i*PAGE_SIZE,&frames[i]))return 0;
+  if(mapped&&!pmm_free_user_frames(frames,mapped,p.owner))return 0;
   return 0;
  }
- p.heap[slot].base=base;p.heap[slot].pages=pages;p.heap[slot].used=true;
+ HeapAllocation& allocation=p.heap[slot];
+ allocation.base=base;allocation.pages=pages;allocation.owner=p.owner;
+ allocation.used=true;allocation.space=&p.space;allocation.process=&p;allocation.object=0;
+ allocation.object=resource_create(p.owner,RESOURCE_TYPE_USER_HEAP,&allocation,sizeof(allocation),release_user_heap_resource);
+ if(!allocation.object){
+  if(!release_user_heap_resource(p.owner,&allocation,sizeof(allocation))){
+   p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFBu;
+  }
+  return 0;
+ }
  return base;
 }
 bool user_free(Process& p,u32 address){
  for(u32 i=0;i<MAX_HEAP_ALLOCS;++i){
-  HeapAllocation& a=p.heap[i];if(!a.used||a.base!=address)continue;
-  u32 physical[MAX_HEAP_ALLOCS*8u];bool writable[MAX_HEAP_ALLOCS*8u];
-  if(a.pages>MAX_HEAP_ALLOCS*8u)return false;
-  for(u32 n=0;n<a.pages;++n){
-   if(!paging_user_query(&p.space,a.base+n*PAGE_SIZE,&physical[n],&writable[n])||
-      (physical[n]&(PAGE_SIZE-1u))||!pmm_validate_user_pages(physical[n],1u,p.owner))return false;
-  }
-  for(u32 n=0;n<a.pages;++n){
-   u32 unmapped=0;
-   if(!paging_unmap_user(&p.space,a.base+n*PAGE_SIZE,&unmapped)||unmapped!=physical[n]){
-    bool restored=true;
-    for(u32 j=0;j<=n;++j){
-     if(!paging_user_access(&p.space,a.base+j*PAGE_SIZE)&&
-        !paging_map_user_flags(&p.space,a.base+j*PAGE_SIZE,physical[j],writable[j]))restored=false;
-    }
-    if(!restored||(unmapped&&unmapped!=physical[n])){p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFDu;}
-    return false;
-   }
-  }
-  for(u32 n=0;n<a.pages;++n){
-   if(!pmm_free_user_pages(physical[n],1u,p.owner)){
-    p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFCu;return false;
-   }
-  }
-  a.used=false;a.base=a.pages=0;return true;
+  HeapAllocation& allocation=p.heap[i];
+  if(!allocation.used||allocation.base!=address)continue;
+  return allocation.object&&resource_release(allocation.object,p.owner);
  }
  return false;
 }
 }
+
 void process_manager_init(){
  zero_bytes(processes,sizeof(processes));zero_bytes(slot_generations,sizeof(slot_generations));
+ resource_manager_init();
  current_index=-1;last_index=-1;next_pid=1;shell_frame=0;
 }
 
