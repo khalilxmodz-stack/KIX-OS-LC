@@ -378,16 +378,17 @@ type_command("close")
 type_command("close")
 
 type_command("wallpaper")
-time.sleep(0.35)
+time.sleep(0.5)
 send_key("6")
 # Opening and decoding a framebuffer-sized PNG is synchronous kernel work.
-# Allow it to finish before injecting the next keyboard event.
-time.sleep(0.8)
+# Allow the FAT32 read, decode and first window redraw to finish.
+time.sleep(2.0)
 send_key("w")
 # Applying the image redraws the complete software-rendered desktop.
-time.sleep(1.0)
+# QEMU uses software rendering, so allow the full-screen redraw to finish.
+time.sleep(4.0)
 send_key("esc")
-time.sleep(0.25)
+time.sleep(1.0)
 type_command("windows")
 if not wait_for("Wallpaper Settings", 7):
     raise SystemExit("QEMU wallpaper test: settings window did not remain open after image selection\\n" + log_text()[-7000:])
