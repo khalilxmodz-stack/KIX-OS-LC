@@ -342,7 +342,8 @@ void driver_list(){
 }
 bool driver_self_test(){
     if(find_driver("KIX TEST DRIVER")>=0||find_driver("KIX TEST FAIL")>=0||
-       find_driver("KIX TEST NODEVICE")>=0)return driver_test_fail("test driver name already registered");
+       find_driver("KIX TEST NODEVICE")>=0||find_driver("KIX TEST RECOVER")>=0)
+        return driver_test_fail("test driver name already registered");
     const u32 baseline=resource_active_count(),baseline_pages=memory_free_pages();
     probe_calls=start_calls=stop_calls=stop_failures=0;
     fake_start_success=true;fake_dma=fake_mmio=0;

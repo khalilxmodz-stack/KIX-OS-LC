@@ -86,6 +86,9 @@ void command_driver(char* args){
  if(text_equals(action,"start")||text_equals(action,"retry")||text_equals(action,"recover")){
   if(!*args){console_write_line("Usage: driver start NAME | driver retry NAME | driver recover NAME");return;}
   const bool recovering=text_equals(action,"recover");
+  if(recovering&&text_equals(args,"ATA/USB block storage")&&filesystem_ready()){
+   console_write_line("Unmount FAT32 before recovering storage.");return;
+  }
   const bool started=recovering?driver_recover(args):driver_start(args);
   if(started){
    console_write_line(recovering?"Driver recovered and restarted.":"Driver is active.");
@@ -126,7 +129,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
- else if(text_equals(line,"mount")){if(filesystem_init()){console_write("FAT32 mounted via ");console_write_line(filesystem_device_name());}else console_write_line("mount: no mountable FAT32 volume.");}
+ else if(text_equals(line,"mount")){if(!driver_start("ATA/USB block storage"))console_write_line("mount: storage driver could not be started.");else if(filesystem_init()){console_write("FAT32 mounted via ");console_write_line(filesystem_device_name());}else console_write_line("mount: no mountable FAT32 volume.");}
  else if(text_equals(line,"umount")){if(!filesystem_ready())console_write_line("umount: no volume mounted.");else{filesystem_unmount();console_write_line("FAT32 unmounted. The storage driver can now be stopped.");}}
  else if(text_equals(line,"ls")){if(!filesystem_ready())console_write_line("ls: no FAT32 volume mounted.");else filesystem_list(args);}
  else if(text_equals(line,"cd")){if(!filesystem_ready())console_write_line("cd: no FAT32 volume mounted.");else if(!filesystem_change_directory(args))console_write_line("cd: directory not found.");}
