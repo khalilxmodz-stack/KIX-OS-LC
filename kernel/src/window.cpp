@@ -433,7 +433,7 @@ void draw_calculator(const Window& window, u32 x, u32 y, u32 width, u32 height) 
     draw_text(x, y + height - 23u, "Type + - * / ( )   Enter =   C Clear   Esc Terminal", 0x8CB8D4u);
 }
 
-void draw_system_monitor(u32 x, u32 y, u32 width, u32 height) {
+void draw_system_monitor(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     const u32 total = memory_total_pages();
     const u32 free_pages = memory_free_pages();
     const u32 used = memory_used_pages();
@@ -471,7 +471,8 @@ void draw_system_monitor(u32 x, u32 y, u32 width, u32 height) {
     draw_number(x + 135u, y + 237u, uptime, 0xF0F8FFu);
     draw_text(x + 220u, y + 237u, "Processes:", 0xA9C6DAu);
     draw_number(x + 305u, y + 237u, processes, 0xF0F8FFu);
-    draw_text(x, y + height - 23u, "Offline   |   Refresh on redraw   |   Esc Terminal", 0x8CB8D4u);
+    if (window.status[0]) draw_text(x, y + height - 46u, window.status, 0xFFD27Au);
+    draw_text(x, y + height - 23u, "R Refresh metrics   |   Offline   |   Esc Terminal", 0x8CB8D4u);
 }
 
 void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height) {
@@ -482,8 +483,8 @@ void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height
     draw_text(x, y + 43u, "TYPE / NAME", 0x83AFC9u);
     draw_text(x + width - 95u, y + 43u, "SIZE", 0x83AFC9u);
 
-    const u32 visible_rows = height > 245u ? 6u :
-        (height > 205u ? 4u : (height > 165u ? 3u : 2u));
+    u32 visible_rows = height > 150u ? 1u + (height - 150u) / 22u : 0u;
+    if (visible_rows > FILE_VIEW_ROWS) visible_rows = FILE_VIEW_ROWS;
     for (u32 row = 0; row < visible_rows; ++row) {
         const u32 index = window.offset + row;
         if (index >= window.entry_count) break;
@@ -548,7 +549,7 @@ void draw_window(const Window& window, bool focused) {
     } else if (window.application == APP_CALC) {
         draw_calculator(window, content_x, content_y, content_width, content_height);
     } else if (window.application == APP_MONITOR) {
-        draw_system_monitor(content_x, content_y, content_width, content_height);
+        draw_system_monitor(window, content_x, content_y, content_width, content_height);
     } else if (window.application == APP_FILES) {
         draw_file_manager(window, content_x, content_y, content_width, content_height);
     } else if (window.application == APP_NANO) {
@@ -826,7 +827,9 @@ bool window_handle_key(int key) {
             }
         }
     } else if (window.application == APP_MONITOR) {
-        // The monitor reads live kernel counters whenever it is redrawn.
+        if (key == 'r' || key == 'R') {
+            copy_text(window.status, sizeof(window.status), "Live kernel metrics refreshed.");
+        }
     } else if (window.application == APP_FILES) {
         if (window.prompt_mode) {
             handle_file_prompt(window, key);

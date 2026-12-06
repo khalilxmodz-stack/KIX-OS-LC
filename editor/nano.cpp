@@ -12,6 +12,7 @@ namespace {
     u32 document_length = 0;
     u32 cursor = 0;
     u32 top_line = 0;
+    u32 left_column = 0;
     bool modified = false;
     char status_message[80];
     bool gui_active = false;
@@ -233,6 +234,7 @@ void editor_run(const char* filename) {
     document_length = 0;
     cursor = 0;
     top_line = 0;
+    left_column = 0;
     modified = false;
     status_message[0] = '\0';
 
@@ -316,6 +318,7 @@ bool editor_gui_open(const char* filename) {
     document_length = 0;
     cursor = 0;
     top_line = 0;
+    left_column = 0;
     modified = false;
     gui_quit_pending = false;
     status_message[0] = '\0';
@@ -350,6 +353,12 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
     if (cursor_line >= top_line + rows) {
         top_line = cursor_line - rows + 1u;
     }
+    if (cursor_column < left_column) {
+        left_column = cursor_column;
+    }
+    if (columns && cursor_column >= left_column + columns) {
+        left_column = cursor_column - columns + 1u;
+    }
 
     console_gui_fill_rect(x, y, width, height, 0x081626u);
     console_gui_fill_rect(x, y, width, 19u, 0x123554u);
@@ -365,12 +374,21 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
         console_gui_fill_rect(x + 3u, line_y, width - 6u, 12u,
             (cursor_line == top_line + row) ? 0x102A43u : 0x081626u);
 
+        u32 skipped = 0;
+        while (index < document_length && document[index] != '\n' &&
+               skipped < left_column) {
+            ++index;
+            ++skipped;
+        }
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
             console_gui_draw_char(x + 6u + column * 8u, line_y,
                 document[index], 0xBBD9EBu);
             ++index;
             ++column;
+        }
+        while (index < document_length && document[index] != '\n') {
+            ++index;
         }
         if (index < document_length && document[index] == '\n') {
             ++index;
@@ -388,7 +406,7 @@ void editor_gui_draw(u32 x, u32 y, u32 width, u32 height) {
 
     if (cursor_line >= top_line && cursor_line < top_line + rows &&
         cursor_column < columns) {
-        const u32 caret_x = x + 6u + cursor_column * 8u;
+        const u32 caret_x = x + 6u + (cursor_column - left_column) * 8u;
         const u32 caret_y = y + 22u + (cursor_line - top_line) * 12u + 10u;
         console_gui_fill_rect(caret_x, caret_y, 7u, 2u, 0x55D9FFu);
     }
