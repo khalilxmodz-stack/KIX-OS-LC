@@ -239,7 +239,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
   console_write_line("GUI: invalid RGB masks; using VGA fallback.");
   framebuffer=0;framebuffer_active=false;return false;
  }
- framebuffer_active=true;
+ framebuffer_active=true;mouse_x=framebuffer_width/2u;mouse_y=framebuffer_height/2u;
  panel_width=(framebuffer_width*88u)/100u;panel_height=(framebuffer_height*82u)/100u;
  if(panel_width>1120u)panel_width=1120u;if(panel_height>820u)panel_height=820u;
  if(panel_width<320u||panel_height<180u){framebuffer_active=false;framebuffer=0;return false;}
