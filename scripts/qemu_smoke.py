@@ -107,6 +107,10 @@ type_command("vmtest")
 if not wait_for("Paging self-test: PASS", 6):
     raise SystemExit("QEMU smoke test: paging and process-isolation self-test failed\\n" + log_text()[-7000:])
 
+type_command("restest")
+if not wait_for("Resource manager self-test: PASS", 16):
+    raise SystemExit("QEMU resource test: object references, teardown, fault injection or preemption failed\\n" + log_text()[-7000:])
+
 type_command("proctest")
 if not wait_for("Process lifecycle self-test: PASS", 35):
     raise SystemExit("QEMU smoke test: repeated process teardown leaked pages or failed\\n" + log_text()[-7000:])
