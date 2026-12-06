@@ -17,6 +17,7 @@ alignas(4096) u8 descriptor[512];
 alignas(16) u8 capacity[8],csw_data[13];
 alignas(4096) u8 sector_bounce[512];
 u16 io_base=0,ep_in_size=0,ep_out_size=0;
+PciDevice controller_device={};bool controller_device_valid=false,quiescing=false;
 u8 address=0,ep_in=0,ep_out=0,toggle_in=0,toggle_out=0;
 u32 sectors=0,tag_counter=1;bool hc_ready=false,device_ready=false;
 bool low_speed=false,storage_low_speed=false;
@@ -53,6 +54,7 @@ bool wait_frames(u32 count){
  return false;
 }
 bool find_controller(){
+ io_base=0;controller_device_valid=false;
  for(u32 i=0;i<pci_device_count();++i){
   PciDevice device;if(!pci_device_at(i,&device))continue;
   if(device.class_code!=0x0Cu||device.subclass!=0x03u||device.programming_interface!=0x00u)continue;
@@ -60,6 +62,7 @@ bool find_controller(){
   io_base=(u16)(bar&0xFFFCu);if(!io_base)continue;
   const u16 command=(u16)pci_config_read32(&device,0x04u);
   pci_config_write16(&device,0x04u,(u16)(command|0x0005u));
+  controller_device=device;controller_device_valid=true;
   return true;
  }
  return false;
@@ -380,8 +383,36 @@ bool scsi(u32 lba,u8* buffer,bool write){
  return true;
 }
 }
+bool usb_uhci_shutdown(){
+ quiescing=true;hc_ready=false;device_ready=false;
+ if(io_base){
+  out16(io_base,0u);
+  bool halted=false;
+  for(u32 spin=0;spin<1000000u;++spin){
+   if(in16(io_base+2u)&0x0020u){halted=true;break;}
+   if(!(spin&0x3FFu))asm volatile("pause");
+  }
+  if(!halted)return false;
+  out16(io_base+4u,0u);
+  out32(io_base+8u,0u);
+  out16(io_base+2u,0x003Fu);
+ }
+ if(controller_device_valid){
+  const u16 command=(u16)pci_config_read32(&controller_device,0x04u);
+  pci_config_write16(&controller_device,0x04u,(u16)(command&~0x0005u));
+ }
+ usb_hid_unregister_controller(USB_HID_UHCI);
+ device_ready=false;sectors=0;address=0;next_address=1u;
+ storage_address=storage_ep_in=storage_ep_out=0;
+ storage_toggle_in=storage_toggle_out=0;storage_ep_in_size=storage_ep_out_size=0;
+ hid_count=hub_count=0;root_connect_mask=0;hotplug_rescanning=false;
+ for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
+ for(u32 i=0;i<MAX_HUBS;++i)hubs[i]={};
+ io_base=0;controller_device_valid=false;quiescing=false;return true;
+}
 bool usb_mass_storage_init(){
- device_ready=false;hc_ready=false;sectors=0;address=0;
+ if(io_base||controller_device_valid)return false;
+ quiescing=false;device_ready=false;hc_ready=false;sectors=0;address=0;
  next_address=1u;low_speed=false;storage_address=0u;
  hid_count=0;hub_count=0;for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
  for(u32 i=0;i<MAX_HUBS;++i)hubs[i]={};
@@ -403,7 +434,7 @@ bool usb_mass_storage_write(u32 lba,const u8* buffer){return scsi(lba,(u8*)buffe
 u32 usb_mass_storage_sector_count(){return device_ready?sectors:0;}
 
 void usb_uhci_poll() {
- if(!hc_ready)return;
+ if(!hc_ready||quiescing)return;
  for(u32 i=0;i<hid_count;++i) {
   UhciHidSlot& slot=hid_slots[i];if(!slot.active)continue;
   if(slot.td.status&(1u<<23))continue;
