@@ -92,8 +92,10 @@ bool paging_destroy_address_space(AddressSpace* s){
     if(active_directory==directory)paging_switch(paging_kernel_directory());
     if(active_directory==directory)return false;
     const u32* pd=(const u32*)directory;
-    for(u32 i=0;i<256u;++i)if(pd[i]!=kernel_directory[i])return false;
-    if(pd[MMIO_PDE]!=kernel_directory[MMIO_PDE])return false;
+    const u32 accessed_bit=0x20u;
+    for(u32 i=0;i<256u;++i)
+        if((pd[i]&~accessed_bit)!=(kernel_directory[i]&~accessed_bit))return false;
+    if((pd[MMIO_PDE]&~accessed_bit)!=(kernel_directory[MMIO_PDE]&~accessed_bit))return false;
     for(u32 i=512u;i<1024u;++i)if(i!=MMIO_PDE&&pd[i])return false;
     for(u32 slot=0;slot<256u;++slot){
         const u32 table=s->tables[slot],entry=pd[USER_FIRST_PDE+slot];
