@@ -423,6 +423,37 @@ void console_gui_blit_rgb24_scaled(u32 x, u32 y, u32 width, u32 height,
   }
  }
 }
+void console_gui_blit_rgb24_scaled_clipped(u32 x, u32 y, u32 width, u32 height,
+    const u8* source, u32 source_width, u32 source_height,
+    u32 clip_x, u32 clip_y, u32 clip_width, u32 clip_height) {
+ if(!framebuffer_active||!source||!width||!height||
+    !source_width||!source_height||!clip_width||!clip_height||
+    x>=framebuffer_width||y>=framebuffer_height||
+    clip_x>=framebuffer_width||clip_y>=framebuffer_height)return;
+ if(width>framebuffer_width-x)width=framebuffer_width-x;
+ if(height>framebuffer_height-y)height=framebuffer_height-y;
+ if(clip_width>framebuffer_width-clip_x)clip_width=framebuffer_width-clip_x;
+ if(clip_height>framebuffer_height-clip_y)clip_height=framebuffer_height-clip_y;
+ const u32 right_edge=x+width;
+ const u32 bottom_edge=y+height;
+ const u32 clip_right=clip_x+clip_width;
+ const u32 clip_bottom=clip_y+clip_height;
+ const u32 left=x>clip_x?x:clip_x;
+ const u32 top=y>clip_y?y:clip_y;
+ const u32 right=right_edge<clip_right?right_edge:clip_right;
+ const u32 bottom=bottom_edge<clip_bottom?bottom_edge:clip_bottom;
+ if(right<=left||bottom<=top)return;
+ for(u32 row=top;row<bottom;++row){
+  const u32 source_y=((row-y)*source_height)/height;
+  const u8* input=source+source_y*source_width*3u;
+  for(u32 col=left;col<right;++col){
+   const u32 source_x=((col-x)*source_width)/width;
+   const u32 offset=source_x*3u;
+   put_pixel(col,row,pack_rgb(input[offset],input[offset+1u],input[offset+2u]));
+  }
+ }
+}
+
 void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
     u32 source_width, u32 source_height, u32 source_x, u32 source_y,
     u32 region_width, u32 region_height, u32 scale) {

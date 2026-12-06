@@ -628,8 +628,9 @@ void draw_loaded_image(u32 x, u32 y, u32 width, u32 height) {
     }
     const u32 draw_x = area_x + (width - 8u > draw_width ? (width - 8u - draw_width) / 2u : 0u);
     const u32 draw_y = area_y + (area_height > draw_height ? (area_height - draw_height) / 2u : 0u);
-    console_gui_blit_rgb24_scaled(draw_x, draw_y, draw_width, draw_height,
-        rgb_data, image_width, image_height);
+    console_gui_blit_rgb24_scaled_clipped(draw_x, draw_y, draw_width, draw_height,
+        rgb_data, image_width, image_height,
+        area_x, area_y, width - 8u, area_height);
     char dimension_text[32];
     u32 out = 0;
     const char* prefix = "Size ";
