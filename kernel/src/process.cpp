@@ -13,6 +13,8 @@ const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
 enum ProcessState{PROCESS_FREE=0,PROCESS_READY=1,PROCESS_RUNNING=2,PROCESS_BLOCKED=3,PROCESS_DEAD=4};
 struct Process;
+struct AddressSpaceResourcePayload{AddressSpace* space;u32 owner,directory;};
+struct KernelStackResourcePayload{u32* address;u32 owner,base,pages;};
 struct HeapAllocation{
  u32 base,pages,owner;
  bool used;
@@ -24,6 +26,8 @@ struct Process{
  bool used;u32 pid,generation,parent_pid,owner;ProcessHandle handle,parent_handle;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
  u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
  ResourceHandle address_space_resource,kernel_stack_resource;
+ AddressSpaceResourcePayload address_space_payload;
+ KernelStackResourcePayload kernel_stack_payload;
  TrapFrame* frame;u32 heap_next;HeapAllocation heap[MAX_HEAP_ALLOCS];
 };
 Process processes[MAX_PROCESSES];u32 slot_generations[MAX_PROCESSES];
@@ -76,32 +80,40 @@ TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
  if(!p.used||!p.handle||p.owner!=p.handle||!p.pid||p.space.owner!=p.owner||
     !p.space.directory||!p.kernel_stack||!p.address_space_resource||!p.kernel_stack_resource)return false;
+ if(p.address_space_payload.space!=&p.space||p.address_space_payload.owner!=p.owner||
+    p.address_space_payload.directory!=p.space.directory||
+    p.kernel_stack_payload.address!=&p.kernel_stack||p.kernel_stack_payload.owner!=p.owner||
+    p.kernel_stack_payload.base!=p.kernel_stack||p.kernel_stack_payload.pages!=KERNEL_STACK_PAGES)return false;
  ResourceInfo address_info={},stack_info={};
  if(!resource_query(p.address_space_resource,p.owner,&address_info)||
-    address_info.type!=RESOURCE_TYPE_ADDRESS_SPACE||address_info.payload!=&p.space||
-    address_info.size!=sizeof(AddressSpace)||!address_info.references)return false;
+    address_info.type!=RESOURCE_TYPE_ADDRESS_SPACE||address_info.payload!=&p.address_space_payload||
+    address_info.size!=sizeof(p.address_space_payload)||!address_info.references)return false;
  if(!resource_query(p.kernel_stack_resource,p.owner,&stack_info)||
-    stack_info.type!=RESOURCE_TYPE_KERNEL_STACK||stack_info.payload!=&p.kernel_stack||
-    stack_info.size!=sizeof(p.kernel_stack)||!stack_info.references)return false;
+    stack_info.type!=RESOURCE_TYPE_KERNEL_STACK||stack_info.payload!=&p.kernel_stack_payload||
+    stack_info.size!=sizeof(p.kernel_stack_payload)||!stack_info.references)return false;
  return true;
 }
 bool release_address_space_resource(u32 owner,void* raw,u32 size){
- if(!raw||size!=sizeof(AddressSpace))return false;
- AddressSpace* space=(AddressSpace*)raw;
- if(space->owner!=owner)return false;
- if(space->directory&&paging_active_directory()==space->directory)paging_switch(paging_kernel_directory());
- return paging_destroy_address_space(space);
+ if(!raw||size!=sizeof(AddressSpaceResourcePayload))return false;
+ AddressSpaceResourcePayload* payload=(AddressSpaceResourcePayload*)raw;
+ if(payload->owner!=owner||!payload->space||payload->space->owner!=owner||
+    payload->space->directory!=payload->directory)return false;
+ if(payload->space->directory&&paging_active_directory()==payload->space->directory)
+  paging_switch(paging_kernel_directory());
+ if(!paging_destroy_address_space(payload->space))return false;
+ payload->directory=0;return true;
 }
 bool release_kernel_stack_resource(u32 owner,void* raw,u32 size){
- (void)owner;
- if(!raw||size!=sizeof(u32))return false;
- u32* stack=(u32*)raw;
- if(!*stack)return true;
- if(!pmm_range_is_allocated(*stack,KERNEL_STACK_PAGES))return false;
- for(u32 i=0;i<KERNEL_STACK_PAGES;++i)
-  if(pmm_page_user_owner(*stack+i*PAGE_SIZE)!=0u)return false;
- if(!pmm_free_pages(*stack,KERNEL_STACK_PAGES))return false;
- *stack=0;return true;
+ if(!raw||size!=sizeof(KernelStackResourcePayload))return false;
+ KernelStackResourcePayload* payload=(KernelStackResourcePayload*)raw;
+ if(payload->owner!=owner||!payload->address||payload->pages!=KERNEL_STACK_PAGES||
+    *payload->address!=payload->base)return false;
+ if(!payload->base)return true;
+ if(!pmm_range_is_allocated(payload->base,payload->pages))return false;
+ for(u32 i=0;i<payload->pages;++i)
+  if(pmm_page_user_owner(payload->base+i*PAGE_SIZE)!=0u)return false;
+ if(!pmm_free_pages(payload->base,payload->pages))return false;
+ *payload->address=0;payload->base=0;return true;
 }
 bool destroy_process(Process& p){
  if(!p.used||p.state==PROCESS_RUNNING)return false;
@@ -121,7 +133,7 @@ bool destroy_process(Process& p){
   if(!pmm_user_owner_is_clean(owner))return false;
  }
  // Fallback cleanup for failures before a resource object could be created.
- if(p.kernel_stack&&!release_kernel_stack_resource(owner,&p.kernel_stack,sizeof(p.kernel_stack)))return false;
+ if(p.kernel_stack&&!release_kernel_stack_resource(owner,&p.kernel_stack_payload,sizeof(p.kernel_stack_payload)))return false;
  zero_bytes(&p,sizeof(Process));return true;
 }
 bool process_identity_valid(const Process& p,u32 slot){
@@ -319,11 +331,13 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
   p.parent_handle=processes[(u32)current_index].handle;
  }
  copy_name(p.name,name);p.heap_next=USER_HEAP_BASE;p.space.owner=p.owner;
+ p.address_space_payload.space=&p.space;p.address_space_payload.owner=p.owner;
  // Register the address-space lifetime before allocating its page directory.
  p.address_space_resource=resource_create(p.owner,RESOURCE_TYPE_ADDRESS_SPACE,
-      &p.space,sizeof(p.space),release_address_space_resource);
+      &p.address_space_payload,sizeof(p.address_space_payload),release_address_space_resource);
  if(!p.address_space_resource){destroy_process(p);return 0;}
  if(!paging_create_address_space(&p.space,p.owner)){destroy_process(p);return 0;}
+ p.address_space_payload.directory=p.space.directory;
  p.code_count=(memory_size+PAGE_SIZE-1u)/PAGE_SIZE;
  for(u32 i=0;i<p.code_count;++i){
   p.code_frames[i]=pmm_alloc_user_pages(p.owner,1u);if(!p.code_frames[i]){destroy_process(p);return 0;}
@@ -335,11 +349,14 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  p.api_page=pmm_alloc_user_pages(p.owner,1u);p.user_stack[0]=pmm_alloc_user_pages(p.owner,1u);p.user_stack[1]=pmm_alloc_user_pages(p.owner,1u);
  if(!p.api_page||!p.user_stack[0]||!p.user_stack[1]){destroy_process(p);return 0;}
  // Register stack ownership before reserving its physical pages.
+ p.kernel_stack_payload.address=&p.kernel_stack;p.kernel_stack_payload.owner=p.owner;
+ p.kernel_stack_payload.pages=KERNEL_STACK_PAGES;
  p.kernel_stack_resource=resource_create(p.owner,RESOURCE_TYPE_KERNEL_STACK,
-      &p.kernel_stack,sizeof(p.kernel_stack),release_kernel_stack_resource);
+      &p.kernel_stack_payload,sizeof(p.kernel_stack_payload),release_kernel_stack_resource);
  if(!p.kernel_stack_resource){destroy_process(p);return 0;}
  p.kernel_stack=pmm_alloc_pages(KERNEL_STACK_PAGES);
  if(!p.kernel_stack){destroy_process(p);return 0;}
+ p.kernel_stack_payload.base=p.kernel_stack;
  zero_bytes((void*)p.user_stack[0],PAGE_SIZE);zero_bytes((void*)p.user_stack[1],PAGE_SIZE);
  zero_bytes((void*)p.kernel_stack,KERNEL_STACK_PAGES*PAGE_SIZE);
  if(!paging_map_user_flags(&p.space,USER_API_PAGE,p.api_page,false)||
