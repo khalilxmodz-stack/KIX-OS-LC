@@ -67,7 +67,7 @@ bool destroy_process(Process& p){
  if(!paging_destroy_address_space(&p.space))return false;
  if(owner){
   pmm_free_user_pages_by_owner(owner);
-  if(pmm_user_owner_page_count(owner))return false;
+  if(!pmm_user_owner_is_clean(owner))return false;
  }
  if(kernel_stack&&!pmm_free_pages(kernel_stack,KERNEL_STACK_PAGES))return false;
  zero_bytes(&p,sizeof(Process));return true;
@@ -422,7 +422,7 @@ bool process_self_test(){
     if(process_kill(pids[i]))clean=false;
    }else if(pids[i]&&!process_kill(pids[i]))clean=false;
    if(handles[i]&&process_handle_is_valid(handles[i]))clean=false;
-   if(owners[i]&&pmm_user_owner_page_count(owners[i]))clean=false;
+   if(owners[i]&&!pmm_user_owner_is_clean(owners[i]))clean=false;
   }
   if(created!=batch||!identity_ok||!clean||memory_free_pages()!=baseline)return false;
  }
