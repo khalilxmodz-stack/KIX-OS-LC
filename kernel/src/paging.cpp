@@ -303,5 +303,6 @@ cleanup:
     if(first_space.directory)paging_destroy_address_space(&first_space);
     if(second_space.directory)paging_destroy_address_space(&second_space);
     pmm_free_user_pages_by_owner(owner_a);pmm_free_user_pages_by_owner(owner_b);
-    return passed&&memory_free_pages()==initial_free;
+    const bool owners_clean=pmm_user_owner_is_clean(owner_a)&&pmm_user_owner_is_clean(owner_b);
+    return passed&&owners_clean&&memory_free_pages()==initial_free;
 }
