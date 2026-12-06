@@ -645,7 +645,7 @@ void draw_loaded_image(u32 x, u32 y, u32 width, u32 height) {
     while (digits && out + 1u < sizeof(dimension_text)) dimension_text[out++] = reverse[--digits];
     dimension_text[out] = '\0';
     console_gui_draw_text(x, y + height - 24u, dimension_text, 0x8CB8D4u);
-    console_gui_draw_text(x + 155u, y + height - 24u, "+ / - Zoom   B Files", 0x8CB8D4u);
+    console_gui_draw_text(x + 155u, y + height - 24u, "+ / - Zoom   W Wallpaper   B Files", 0x8CB8D4u);
 }
 }
 
@@ -702,6 +702,9 @@ bool png_viewer_key(int key) {
     } else if (key == '-' || key == '_') {
         if (zoom_percent > 25u) zoom_percent -= 25u;
         set_status("Zoom decreased.");
+    } else if (key == 'w' || key == 'W') {
+        if (png_viewer_apply_wallpaper()) set_status("Applied as desktop wallpaper.");
+        else set_status("Wallpaper could not be applied.");
     } else if (key == 'b' || key == 'B') {
         loaded = false;
         refresh_png_list();

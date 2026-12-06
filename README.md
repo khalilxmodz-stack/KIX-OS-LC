@@ -375,4 +375,29 @@ The USB image is a 512 MiB MBR/FAT32 disk image with GRUB, the KX32 sample progr
 - scripts/ — build, compiler helper, packer and QEMU test
 - .github/workflows/ — CI
 
+## KIX OS 0.21-dev — Assembly Studio and customizable wallpapers
+
+### Assembly Studio
+
+- Run `asm` to open a new `UNTITLED.ASM`, or `asm FILE.ASM` to edit an existing source file. The File Manager also opens `.ASM` and `.S` files in Assembly Studio.
+- Assembly Studio uses the built-in editor with basic syntax coloring for comments, directives, labels and instruction lines. Use the standard editor controls: arrows, Home/End, Page Up/Down, Tab, Ctrl+S to save and Ctrl+Q to close.
+- The editor accepts GNU Assembler (GAS) source using Intel syntax. It is an editor inside KIX OS; assembling is performed by the host-side `scripts/kixasm.sh` helper because a native assembler is not yet shipped in the kernel.
+- Example: `bash scripts/kixasm.sh programs/hello_asm.S build/HELLOASM.KX`. The resulting KX32 image can be copied to a FAT32 KIX volume and started with `run HELLOASM.KX`.
+- The build produces `HELLOASM.KX` and places it on the FAT32 USB image. The QEMU smoke test runs this Ring 3 Assembly sample.
+
+### Desktop backgrounds
+
+- Run `wallpaper` or open **Wallpaper Settings** from `apps` to choose Classic Blue, Starfield, Sunset Mountains, Forest or Cyber Grid.
+- Use Up/Down and Enter, or keys 1–5, to select a preset. Supported mouse users can click a row.
+- Open a PNG in the PNG Viewer and press `W` to use it as the desktop background. The viewer copies the decoded image into a bounded kernel wallpaper buffer, so the background remains available after the viewer closes.
+- The current background choice is saved to `KIXBG.CFG` on the mounted FAT32 volume and restored during the next boot. A custom image background is stretched to fill the framebuffer.
+- Built-in themes are rendered procedurally and require no extra image files or graphics driver. PNG wallpapers inherit the viewer's current format and image-size limits.
+
+### Application launcher
+
+The launcher now includes nine built-in tools: Task Manager, Calculator, System Monitor, File Manager, Nano Editor, Paint Studio, PNG Image Viewer, Assembly Studio and Wallpaper Settings. Use Up/Down to browse the list and Enter or 1–9 to launch an application.
+
+**Security note:** Assembly Studio and the other built-in GUI tools remain trusted Ring 0 components where noted by the application architecture. The host-side assembler does not execute inside KIX OS. Never assemble or run untrusted Ring 0 modules as if they were ordinary user programs.
+
+
 Made by **khalilxmodz™**

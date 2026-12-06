@@ -151,6 +151,10 @@ type_command("run hellocpp.kx")
 if not wait_for("Hello from KIX C++!"):
     raise SystemExit("QEMU smoke test: Ring 3 C++ program did not run\n" + log_text()[-5000:])
 
+type_command("run helloasm.kx")
+if not wait_for("Hello from KIX x86 Assembly!"):
+    raise SystemExit("QEMU smoke test: Ring 3 Assembly program did not run\n" + log_text()[-5000:])
+
 type_command("run syscall.kx")
 if not wait_for("SYSCALL_BOUNDARY_PASS", 8):
     raise SystemExit("QEMU syscall test: boundary regression failed\n" + log_text()[-7000:])
@@ -294,6 +298,7 @@ for app_command, app_title in (
     ("monitor", "System Monitor"),
     ("files", "File Manager"),
     ("nano APPTEST.TXT", "Nano Editor"),
+    ("asm APPTEST.ASM", "Assembly Studio"),
 ):
     title_count = count_marker(app_title)
     type_command(app_command)
@@ -332,7 +337,15 @@ type_command("windows")
 if not wait_for("PNG Image Viewer - smoke.png", 5):
     raise SystemExit("QEMU PNG test: RGBA PNG could not be decoded or opened\\n" + log_text()[-7000:])
 type_command("close")
-print("QEMU apps launcher, Paint launch and PNG decode smoke tests passed.")
+type_command("wallpaper")
+send_key("2")
+send_key("esc")
+type_command("windows")
+if not wait_for("Wallpaper Settings", 5):
+    raise SystemExit("QEMU wallpaper test: settings window did not open or apply a theme\\n" + log_text()[-7000:])
+type_command("close")
+
+print("QEMU apps launcher, Paint launch, PNG decode and wallpaper theme smoke tests passed.")
 
 # Exercise File Manager's interactive create prompts, then clean up through
 # the shell to keep the image deterministic for the storage recovery tests.

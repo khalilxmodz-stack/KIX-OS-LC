@@ -36,6 +36,8 @@ void print_help(){
  console_write_line("  pwd               Show current directory");console_write_line("  mkdir NAME        Create a directory");
  console_write_line("  touch NAME        Create an empty file");console_write_line("  cat NAME          Print a text file");
  console_write_line("  rm NAME           Remove a file or empty directory");console_write_line("  nano NAME         Edit a text file");
+ console_write_line("  asm [FILE.ASM]    Open x86 Assembly Studio");
+ console_write_line("  wallpaper         Choose a desktop background");
  console_write_line("  apps              Open the application launcher");
  console_write_line("  paint             Open Paint Studio");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
@@ -65,7 +67,9 @@ void print_help(){
   console_write_line("  nano [FILE]       Open the Nano Editor window");
   console_write_line("  apps              Open the application launcher");
   console_write_line("  paint             Open Paint Studio");
-  console_write_line("  png [FILE.PNG]    Open a PNG image");
+  console_write_line("  png [FILE.PNG]    Open a PNG image; press W to set as wallpaper");
+  console_write_line("  asm [FILE.ASM]    Edit GNU AS Intel-syntax Assembly");
+  console_write_line("  wallpaper         Change built-in or PNG desktop backgrounds");
   console_write_line("  windows           List open application windows");
   console_write_line("  close             Close the focused or topmost window");
   console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
@@ -134,7 +138,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.20-dev (terminal-first multi-window applications)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.21-dev (Assembly Studio and customizable wallpapers)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -153,6 +157,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"rm")){if(!*args)console_write_line("rm: filename required.");else if(filesystem_remove(args))console_write_line("Removed.");else console_write_line("rm: failed (non-empty directory, missing item, or disk error).");}
  else if(text_equals(line,"nano")){if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");else if(console_gui_available())window_open_app(WINDOW_APP_NANO,*args?args:"UNTITLED.TXT");else if(*args)editor_run(args);else console_write_line("nano: filename required in VGA text mode.");}
  else if(text_equals(line,"apps"))window_open_app(WINDOW_APP_LAUNCHER,"");
+ else if(text_equals(line,"asm"))window_open_app(WINDOW_APP_ASSEMBLY_STUDIO,*args?args:"UNTITLED.ASM");
+ else if(text_equals(line,"wallpaper"))window_open_app(WINDOW_APP_WALLPAPER_SETTINGS,"");
  else if(text_equals(line,"paint"))window_open_app(WINDOW_APP_PAINT,"");
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);
  else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))window_open_app(WINDOW_APP_TASK_MANAGER,"");
