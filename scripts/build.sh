@@ -19,19 +19,45 @@ echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
 echo "[2/7] Compiling freestanding C++ kernel..."
-for source in console keyboard commands shell kernel memory program arch paging resource process service pci driver storage_driver kmod window paint png_viewer; do
-    "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/kernel/src/$source.cpp" -o "$BUILD_DIR/$source.o"
+compile_object() {
+    local source_path="$1"
+    local object_name="${source_path##*/}"
+    if command -v ccache >/dev/null 2>&1; then
+        ccache "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/$source_path.cpp" -o "$BUILD_DIR/$object_name.o"
+    else
+        "$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/$source_path.cpp" -o "$BUILD_DIR/$object_name.o"
+    fi
+}
+CXX_SOURCES=(
+    kernel/src/console kernel/src/keyboard kernel/src/commands kernel/src/shell
+    kernel/src/kernel kernel/src/memory kernel/src/program kernel/src/arch
+    kernel/src/paging kernel/src/resource kernel/src/process kernel/src/service
+    kernel/src/pci kernel/src/driver kernel/src/storage_driver kernel/src/kmod
+    kernel/src/window kernel/src/paint kernel/src/png_viewer
+    drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci
+    drivers/ata/ata filesystem/fat32 editor/nano
+)
+BUILD_JOBS="${BUILD_JOBS:-2}"
+if [[ ! "$BUILD_JOBS" =~ ^[1-4]$ ]]; then
+    echo "BUILD_JOBS must be between 1 and 4." >&2
+    exit 2
+fi
+echo "Compiling ${#CXX_SOURCES[@]} C++ units with up to $BUILD_JOBS parallel jobs..."
+for ((start = 0; start < ${#CXX_SOURCES[@]}; start += BUILD_JOBS)); do
+    pids=()
+    for ((i = start; i < start + BUILD_JOBS && i < ${#CXX_SOURCES[@]}; ++i)); do
+        compile_object "${CXX_SOURCES[i]}" &
+        pids+=("$!")
+    done
+    failed=0
+    for pid in "${pids[@]}"; do
+        if ! wait "$pid"; then failed=1; fi
+    done
+    if (( failed )); then
+        echo "C++ compilation batch failed." >&2
+        exit 1
+    fi
 done
-
-
-
-"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/usb/usb_hid.cpp" -o "$BUILD_DIR/usb_hid.o"
-"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/usb/usb.cpp" -o "$BUILD_DIR/usb.o"
-"$CXX" "${COMMON_FLAGS[@]}" -Wno-misleading-indentation -c "$ROOT_DIR/drivers/usb/uhci.cpp" -o "$BUILD_DIR/uhci.o"
-"$CXX" "${COMMON_FLAGS[@]}" -Wno-misleading-indentation -c "$ROOT_DIR/drivers/usb/ehci.cpp" -o "$BUILD_DIR/ehci.o"
-"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/drivers/ata/ata.cpp" -o "$BUILD_DIR/ata.o"
-"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/filesystem/fat32.cpp" -o "$BUILD_DIR/fat32.o"
-"$CXX" "${COMMON_FLAGS[@]}" -c "$ROOT_DIR/editor/nano.cpp" -o "$BUILD_DIR/nano.o"
 echo "[3/7] Building sample KIX C and C++ programs..."
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello.c" "$BUILD_DIR/HELLO.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello_cpp.cpp" "$BUILD_DIR/HELLOCPP.KX"
