@@ -15,9 +15,17 @@ program = bytes((
     0x2F,                   # CPL
     0x05,                   # DEC B
     0x20, 0xFB,             # JR NZ,-5
+    0x01, 0x34, 0x12,       # LD BC,$1234
+    0xC5, 0xD1,             # PUSH BC / POP DE
+    0x3E, 0x0F,             # LD A,$0F
+    0xC6, 0x01,             # ADD A,$01
+    0xAF,                   # XOR A
+    0x06, 0xFF,             # LD B,$FF
+    0xCB, 0x00,             # RLC B
+    0xCB, 0x78,             # BIT 7,B
     0x21, 0x00, 0x98,       # LD HL,$9800
     0x36, 0x00,             # LD (HL),$00
-    0xC3, 0x11, 0x01,       # JP $0111 (stable idle loop)
+    0xC3, 0x21, 0x01,       # JP $0121 (stable idle loop)
 ))
 rom[0x100:0x100 + len(program)] = program
 rom[0x134:0x13B] = b"KIXDEMO"
