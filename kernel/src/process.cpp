@@ -7,6 +7,7 @@
 #include "kix_program.h"
 #include "resource.hpp"
 #include "arch.hpp"
+#include "service.hpp"
 #include "window.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
