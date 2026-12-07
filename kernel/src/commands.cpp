@@ -153,7 +153,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.25-dev (KIXGL lighting, larger Ring 3 graphics and Mesh Studio)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.26-dev (Ring 3 desktop apps, KIXGL polygon support and UI audio)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -174,14 +174,14 @@ void shell_execute(char* line){
  else if(text_equals(line,"apps"))window_open_app(WINDOW_APP_LAUNCHER,"");
  else if(text_equals(line,"asm"))window_open_app(WINDOW_APP_ASSEMBLY_STUDIO,*args?args:"UNTITLED.ASM");
  else if(text_equals(line,"wallpaper"))window_open_app(WINDOW_APP_WALLPAPER_SETTINGS,"");
- else if(text_equals(line,"paint"))window_open_app(WINDOW_APP_PAINT,"");
+ else if(text_equals(line,"paint"))program_run("PAINT.KX");
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);
  else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))window_open_app(WINDOW_APP_TASK_MANAGER,"");
- else if(text_equals(line,"calc")||text_equals(line,"calculator"))window_open_app(WINDOW_APP_CALCULATOR,"");
+ else if(text_equals(line,"calc")||text_equals(line,"calculator"))program_run("CALC.KX");
  else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))window_open_app(WINDOW_APP_SYSTEM_MONITOR,"");
- else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))window_open_app(WINDOW_APP_FILE_MANAGER,"");
+ else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))program_run("FILES.KX");
  else if(text_equals(line,"user")){if(auth_set_username(args))console_write_line("Username saved.");}
  else if(text_equals(line,"passwd"))(void)auth_set_password_interactive();
  else if(text_equals(line,"lock"))(void)auth_lock();

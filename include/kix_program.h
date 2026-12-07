@@ -3,6 +3,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+typedef struct KixFileEntry { char name[13]; unsigned char reserved[3]; unsigned int size; unsigned char is_directory; unsigned char reserved2[3]; } KixFileEntry;
 typedef struct KixProgramAPI {
     void (*putc)(char value);
     void (*puts)(const char* text);
@@ -23,10 +24,16 @@ typedef struct KixProgramAPI {
     int (*gui_poll_key)(unsigned int window);
     /* Reads a bounded FAT32 file through the kernel, without exposing kernel pointers. */
     int (*file_read)(const char* path, unsigned char* output, unsigned int capacity, unsigned int* bytes_read);
-    /* Writes bounded root-level .KXM model files only (maximum 8 KiB). */
+    /* Writes a safe FAT32 8.3 filename (maximum 64 KiB). */
     int (*file_write)(const char* path, const unsigned char* data, unsigned int length);
     /* Focused-window mouse coordinates in the app surface, with button bits. */
     int (*gui_poll_mouse)(unsigned int window, unsigned int* x, unsigned int* y, unsigned int* buttons);
+    int (*file_list)(KixFileEntry* entries, unsigned int capacity, unsigned int* count);
+    int (*dir_change)(const char* path);
+    int (*file_mkdir)(const char* path);
+    int (*file_touch)(const char* path);
+    int (*file_remove)(const char* path);
+    unsigned int (*get_ticks)(void);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u

@@ -8,7 +8,7 @@
 #define RAW_BYTES (CH*(1u+CW*3u))
 #define PNG_BYTES 33000u
 static unsigned char* frame;
-static unsigned char canvas[CP*3u],undo_canvas[CP*3u],raw[RAW_BYTES],png[PNG_BYTES];
+static unsigned char canvas[CP*3u],undo_canvas[CP*3u],raw[RAW_BYTES],png[PNG_BYTES],visited[CP];
 static const unsigned char colors[8][3]={{15,20,30},{255,255,255},{40,170,245},{40,210,150},{245,190,55},{235,80,100},{180,120,245},{35,35,40}};
 static unsigned int color_index=2,tool=0;
 static int drawing=0,dirty=1,undo_valid=0,changed=0;
@@ -54,23 +54,8 @@ static void line_canvas(int x0,int y0,int x1,int y1,unsigned int c){
 static void rect_canvas(int x0,int y0,int x1,int y1,unsigned int c){
  line_canvas(x0,y0,x1,y0,c);line_canvas(x1,y0,x1,y1,c);line_canvas(x1,y1,x0,y1,c);line_canvas(x0,y1,x0,y0,c);
 }
-static void flood(int x,int y){
- unsigned int start=((unsigned int)y*CW+(unsigned int)x)*3u;
- unsigned char tr=canvas[start],tg=canvas[start+1u],tb=canvas[start+2u];
- unsigned char rr=colors[color_index][0],rg=colors[color_index][1],rb=colors[color_index][2];
- if(tr==rr&&tg==rg&&tb==rb)return;
- static unsigned short queue[CP];unsigned int head=0,tail=0;queue[tail++]=(unsigned short)((unsigned int)y*CW+(unsigned int)x);
- while(head<tail&&head<CP){
-  unsigned int at=queue[head++],px=at%CW,py=at/CW,off=at*3u;
-  if(canvas[off]!=tr||canvas[off+1u]!=tg||canvas[off+2u]!=tb)continue;
-  canvas[off]=rr;canvas[off+1u]=rg;canvas[off+2u]=rb;
-  if(px&&tail<CP)queue[tail++]=(unsigned short)(at-1u);
-  if(px+1u<CW&&tail<CP)queue[tail++]=(unsigned short)(at+1u);
-  if(py&&tail<CP)queue[tail++]=(unsigned short)(at-CW);
-  if(py+1u<CH&&tail<CP)queue[tail++]=(unsigned short)(at+CW);
- }
- changed=1;
-}
+static void flood(int x,int y){unsigned int start=(unsigned int)y*CW+(unsigned int)x,off=start*3u;unsigned char tr=canvas[off],tg=canvas[off+1u],tb=canvas[off+2u],rr=colors[color_index][0],rg=colors[color_index][1],rb=colors[color_index][2];if(tr==rr&&tg==rg&&tb==rb)return;static unsigned short q[CP];unsigned int h=0,t=0;for(unsigned int i=0;i<CP;++i)visited[i]=0;q[t++]=(unsigned short)start;visited[start]=1;while(h<t){unsigned int at=q[h++],px=at%CW,py=at/CW,k=at*3u;if(canvas[k]!=tr||canvas[k+1u]!=tg||canvas[k+2u]!=tb)continue;canvas[k]=rr;canvas[k+1u]=rg;canvas[k+2u]=rb;if(px){unsigned int n=at-1u;if(!visited[n]&&canvas[n*3u]==tr&&canvas[n*3u+1u]==tg&&canvas[n*3u+2u]==tb){visited[n]=1;q[t++]=(unsigned short)n;}}if(px+1u<CW){unsigned int n=at+1u;if(!visited[n]&&canvas[n*3u]==tr&&canvas[n*3u+1u]==tg&&canvas[n*3u+2u]==tb){visited[n]=1;q[t++]=(unsigned short)n;}}if(py){unsigned int n=at-CW;if(!visited[n]&&canvas[n*3u]==tr&&canvas[n*3u+1u]==tg&&canvas[n*3u+2u]==tb){visited[n]=1;q[t++]=(unsigned short)n;}}if(py+1u<CH){unsigned int n=at+CW;if(!visited[n]&&canvas[n*3u]==tr&&canvas[n*3u+1u]==tg&&canvas[n*3u+2u]==tb){visited[n]=1;q[t++]=(unsigned short)n;}}}dirty=1;}
+
 static void render(void){
  kixui_rect(frame,W,H,0,0,W,H,7,17,29);kixui_rect(frame,W,H,0,0,W,17,15,54,78);
  kixui_text(frame,W,H,7,6,"KIX PAINT STUDIO RING 3",155,226,255);

@@ -13,7 +13,7 @@ const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=
 const u32 MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
 const u32 USER_GUI_WIDTH=320u,USER_GUI_HEIGHT=240u,USER_GUI_BYTES=USER_GUI_WIDTH*USER_GUI_HEIGHT*3u;
 u8 user_gui_staging[USER_GUI_BYTES];
-const u32 USER_FILE_READ_MAX=524288u,USER_FILE_WRITE_MAX=8192u;
+const u32 USER_FILE_READ_MAX=524288u,USER_FILE_WRITE_MAX=65536u;
 u8 user_file_staging[USER_FILE_READ_MAX];
 u8 user_file_write_staging[USER_FILE_WRITE_MAX];
 const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
@@ -90,6 +90,7 @@ void build_user_api(Process& p){
  emit_stub(page,0x0E0u,8u);emit_stub(page,0x100u,9u);
  emit_stub2(page,0x120u,10u);emit_stub(page,0x140u,11u);
  emit_stub(page,0x160u,12u);emit_stub4(page,0x180u,13u);emit_stub(page,0x1C0u,14u);emit_stub(page,0x240u,16u);emit_stub4(page,0x260u,15u);emit_stub3(page,0x280u,17u);emit_stub4(page,0x2A0u,18u);
+ emit_stub3(page,0x2C0u,19u);emit_stub(page,0x1E0u,20u);emit_stub(page,0x200u,21u);emit_stub(page,0x220u,22u);emit_stub(page,0x2E0u,23u);emit_stub(page,0x2F0u,24u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
  KixProgramAPI* api=(KixProgramAPI*)(page+0x300u);
@@ -110,6 +111,12 @@ void build_user_api(Process& p){
  api->file_read=reinterpret_cast<int(*)(const char*,unsigned char*,unsigned int,unsigned int*)>(USER_API_PAGE+0x260u);
  api->file_write=reinterpret_cast<int(*)(const char*,const unsigned char*,unsigned int)>(USER_API_PAGE+0x280u);
  api->gui_poll_mouse=reinterpret_cast<int(*)(unsigned int,unsigned int*,unsigned int*,unsigned int*)>(USER_API_PAGE+0x2A0u);
+ api->file_list=reinterpret_cast<int(*)(KixFileEntry*,unsigned int,unsigned int*)>(USER_API_PAGE+0x2C0u);
+ api->dir_change=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x1E0u);
+ api->file_mkdir=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x200u);
+ api->file_touch=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x220u);
+ api->file_remove=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x2E0u);
+ api->get_ticks=reinterpret_cast<unsigned int(*)(void)>(USER_API_PAGE+0x2F0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -586,6 +593,27 @@ TrapFrame* process_syscall(TrapFrame* frame){
    if(!window_user_poll_mouse(p.handle,&x,&y,&buttons)||!paging_copy_to_user(&p.space,frame->ecx,&x,sizeof(x))||!paging_copy_to_user(&p.space,frame->edx,&y,sizeof(y))||!paging_copy_to_user(&p.space,frame->esi,&buttons,sizeof(buttons))){frame->eax=0xFFFFFFFFu;return frame;}
    frame->eax=0u;return frame;
   }
+  case 19u:{
+   const u32 output=frame->ebx,capacity=frame->ecx,count_address=frame->edx;
+   if(capacity>32u||!count_address||!paging_user_range(&p.space,count_address,sizeof(u32))||
+      (capacity&&(!output||!paging_user_range(&p.space,output,capacity*24u)))){frame->eax=0xFFFFFFFFu;return frame;}
+   FilesystemEntry entries[32]={};u32 count=filesystem_ready()?filesystem_list_entries(entries,capacity):0u;
+   for(u32 i=0;i<count;++i){
+    u8 item[24]={};for(u32 n=0;n<13u;++n)item[n]=(u8)entries[i].name[n];
+    item[16]=(u8)entries[i].size;item[17]=(u8)(entries[i].size>>8);item[18]=(u8)(entries[i].size>>16);item[19]=(u8)(entries[i].size>>24);item[20]=entries[i].is_directory?1u:0u;
+    if(!paging_copy_to_user(&p.space,output+i*24u,item,sizeof(item))){frame->eax=0xFFFFFFFFu;return frame;}
+   }
+   if(!paging_copy_to_user(&p.space,count_address,&count,sizeof(count))){frame->eax=0xFFFFFFFFu;return frame;}
+   frame->eax=0u;return frame;
+  }
+  case 20u:case 21u:case 22u:case 23u:{
+   char path[64];bool terminated=false;if(!frame->ebx){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<sizeof(path);++i){char value=0;if(frame->ebx>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&value,frame->ebx+i,1u))break;path[i]=value;if(!value){terminated=true;break;}}
+   if(!terminated||!path[0]||!filesystem_ready()){frame->eax=0xFFFFFFFFu;return frame;}
+   bool ok=false;if(frame->eax==20u)ok=filesystem_change_directory(path);else if(frame->eax==21u)ok=filesystem_make_directory(path);else if(frame->eax==22u)ok=filesystem_touch(path);else ok=filesystem_remove(path);
+   frame->eax=ok?0u:0xFFFFFFFFu;return frame;
+  }
+  case 24u:frame->eax=service_uptime_ticks();return frame;
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
 }
