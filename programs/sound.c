@@ -38,11 +38,14 @@ static unsigned int load_notes(const KixProgramAPI* api){
  }
  return count;
 }
-static int play_notes(const KixProgramAPI* api,unsigned int win,unsigned int count){
+static int play_notes(const KixProgramAPI* api,unsigned int win,unsigned int count,int* done){
  for(unsigned int i=0;i<count;++i){unsigned int hz=notes[i].frequency,ticks=notes[i].ticks;
   if(hz){if(api->speaker_tone(hz,ticks)!=0)return 0;}else (void)api->speaker_tone(0u,0u);
   unsigned int start=api->get_ticks();while((unsigned int)(api->get_ticks()-start)<ticks){
-   int key=api->gui_poll_key(win);if(key=='s'||key=='S'||key==27){(void)api->speaker_tone(0u,0u);return 0;}api->sleep(1u);
+   int key=api->gui_poll_key(win);
+   if(key==27){*done=1;(void)api->speaker_tone(0u,0u);return 0;}
+   if(key=='s'||key=='S'){(void)api->speaker_tone(0u,0u);return 0;}
+   api->sleep(1u);
   }(void)api->speaker_tone(0u,0u);
  }
  return 1;
@@ -56,7 +59,7 @@ void _start(const KixProgramAPI* api){
   if(key==27)done=1;
   else if(key=='t'||key=='T'){
    if(api->speaker_tone(880u,8u)==0){api->puts("KIXSOUND_TONE_PASS\n");unsigned int start=api->get_ticks();
-    while((unsigned int)(api->get_ticks()-start)<8u){int stop=api->gui_poll_key(win);if(stop=='s'||stop=='S'||stop==27)break;api->sleep(1u);}
+    while((unsigned int)(api->get_ticks()-start)<8u){int stop=api->gui_poll_key(win);if(stop==27){done=1;break;}if(stop=='s'||stop=='S')break;api->sleep(1u);}
     (void)api->speaker_tone(0u,0u);
    }draw("TEST TONE FINISHED");(void)api->gui_blit(win,frame,W,H);
   }else if(key=='s'||key=='S'){(void)api->speaker_tone(0u,0u);draw("STOPPED");(void)api->gui_blit(win,frame,W,H);}
@@ -64,7 +67,7 @@ void _start(const KixProgramAPI* api){
    if(!count){count=(unsigned int)(sizeof(demo_song)/sizeof(demo_song[0]));for(unsigned int i=0;i<count;++i)notes[i]=demo_song[i];draw("PLAYING BUILT-IN DEMO");}
    else {draw("PLAYING SONG.KMS");}
     (void)api->gui_blit(win,frame,W,H);
-   if(play_notes(api,win,count))api->puts("KIXSOUND_PLAY_PASS\n");else api->puts("KIXSOUND_PLAY_STOPPED\n");
+   if(play_notes(api,win,count,&done))api->puts("KIXSOUND_PLAY_PASS\n");else api->puts("KIXSOUND_PLAY_STOPPED\n");
    draw("READY - press P or T");(void)api->gui_blit(win,frame,W,H);
   }
   api->sleep(1u);
