@@ -55,7 +55,7 @@ void print_help(){
  console_write_line("  lock              Lock the current terminal session");
  console_write_line("  auth status       Show local account settings");
  console_write_line("  auth boot on/off  Require the password after boot");
- console_write_line("  gameboy [ROM.GB]  Start KixBoy with a selected Game Boy ROM");
+ console_write_line("  gameboy ROM.GB     Select and run a Game Boy ROM (DMG / MBC1)");
  console_write_line("  spawn NAME.KX     Create a ready process");
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
  console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
@@ -208,15 +208,26 @@ void shell_execute(char* line){
  else if(text_equals(line,"gltri")||text_equals(line,"triangle3d"))program_run("GLTRI.KX");
  else if(text_equals(line,"html")){if(!filesystem_ready())console_write_line("html: mount a FAT32 volume first.");else if(window_open_app(WINDOW_APP_HTML_VIEWER,args))console_write_line("HTML Viewer opened. Up/Down scroll; R reloads; Escape returns to the shell.");}
  else if(text_equals(line,"gameboy")||text_equals(line,"gb")){
-  const char* rom=*args?args:"GAMEBOY.GB";u32 length=0;bool safe=true;
-  while(rom[length]){
-   const char c=rom[length];
-   if(length>=12u||!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-')){safe=false;break;}
-   ++length;
+  if(!filesystem_ready())console_write_line("gameboy: mount a FAT32 volume first.");
+  else if(!*args){
+   console_write_line("Choose a Game Boy ROM (.GB) before starting. Available files:");
+   filesystem_list("");
+   console_write_line("Run: gameboy FILENAME.GB");
+   console_write_line("Note: .GBA is not compatible with this Game Boy (DMG) emulator.");
+  }else{
+   const char* rom=args;u32 length=0;bool safe=true;
+   while(rom[length]){
+    const char value=rom[length];
+    if(length>=12u||!((value>='A'&&value<='Z')||(value>='a'&&value<='z')||(value>='0'&&value<='9')||value=='.'||value=='_'||value=='-')){safe=false;break;}
+    ++length;
+   }
+   if(!safe||length<4u)console_write_line("gameboy: choose a root FAT32 8.3 filename ending in .GB.");
+   else if(ascii_lower(rom[length-3u])!='.'||ascii_lower(rom[length-2u])!='g'||ascii_lower(rom[length-1u])!='b')
+    console_write_line("gameboy: .GBA is not supported. KixBoy runs classic Game Boy .GB ROMs only.");
+   else if(!filesystem_file_exists(rom))console_write_line("gameboy: selected ROM file was not found on the mounted FAT32 volume.");
+   else if(!filesystem_write_file("GBROM.TXT",rom,length))console_write_line("gameboy: could not save ROM selection; check FAT32.");
+   else program_run("KIXBOY.KX");
   }
-  if(!safe||!length)console_write_line("gameboy: use a root FAT32 8.3 filename, e.g. TETRIS.GB.");
-  else if(!filesystem_write_file("GBROM.TXT",rom,length))console_write_line("gameboy: could not save ROM selection; check FAT32.");
-  else program_run("KIXBOY.KX");
  }
  else if(text_equals(line,"spawn")){if(!*args)console_write_line("spawn: filename required.");else{u32 pid=program_spawn(args);if(pid){console_write("Process created, PID ");write_number(pid);console_write_line(" (READY).");}}}
  else if(text_equals(line,"runall"))program_run_all();

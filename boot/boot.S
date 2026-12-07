@@ -8,8 +8,8 @@
 .long MULTIBOOT_FLAGS
 .long MULTIBOOT_CHECKSUM
 .long 0
-.long 800
-.long 600
+.long 1280
+.long 720
 .long 32
 
 .section .bss

@@ -219,6 +219,16 @@ prompt_before_mesh = count_marker("KIX:/>")
 type_command("mesh")
 if not wait_for("KIXMESH_FRAME_PASS", 8):
     raise SystemExit("QEMU mesh test: model editor did not present a frame\\n" + log_text()[-7000:])
+send_key("p")
+if not wait_for("KIXMESH_PREVIEW_PASS", 6):
+    raise SystemExit("QEMU mesh preview test: Run mode did not start\\n" + log_text()[-7000:])
+send_key("w")
+if not wait_for("KIXMESH_CAMERA_MOVE_PASS", 6):
+    raise SystemExit("QEMU mesh camera test: free-camera movement was not processed\\n" + log_text()[-7000:])
+send_key("left")
+send_key("p")
+if not wait_for("KIXMESH_EDIT_PASS", 6):
+    raise SystemExit("QEMU mesh preview test: returning to Edit mode failed\\n" + log_text()[-7000:])
 send_key("s")
 if not wait_for("KIXMESH_SAVE_PASS", 8):
     raise SystemExit("QEMU mesh test: model export failed\\n" + log_text()[-7000:])
@@ -232,7 +242,7 @@ if not wait_for("MODEL.KXM", 5):
     raise SystemExit("QEMU mesh test: MODEL.KXM export is missing\\n" + log_text()[-7000:])
 
 prompt_before_gb = count_marker("KIX:/>")
-type_command("run kixboy.kx")
+type_command("gameboy GAMEBOY.GB")
 if not wait_for("KIXBOY: loaded GAMEBOY.GB", 8):
     raise SystemExit("QEMU Game Boy test: external ROM was not read through the Ring 3 file API\\n" + log_text()[-7000:])
 if (not wait_for("KIXBOY_ROM_PASS", 8) or
@@ -249,6 +259,23 @@ type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU Game Boy test: emulator window was not released\\n" + log_text()[-7000:])
 
+type_command("paint")
+send_key("a")
+if not wait_for("KIXPAINT_ALPHA_PASS", 6):
+    raise SystemExit("QEMU Paint test: transparent canvas toggle failed\\n" + log_text()[-7000:])
+send_key("m")
+if not wait_for("KIXPAINT_TEXT_TOOL_PASS", 6):
+    raise SystemExit("QEMU Paint test: text tool did not activate\\n" + log_text()[-7000:])
+send_key("h")
+send_key("i")
+send_key("ctrl-s")
+if not wait_for("KIXPAINT_PNG_SAVE_PASS", 8):
+    raise SystemExit("QEMU Paint test: RGBA PNG export failed\\n" + log_text()[-7000:])
+send_key("esc")
+type_command("ls")
+if not wait_for("ART.PNG", 6):
+    raise SystemExit("QEMU Paint test: ART.PNG is missing from FAT32 after saving\\n" + log_text()[-7000:])
+
 prompt_before_gl = count_marker("KIX:/>")
 type_command("run gltri.kx")
 if not wait_for("KIXGL_TRIANGLE_PASS", 8):
@@ -259,7 +286,7 @@ if not wait_for("KIXGL_DONE", 8):
 if not wait_for_new_marker("KIX:/>", prompt_before_gl, 6):
     raise SystemExit("QEMU KIXGL test: shell did not resume after the triangle demo\\n" + log_text()[-7000:])
 
-type_command("html HTMLEXP.HTML")
+type_command("html HTMLEXP.HTM")
 if not wait_for("HTML Viewer opened.", 6):
     raise SystemExit("QEMU HTML test: packaged experimental HTML fixture did not open\\n" + log_text()[-7000:])
 send_key("esc")

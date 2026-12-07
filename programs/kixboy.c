@@ -24,13 +24,7 @@ typedef struct GameBoy {
     unsigned int rom_size, ram_size, divider_cycles, timer_cycles, frame_count, instructions;
 } GameBoy;
 
-static const unsigned char demo_rom[] = {
-    0x21,0x00,0x80,0x06,0x10,0x3E,0xAA,0x22,0x2F,0x05,0x20,0xFB,
-    0x21,0x10,0x80,0x06,0x10,0x3E,0xFF,0x22,0x05,0x20,0xFC,
-    0x3E,0xE4,0xEA,0x47,0xFF,0x21,0x00,0x98,0x0E,0x04,
-    0x06,0x00,0x3E,0x00,0x22,0xEE,0x01,0x05,0x20,0xFA,
-    0x0D,0x20,0xF3,0xC3,0x2E,0x01
-};
+
 
 static unsigned short pair_bc(const GameBoy* g) { return (unsigned short)(((unsigned short)g->b << 8) | g->c); }
 static unsigned short pair_de(const GameBoy* g) { return (unsigned short)(((unsigned short)g->d << 8) | g->e); }
@@ -466,7 +460,7 @@ static int text_equal(const char* a,const char* b) {
 }
 static int load_rom(GameBoy* g,const KixProgramAPI* api) {
     unsigned int size=0, name_size=0, i;
-    char filename[16]="GAMEBOY.GB";
+    char filename[16]={0};
     unsigned char selected[16];
     if(api->file_read && api->file_read("GBROM.TXT",selected,sizeof(selected),&name_size)==0 &&
        name_size>0u && name_size<=12u) {
@@ -507,11 +501,9 @@ static int load_rom(GameBoy* g,const KixProgramAPI* api) {
         api->puts("KIXBOY: unsupported cartridge mapper; supported types are ROM-only and MBC1.\n");
         return 0;
     }
-    for(i=0;i<sizeof(demo_rom);++i)g->rom[0x100u+i]=demo_rom[i];
-    g->rom_size=0x8000u;g->mapper=0u;g->ram_size=8192u;g->ram_enabled=1u;
-    g->rom_bank_low=1u;
-    api->puts("KIXBOY: selected ROM unavailable; running built-in demo ROM.\n");
-    return 1;
+    api->puts("KIXBOY: no valid Game Boy ROM selected. Use gameboy NAME.GB.\\n");
+    api->puts("KIXBOY: .GBA files need a separate Game Boy Advance emulator and are not supported here.\\n");
+    return 0;
 }
 static void input_key(GameBoy* g,int key) {
     g->joy_dir=0x0Fu;g->joy_buttons=0x0Fu;g->joy_ttl=6u;

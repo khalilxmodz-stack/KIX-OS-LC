@@ -40,6 +40,7 @@ static const unsigned char font[36][5] = {
 typedef struct ModelState {
     Mesh mesh;
     int angle_x, angle_y, angle_z, zoom, auto_rotate, show_wire;
+    int preview, camera_x, camera_y, camera_z, camera_yaw, camera_pitch, move_speed, camera_moves;
 } ModelState;
 
 static int qmul(int value,int scale) { return value * scale / 32768; }
@@ -162,9 +163,24 @@ static void render(unsigned char* p,const ModelState* state) {
         const int x3=qmul(x2,cz)-qmul(y1,sz);
         const int y3=qmul(x2,sz)+qmul(y1,cz);
         int camera=z2+150;
-        if(camera<24)camera=24;
-        projected[i].x=80+(x3*state->zoom)/camera;
-        projected[i].y=66-(y3*state->zoom)/camera;
+        int screen_x=x3,screen_y=y3;
+        if(state->preview) {
+            const int dx=x3-state->camera_x;
+            const int dy=y3-state->camera_y;
+            const int dz=z2-state->camera_z;
+            const int yaw_s=sine[wrap_angle(state->camera_yaw)];
+            const int yaw_c=sine[wrap_angle(state->camera_yaw+16)];
+            const int pitch_s=sine[wrap_angle(state->camera_pitch)];
+            const int pitch_c=sine[wrap_angle(state->camera_pitch+16)];
+            const int side=qmul(dx,yaw_c)-qmul(dz,yaw_s);
+            const int depth=qmul(dx,yaw_s)+qmul(dz,yaw_c);
+            screen_y=qmul(dy,pitch_c)-qmul(depth,pitch_s);
+            camera=qmul(depth,pitch_c)+qmul(dy,pitch_s);
+            screen_x=side;
+            if(camera<12)camera=12;
+        } else if(camera<24)camera=24;
+        projected[i].x=80+(screen_x*state->zoom)/camera;
+        projected[i].y=66-(screen_y*state->zoom)/camera;
         projected[i].z=camera;
     }
     if(state->show_wire)for(i=0;i<state->mesh.edge_count;++i) {
@@ -187,10 +203,19 @@ static void render(unsigned char* p,const ModelState* state) {
     draw_text(p,54,19,"V",145,190,219);draw_number(p,59,19,state->mesh.vertex_count,145,190,219);
     draw_text(p,76,19,"SEL",145,190,219);draw_number(p,91,19,state->mesh.selected,255,226,92);
     draw_text(p,109,19,state->mesh.axis==0u?"X":(state->mesh.axis==1u?"Y":"Z"),255,226,92);
-    draw_text(p,4,118,"1 CUBE 2 PYRA 3 OCTA",176,212,234);
-    draw_text(p,4,125,"ARROWS ROTATE Q E ROLL",176,212,234);
-    draw_text(p,4,132,"TAB VERT A D MOVE X Y Z",176,212,234);
-    draw_text(p,4,139,"S SAVE W WIREF + - ZOOM",176,212,234);
+    if(state->preview) {
+        draw_text(p,4,118,"RUN MODE  FREE CAMERA",112,232,170);
+        draw_text(p,4,125,"WASD MOVE  Q E UP DOWN",176,212,234);
+        draw_text(p,4,132,"ARROWS LOOK  +/- SPEED",176,212,234);
+        draw_text(p,4,139,"P EDIT  ESC EXIT",255,226,92);
+        put_pixel(p,79,65,255,255,255);put_pixel(p,80,65,255,255,255);
+        put_pixel(p,79,66,255,255,255);put_pixel(p,80,66,255,255,255);
+    } else {
+        draw_text(p,4,118,"1 CUBE 2 PYRA 3 OCTA",176,212,234);
+        draw_text(p,4,125,"ARROWS ROTATE Q E ROLL",176,212,234);
+        draw_text(p,4,132,"TAB VERT A D MOVE X Y Z",176,212,234);
+        draw_text(p,4,139,"P RUN S SAVE W WIREF +/- ZOOM",176,212,234);
+    }
 }
 static unsigned int append_text(char* out,unsigned int n,const char* value) {
     while(*value&&n<3000u)out[n++]=*value++;
@@ -225,7 +250,40 @@ static void save_model(const KixProgramAPI* api,const ModelState* state) {
     api->free(data);
 }
 static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* done) {
-    if(key==27){*done=1;return;}
+    if(key==27) {
+        if(state->preview){state->preview=0;api->puts("KIXMESH_EDIT_PASS\\n");return;}
+        *done=1;return;
+    }
+    if(state->preview) {
+        const int yaw_s=sine[wrap_angle(state->camera_yaw)];
+        const int yaw_c=sine[wrap_angle(state->camera_yaw+16)];
+        const int step=state->move_speed;
+        if(key=='p'||key=='P'){state->preview=0;api->puts("KIXMESH_EDIT_PASS\\n");return;}
+        if(key==KIX_KEY_LEFT)state->camera_yaw-=2;
+        else if(key==KIX_KEY_RIGHT)state->camera_yaw+=2;
+        else if(key==KIX_KEY_UP){if(state->camera_pitch<14)state->camera_pitch+=2;}
+        else if(key==KIX_KEY_DOWN){if(state->camera_pitch>-14)state->camera_pitch-=2;}
+        else if(key=='w'||key=='W'){state->camera_x+=qmul(step,yaw_s);state->camera_z+=qmul(step,yaw_c);}
+        else if(key=='s'||key=='S'){state->camera_x-=qmul(step,yaw_s);state->camera_z-=qmul(step,yaw_c);}
+        else if(key=='d'||key=='D'){state->camera_x+=qmul(step,yaw_c);state->camera_z-=qmul(step,yaw_s);}
+        else if(key=='a'||key=='A'){state->camera_x-=qmul(step,yaw_c);state->camera_z+=qmul(step,yaw_s);}
+        else if(key=='q'||key=='Q')state->camera_y+=step;
+        else if(key=='e'||key=='E')state->camera_y-=step;
+        if((key=='w'||key=='W'||key=='a'||key=='A'||key=='s'||key=='S'||key=='d'||key=='D'||key=='q'||key=='Q'||key=='e'||key=='E')&&state->camera_moves==0){
+            state->camera_moves=1;api->puts("KIXMESH_CAMERA_MOVE_PASS\\n");
+        }
+        else if(key=='+'||key=='='){if(state->move_speed<24)state->move_speed+=1;}
+        else if(key=='-'){if(state->move_speed>1)state->move_speed-=1;}
+        return;
+    }
+    if(key=='p'||key=='P') {
+        state->preview=1;
+        state->camera_x=0;state->camera_y=0;state->camera_z=-190;
+        state->camera_yaw=0;state->camera_pitch=0;state->camera_moves=0;
+        if(!state->move_speed)state->move_speed=5;
+        api->puts("KIXMESH_PREVIEW_PASS\\n");
+        return;
+    }
     if(key==KIX_KEY_LEFT)state->angle_y-=2;
     else if(key==KIX_KEY_RIGHT)state->angle_y+=2;
     else if(key==KIX_KEY_UP)state->angle_x-=2;
@@ -274,12 +332,13 @@ void _start(const KixProgramAPI* api) {
     }
     create_mesh(state,0u);
     reset_view(state);
+    state->move_speed=5;
     window=api->gui_open("KIX MESH STUDIO - 3D MODEL EDITOR");
     if(!window) {
         api->puts("KIXMESH: graphics window unavailable.\\n");
         api->free(state);api->free(pixels);return;
     }
-    api->puts("KIXMESH: 3D mesh editor ready. S saves MODEL.KXM; Escape exits.\\n");
+    api->puts("KIXMESH: editor ready. P runs the model with a free camera; S saves MODEL.KXM.\\n");
     while(!done) {
         int key;
         while((key=api->gui_poll_key(window))!=-1)

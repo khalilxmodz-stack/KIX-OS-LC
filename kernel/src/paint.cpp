@@ -1,18 +1,20 @@
 #include "paint.hpp"
 #include "console.hpp"
 #include "filesystem.hpp"
+#include "font8x8.hpp"
 
 namespace {
 const u32 CANVAS_WIDTH = 320u;
 const u32 CANVAS_HEIGHT = 180u;
-const u32 CANVAS_BYTES = CANVAS_WIDTH * CANVAS_HEIGHT * 3u;
-
-u8 canvas[CANVAS_BYTES];
-u8 undo_canvas[CANVAS_BYTES];
-u8 redo_canvas[CANVAS_BYTES];
-u32 flood_queue[CANVAS_WIDTH * CANVAS_HEIGHT];
+const u32 CANVAS_PIXELS = CANVAS_WIDTH * CANVAS_HEIGHT;
+const u32 CANVAS_BYTES = CANVAS_PIXELS * 3u;
+const u32 PNG_RAW_BYTES = (CANVAS_WIDTH * 4u + 1u) * CANVAS_HEIGHT;
+const u32 PNG_BUFFER_BYTES = 231000u;
+u8 canvas[CANVAS_BYTES], undo_canvas[CANVAS_BYTES], redo_canvas[CANVAS_BYTES];
+u8 canvas_alpha[CANVAS_PIXELS], undo_alpha[CANVAS_PIXELS], redo_alpha[CANVAS_PIXELS];
+u8 display_canvas[CANVAS_BYTES], png_raw[PNG_RAW_BYTES], png_file[PNG_BUFFER_BYTES];
+u32 flood_queue[CANVAS_PIXELS];
 u32 app_x=0,app_y=0,app_width=0,app_height=0;
-u8 bitmap_file[54u + CANVAS_BYTES];
 bool undo_available = false;
 bool redo_available = false;
 bool active = false;
@@ -27,6 +29,8 @@ u32 last_x = 0, last_y = 0;
 u32 stroke_start_x = 0, stroke_start_y = 0;
 u32 preview_left = 0, preview_top = 0, preview_right = 0, preview_bottom = 0;
 bool preview_valid = false;
+bool transparent_background = false;
+u32 text_cursor_x = 0, text_cursor_y = 0;
 char status[72];
 
 const u32 PALETTE_COUNT = 16u;
@@ -46,26 +50,11 @@ void set_status(const char* message) {
     status[i] = '\0';
 }
 
-void put_le16(u8* output, u32 offset, u16 value) {
-    output[offset] = (u8)value;
-    output[offset + 1u] = (u8)(value >> 8);
-}
-
-void put_le32(u8* output, u32 offset, u32 value) {
-    output[offset] = (u8)value;
-    output[offset + 1u] = (u8)(value >> 8);
-    output[offset + 2u] = (u8)(value >> 16);
-    output[offset + 3u] = (u8)(value >> 24);
-}
-
-void copy_canvas(u8* destination, const u8* source) {
-    for (u32 i = 0; i < CANVAS_BYTES; ++i) destination[i] = source[i];
-}
-
+void copy_canvas(u8* destination, const u8* source) { for (u32 i=0;i<CANVAS_BYTES;++i) destination[i]=source[i]; }
+void copy_alpha(u8* destination, const u8* source) { for (u32 i=0;i<CANVAS_PIXELS;++i) destination[i]=source[i]; }
 void save_undo_snapshot() {
-    copy_canvas(undo_canvas, canvas);
-    undo_available = true;
-    redo_available = false;
+    copy_canvas(undo_canvas, canvas); copy_alpha(undo_alpha, canvas_alpha);
+    undo_available = true; redo_available = false;
 }
 
 void fill_canvas(u32 rgb) {
@@ -73,17 +62,20 @@ void fill_canvas(u32 rgb) {
     const u8 g = (u8)(rgb >> 8);
     const u8 b = (u8)rgb;
     for (u32 i = 0; i < CANVAS_WIDTH * CANVAS_HEIGHT; ++i) {
-        canvas[i * 3u] = r;
-        canvas[i * 3u + 1u] = g;
-        canvas[i * 3u + 2u] = b;
+        canvas[i*3u]=r; canvas[i*3u+1u]=g; canvas[i*3u+2u]=b; canvas_alpha[i]=255u;
     }
 }
-
-void blit_dirty(u32 left, u32 top, u32 right, u32 bottom) {
-    if (right <= left || bottom <= top) return;
-    console_gui_blit_rgb24_region(canvas_x, canvas_y, canvas,
-        CANVAS_WIDTH, CANVAS_HEIGHT, left, top,
-        right - left, bottom - top, canvas_scale);
+void blit_dirty(u32 left,u32 top,u32 right,u32 bottom) {
+    if(right<=left||bottom<=top)return;
+    for(u32 y=top;y<bottom;++y)for(u32 x=left;x<right;++x){
+        const u32 pixel=y*CANVAS_WIDTH+x,offset=pixel*3u;
+        const bool transparent=transparent_background&&canvas_alpha[pixel]==0u;
+        const u8 checker=(((x>>3u)^(y>>3u))&1u)?184u:232u;
+        display_canvas[offset]=transparent?checker:canvas[offset];
+        display_canvas[offset+1u]=transparent?checker:canvas[offset+1u];
+        display_canvas[offset+2u]=transparent?checker:canvas[offset+2u];
+    }
+    console_gui_blit_rgb24_region(canvas_x,canvas_y,display_canvas,CANVAS_WIDTH,CANVAS_HEIGHT,left,top,right-left,bottom-top,canvas_scale);
 }
 
 void stamp(i32 center_x, i32 center_y, u32* min_x, u32* min_y,
@@ -100,9 +92,8 @@ void stamp(i32 center_x, i32 center_y, u32* min_x, u32* min_y,
                 py >= (i32)CANVAS_HEIGHT) continue;
             if (tool == 9u && dx * dx + dy * dy > radius * radius) continue;
             const u32 index = ((u32)py * CANVAS_WIDTH + (u32)px) * 3u;
-            canvas[index] = r;
-            canvas[index + 1u] = g;
-            canvas[index + 2u] = b;
+            canvas[index]=r; canvas[index+1u]=g; canvas[index+2u]=b;
+            canvas_alpha[(u32)py*CANVAS_WIDTH+(u32)px]=(tool==1u&&transparent_background)?0u:255u;
             if ((u32)px < *min_x) *min_x = (u32)px;
             if ((u32)py < *min_y) *min_y = (u32)py;
             if ((u32)px > *max_x) *max_x = (u32)px;
@@ -117,9 +108,8 @@ void restore_canvas_region(u32 left, u32 top, u32 right, u32 bottom) {
     for (u32 y = top; y < bottom; ++y) {
         for (u32 x = left; x < right; ++x) {
             const u32 offset = (y * CANVAS_WIDTH + x) * 3u;
-            canvas[offset] = undo_canvas[offset];
-            canvas[offset + 1u] = undo_canvas[offset + 1u];
-            canvas[offset + 2u] = undo_canvas[offset + 2u];
+            canvas[offset]=undo_canvas[offset]; canvas[offset+1u]=undo_canvas[offset+1u]; canvas[offset+2u]=undo_canvas[offset+2u];
+            canvas_alpha[y*CANVAS_WIDTH+x]=undo_alpha[y*CANVAS_WIDTH+x];
         }
     }
 }
@@ -190,7 +180,7 @@ void draw_preview_shape(u32 end_x, u32 end_y) {
         for(u32 yy=new_top_base;yy<=new_bottom_base;++yy)
             for(u32 xx=new_left_base;xx<=new_right_base;++xx){
                 const u32 offset=(yy*CANVAS_WIDTH+xx)*3u;
-                canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;
+                canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;canvas_alpha[(u32)yy*CANVAS_WIDTH+(u32)xx]=255u;
             }
         blit_dirty(new_left_base,new_top_base,new_right_base+1u,new_bottom_base+1u);
     } else if (tool == 8u) {
@@ -203,6 +193,7 @@ void draw_preview_shape(u32 end_x, u32 end_y) {
         if(rx==0&&ry==0){
             const u32 offset=(new_top_base*CANVAS_WIDTH+new_left_base)*3u;
             canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;
+            canvas_alpha[new_top_base*CANVAS_WIDTH+new_left_base]=255u;
         }else{
             for(i32 yy=(i32)new_top_base;yy<=(i32)new_bottom_base;++yy)
                 for(i32 xx=(i32)new_left_base;xx<=(i32)new_right_base;++xx){
@@ -211,6 +202,7 @@ void draw_preview_shape(u32 end_x, u32 end_y) {
                     if(nx*nx+ny*ny>268435456)continue;
                     const u32 offset=((u32)yy*CANVAS_WIDTH+(u32)xx)*3u;
                     canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;
+                    canvas_alpha[(u32)yy*CANVAS_WIDTH+(u32)xx]=255u;
                 }
         }
         blit_dirty(new_left_base,new_top_base,new_right_base+1u,new_bottom_base+1u);
@@ -243,32 +235,50 @@ void draw_preview_shape(u32 end_x, u32 end_y) {
     preview_valid = true;
 }
 
-bool save_bitmap() {
-    const u32 row_bytes = CANVAS_WIDTH * 3u;
-    const u32 file_size = 54u + row_bytes * CANVAS_HEIGHT;
-    for (u32 i = 0; i < sizeof(bitmap_file); ++i) bitmap_file[i] = 0;
-    bitmap_file[0] = 'B';
-    bitmap_file[1] = 'M';
-    put_le32(bitmap_file, 2u, file_size);
-    put_le32(bitmap_file, 10u, 54u);
-    put_le32(bitmap_file, 14u, 40u);
-    put_le32(bitmap_file, 18u, CANVAS_WIDTH);
-    put_le32(bitmap_file, 22u, CANVAS_HEIGHT);
-    put_le16(bitmap_file, 26u, 1u);
-    put_le16(bitmap_file, 28u, 24u);
-    put_le32(bitmap_file, 34u, row_bytes * CANVAS_HEIGHT);
-
-    u32 out = 54u;
-    for (u32 row = 0; row < CANVAS_HEIGHT; ++row) {
-        const u32 source_y = CANVAS_HEIGHT - 1u - row;
-        for (u32 x = 0; x < CANVAS_WIDTH; ++x) {
-            const u32 index = (source_y * CANVAS_WIDTH + x) * 3u;
-            bitmap_file[out++] = canvas[index + 2u];
-            bitmap_file[out++] = canvas[index + 1u];
-            bitmap_file[out++] = canvas[index];
+void png_be32(u8* p,u32 v){p[0]=(u8)(v>>24);p[1]=(u8)(v>>16);p[2]=(u8)(v>>8);p[3]=(u8)v;}
+u32 png_crc32(const u8* p,u32 n){
+    u32 crc=0xFFFFFFFFu;
+    for(u32 i=0;i<n;++i){crc^=p[i];for(u32 bit=0;bit<8u;++bit)crc=(crc>>1u)^(0xEDB88320u&(0u-(crc&1u)));}
+    return crc^0xFFFFFFFFu;
+}
+void png_chunk(u32* out,const char type[4],const u8* data,u32 length){
+    const u32 start=*out;u32 at=start;png_be32(png_file+at,length);at+=4u;
+    for(u32 i=0;i<4u;++i)png_file[at++]=(u8)type[i];
+    for(u32 i=0;i<length;++i)png_file[at++]=data[i];
+    png_be32(png_file+at,png_crc32(png_file+start+4u,length+4u));*out=at+4u;
+}
+bool save_png(){
+    for(u32 y=0;y<CANVAS_HEIGHT;++y){
+        u32 o=y*(CANVAS_WIDTH*4u+1u);png_raw[o++]=0u;
+        for(u32 x=0;x<CANVAS_WIDTH;++x){
+            const u32 p=y*CANVAS_WIDTH+x,s=p*3u;
+            png_raw[o++]=canvas[s];png_raw[o++]=canvas[s+1u];png_raw[o++]=canvas[s+2u];
+            png_raw[o++]=transparent_background?canvas_alpha[p]:255u;
         }
     }
-    return filesystem_write_file("ART.BMP", (const char*)bitmap_file, file_size);
+    const u8 sig[8]={137u,80u,78u,71u,13u,10u,26u,10u};for(u32 i=0;i<8u;++i)png_file[i]=sig[i];
+    u32 out=8u;u8 ihdr[13]={0};ihdr[3]=64u;ihdr[7]=180u;ihdr[8]=8u;ihdr[9]=6u;
+    png_chunk(&out,"IHDR",ihdr,13u);
+    const u32 idat=out;out+=8u;const u32 compressed=out;
+    png_file[out++]=0x78u;png_file[out++]=0x01u;
+    u32 pos=0u;
+    while(pos<PNG_RAW_BYTES){
+        u32 n=PNG_RAW_BYTES-pos;if(n>65535u)n=65535u;
+        png_file[out++]=(pos+n==PNG_RAW_BYTES)?1u:0u;
+        png_file[out++]=(u8)n;png_file[out++]=(u8)(n>>8);
+        const u32 inv=(~n)&0xFFFFu;png_file[out++]=(u8)inv;png_file[out++]=(u8)(inv>>8);
+        for(u32 i=0;i<n;++i)png_file[out++]=png_raw[pos+i];
+        pos+=n;
+    }
+    u32 adler_a=1u,adler_b=0u;
+    for(u32 i=0;i<PNG_RAW_BYTES;++i){adler_a=(adler_a+png_raw[i])%65521u;adler_b=(adler_b+adler_a)%65521u;}
+    png_be32(png_file+out,(adler_b<<16u)|adler_a);out+=4u;
+    const u32 compressed_length=out-compressed;png_be32(png_file+idat,compressed_length);
+    png_file[idat+4u]='I';png_file[idat+5u]='D';png_file[idat+6u]='A';png_file[idat+7u]='T';
+    png_be32(png_file+out,png_crc32(png_file+idat+4u,compressed_length+4u));out+=4u;
+    png_chunk(&out,"IEND",0,0u);
+    if(out>sizeof(png_file))return false;
+    return filesystem_write_file("ART.PNG",(const char*)png_file,out);
 }
 
 bool inside_canvas(u32 x, u32 y) {
@@ -282,6 +292,7 @@ bool inside_canvas(u32 x, u32 y) {
 void flood_fill(u32 start_x,u32 start_y) {
     const u32 start=(start_y*CANVAS_WIDTH+start_x)*3u;
     const u8 target_r=canvas[start],target_g=canvas[start+1u],target_b=canvas[start+2u];
+    const u8 target_alpha=canvas_alpha[start_y*CANVAS_WIDTH+start_x];
     const u32 rgb=palette[selected_color];
     const u8 replacement_r=(u8)(rgb>>16),replacement_g=(u8)(rgb>>8),replacement_b=(u8)rgb;
     if(target_r==replacement_r&&target_g==replacement_g&&target_b==replacement_b){
@@ -290,7 +301,7 @@ void flood_fill(u32 start_x,u32 start_y) {
     }
     u32 head=0,tail=0;
     const u32 first=start_y*CANVAS_WIDTH+start_x;
-    canvas[start]=replacement_r;canvas[start+1u]=replacement_g;canvas[start+2u]=replacement_b;
+    canvas[start]=replacement_r;canvas[start+1u]=replacement_g;canvas[start+2u]=replacement_b;canvas_alpha[first]=255u;
     flood_queue[tail++]=first;
     while(head<tail){
         const u32 index=flood_queue[head++];
@@ -305,10 +316,9 @@ void flood_fill(u32 start_x,u32 start_y) {
             const u32 next=neighbors[n];
             if(next==index)continue;
             const u32 offset=next*3u;
-            if(canvas[offset]!=target_r||canvas[offset+1u]!=target_g||
-               canvas[offset+2u]!=target_b)continue;
-            canvas[offset]=replacement_r;canvas[offset+1u]=replacement_g;canvas[offset+2u]=replacement_b;
-            if(tail<CANVAS_WIDTH*CANVAS_HEIGHT)flood_queue[tail++]=next;
+            if(canvas[offset]!=target_r||canvas[offset+1u]!=target_g||canvas[offset+2u]!=target_b||canvas_alpha[next]!=target_alpha)continue;
+            canvas[offset]=replacement_r;canvas[offset+1u]=replacement_g;canvas[offset+2u]=replacement_b;canvas_alpha[next]=255u;
+            if(tail<CANVAS_PIXELS)flood_queue[tail++]=next;
         }
     }
     set_status("Connected area filled.");
@@ -323,6 +333,7 @@ void paint_transform(u32 mode) {
             const u32 a=(y*CANVAS_WIDTH+x)*3u;
             const u32 b=(y*CANVAS_WIDTH+(CANVAS_WIDTH-1u-x))*3u;
             for(u32 c=0;c<3u;++c){const u8 t=canvas[a+c];canvas[a+c]=canvas[b+c];canvas[b+c]=t;}
+            {const u32 p1=y*CANVAS_WIDTH+x,p2=(mode==0u)?(y*CANVAS_WIDTH+(CANVAS_WIDTH-1u-x)):((CANVAS_HEIGHT-1u-y)*CANVAS_WIDTH+x);const u8 t=canvas_alpha[p1];canvas_alpha[p1]=canvas_alpha[p2];canvas_alpha[p2]=t;}
         }
     } else if (mode == 1u) {
         for (u32 y=0;y<CANVAS_HEIGHT/2u;++y) for (u32 x=0;x<CANVAS_WIDTH;++x) {
@@ -353,14 +364,15 @@ bool paint_app_open() {
     preview_valid = false;
     canvas_x = canvas_y = 0;
     canvas_scale = 1u;
-    set_status("New canvas. Ctrl+S saves ART.BMP.");
+    transparent_background=false;text_cursor_x=text_cursor_y=0u;
+    set_status("New canvas. Ctrl+S saves ART.PNG.");
     return true;
 }
 
 bool paint_app_import_rgb24(const u8* rgb,u32 width,u32 height) {
     if(!active||!rgb||!width||!height||width>512u||height>512u)return false;
     save_undo_snapshot();
-    fill_canvas(0xFFFFFFu);
+    fill_canvas(0xFFFFFFu);transparent_background=false;
     u32 target_width=CANVAS_WIDTH,target_height=CANVAS_HEIGHT;
     if(width*CANVAS_HEIGHT>height*CANVAS_WIDTH)
         target_height=(height*CANVAS_WIDTH)/width;
@@ -376,13 +388,12 @@ bool paint_app_import_rgb24(const u8* rgb,u32 width,u32 height) {
             const u32 source_x=(x*width)/target_width;
             const u32 source=(source_y*width+source_x)*3u;
             const u32 target=((origin_y+y)*CANVAS_WIDTH+origin_x+x)*3u;
-            canvas[target]=rgb[source];
-            canvas[target+1u]=rgb[source+1u];
-            canvas[target+2u]=rgb[source+2u];
+            canvas[target]=rgb[source];canvas[target+1u]=rgb[source+1u];canvas[target+2u]=rgb[source+2u];
+            canvas_alpha[(origin_y+y)*CANVAS_WIDTH+origin_x+x]=255u;
         }
     }
     drawing=false;preview_valid=false;
-    set_status("PNG imported. Ctrl+S saves ART.BMP; U restores old canvas.");
+    set_status("PNG imported. Ctrl+S saves ART.PNG; U restores old canvas.");
     blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);
     return true;
 }
@@ -412,10 +423,10 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
         tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" :
         tool == 4u ? "FILL BUCKET" : tool == 5u ? "ELLIPSE" :
         tool == 6u ? "COLOR PICKER" : tool == 7u ? "FILLED RECT" :
-        tool == 8u ? "FILLED ELLIPSE" : tool == 9u ? "ROUND BRUSH" : "BRUSH";
+        tool == 8u ? "FILLED ELLIPSE" : tool == 9u ? "ROUND BRUSH" : tool == 10u ? "TEXT" : "BRUSH";
     console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
     console_gui_draw_text(x + 105u, y + 5u,
-        "B Brush Q Round E Erase L Line R Rect T Fill O Oval G Filled I Pick H/V Flip N Invert", 0xA9C7D9u);
+        "M Text A Alpha  Ctrl+S PNG  B Brush Q Round E Erase L Line R Rect F Fill O Oval", 0xA9C7D9u);
 
     for (u32 i = 0; i < PALETTE_COUNT; ++i) {
         const u32 row = i / 8u;
@@ -431,8 +442,7 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
 
     console_gui_fill_rect(canvas_x - 3u, canvas_y - 3u,
         display_width + 6u, display_height + 6u, 0xC4D3DEu);
-    console_gui_blit_rgb24_scaled(canvas_x, canvas_y, display_width,
-        display_height, canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
+    blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);
 
     const u32 footer_y = y + height - 19u;
     console_gui_fill_rect(x, footer_y, width, 19u, 0x132E45u);
@@ -442,8 +452,34 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
 bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     if (!active) return false;
     bool handled = true;
+    if(tool==10u&&key>=32&&key<=126){
+        save_undo_snapshot();const u32 glyph=(u32)(u8)key,rgb=palette[selected_color];
+        for(u32 row=0;row<8u;++row)for(u32 col=0;col<8u;++col){
+            if(!(kix_font8x8[glyph][row]&(1u<<col)))continue;
+            const u32 px=text_cursor_x+col,py=text_cursor_y+row;if(px>=CANVAS_WIDTH||py>=CANVAS_HEIGHT)continue;
+            const u32 offset=(py*CANVAS_WIDTH+px)*3u;
+            canvas[offset]=(u8)(rgb>>16);canvas[offset+1u]=(u8)(rgb>>8);canvas[offset+2u]=(u8)rgb;canvas_alpha[py*CANVAS_WIDTH+px]=255u;
+        }
+        text_cursor_x+=8u;if(text_cursor_x+8u>=CANVAS_WIDTH){text_cursor_x=0u;text_cursor_y+=10u;}
+        if(text_cursor_y+8u>=CANVAS_HEIGHT)text_cursor_y=0u;
+        set_status("Text added. Choose a palette color to leave Text mode.");blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);paint_app_draw(x,y,width,height);return true;
+    }
+    if(tool==10u&&(key==10||key==13)){text_cursor_x=0u;text_cursor_y+=10u;if(text_cursor_y+8u>=CANVAS_HEIGHT)text_cursor_y=0u;return true;}
     if (key == 19 || key == 's' || key == 'S') {
-        set_status(save_bitmap() ? "Saved ART.BMP to FAT32." : "Save failed: check FAT32 space.");
+        const bool saved=save_png();
+        set_status(saved ? "Saved ART.PNG (RGBA) to FAT32." : "PNG save failed: check FAT32 space.");
+        if(saved)console_write_line("KIXPAINT_PNG_SAVE_PASS");
+    } else if(key=='a'||key=='A'){
+        save_undo_snapshot();transparent_background=!transparent_background;
+        for(u32 i=0;i<CANVAS_PIXELS;++i){
+            if(!transparent_background)canvas_alpha[i]=255u;
+            else if(canvas[i*3u]==255u&&canvas[i*3u+1u]==255u&&canvas[i*3u+2u]==255u)canvas_alpha[i]=0u;
+        }
+        set_status(transparent_background?"Transparent checkerboard enabled; PNG keeps alpha.":"Opaque white background restored.");
+        if(transparent_background)console_write_line("KIXPAINT_ALPHA_PASS");
+    } else if(key=='m'||key=='M'){
+        tool=10u;text_cursor_x=8u;text_cursor_y=8u;set_status("Text tool: click canvas, then type. Pick a palette color to exit.");
+        console_write_line("KIXPAINT_TEXT_TOOL_PASS");
     } else if (key == 'b' || key == 'B') {
         tool = 0u;
         set_status("Brush selected.");
@@ -488,8 +524,8 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
         set_status("Brush size increased.");
     } else if (key == 'u' || key == 'U' || key == 26) {
         if (undo_available) {
-            copy_canvas(redo_canvas, canvas);
-            copy_canvas(canvas, undo_canvas);
+            copy_canvas(redo_canvas, canvas);copy_alpha(redo_alpha,canvas_alpha);
+            copy_canvas(canvas, undo_canvas);copy_alpha(canvas_alpha,undo_alpha);
             undo_available = false;
             redo_available = true;
             set_status("Undo complete. Ctrl+Y can redo.");
@@ -498,8 +534,8 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
         }
     } else if (key == 'y' || key == 'Y' || key == 25) {
         if (redo_available) {
-            copy_canvas(undo_canvas, canvas);
-            copy_canvas(canvas, redo_canvas);
+            copy_canvas(undo_canvas, canvas);copy_alpha(undo_alpha,canvas_alpha);
+            copy_canvas(canvas, redo_canvas);copy_alpha(canvas_alpha,redo_alpha);
             undo_available = true;
             redo_available = false;
             set_status("Redo complete.");
@@ -552,7 +588,8 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
             stroke_start_x = px;
             stroke_start_y = py;
             preview_valid = false;
-            if(tool==6u){
+            if(tool==10u){text_cursor_x=px;text_cursor_y=py;set_status("Text cursor placed. Type; palette click exits Text mode.");}
+            else if(tool==6u){
                 const u32 offset=(py*CANVAS_WIDTH+px)*3u;
                 const i32 cr=canvas[offset],cg=canvas[offset+1u],cb=canvas[offset+2u];
                 u32 best=0;u32 best_distance=0xFFFFFFFFu;
