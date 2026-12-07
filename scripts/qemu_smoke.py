@@ -341,6 +341,8 @@ if not wait_for("KIXSOUND_RING3_READY", 8):
 send_key("t")
 if not wait_for("KIXSOUND_TONE_PASS", 6):
     raise SystemExit("QEMU Sound Player test: bounded PC-speaker syscall failed\\n" + log_text()[-7000:])
+if not wait_for("KIXSOUND_TONE_DONE", 6):
+    raise SystemExit("QEMU Sound Player test: tone did not finish before the next input\\n" + log_text()[-7000:])
 send_key("6")
 if not wait_for("KIXSOUND_EFFECT_PASS", 6):
     raise SystemExit("QEMU Sound Player test: shared sound effects failed\\n" + log_text()[-7000:])
