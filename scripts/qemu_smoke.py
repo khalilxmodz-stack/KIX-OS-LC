@@ -208,6 +208,9 @@ type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU 3D test: user-owned 3D window was not released\\n" + log_text()[-7000:])
 
+type_command("ls")
+if not wait_for("GAMEBOY.GB", 5):
+    raise SystemExit("QEMU Game Boy test: GAMEBOY.GB is missing from the mounted FAT32 root\\n" + log_text()[-7000:])
 prompt_before_gb = count_marker("KIX:/>")
 type_command("run kixboy.kx")
 if not wait_for("KIXBOY: loaded GAMEBOY.GB", 8):

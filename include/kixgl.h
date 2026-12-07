@@ -126,7 +126,7 @@ static void glEnd(void){
 }
 static int glFlush(void){
  KixGLContext* c=&kixgl_context;if(!c->ready)return 0;
- if(!c->api->gui_blit(c->window,c->color,(unsigned int)c->width,(unsigned int)c->height))return 0;
+ if(c->api->gui_blit(c->window,c->color,(unsigned int)c->width,(unsigned int)c->height)!=0)return 0;
  ++c->frames;if(c->api->sleep)c->api->sleep(1u);
  return 1;
 }
