@@ -164,3 +164,5 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img and the compile
 KIX OS is designed for older and low-resource computers: small core, fast startup, terminal-first workflow, open internals and extensible tools. User applications should move into Ring 3 with explicit, bounded system services; privileged hardware and core services stay in Ring 0. New features should preserve the offline-first and lightweight goals.
 
 **Made by khalilxmodz™**
+
+<!-- CI rebuild trigger: KIXGL DevGames + KGL + shared audio + DOS compatibility. -->
