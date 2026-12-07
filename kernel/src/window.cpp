@@ -78,6 +78,8 @@ u32 resize_start_height = 0;
 i32 drag_offset_x = 0;
 i32 drag_offset_y = 0;
 u8 previous_buttons = 0;
+u32 last_mouse_x = 0xFFFFFFFFu, last_mouse_y = 0xFFFFFFFFu;
+u8 last_mouse_buttons = 0u;
 
 void copy_text(char* destination, u32 capacity, const char* source) {
     if (!destination || !capacity) return;
@@ -1302,6 +1304,9 @@ bool window_region_covered(u32 x, u32 y, u32 width, u32 height) {
 }
 
 bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
+    last_mouse_x = mouse_x;
+    last_mouse_y = mouse_y;
+    last_mouse_buttons = buttons;
     (void)dx;
     (void)dy;
     const bool pressed = (buttons & 1u) != 0;
@@ -1775,6 +1780,26 @@ bool window_user_push_key(u32 owner, int key) {
         window.user_keys[tail] = key;
         ++window.user_key_count;
         return true;
+    }
+    return false;
+}
+
+bool window_user_poll_mouse(u32 owner,u32* x,u32* y,u32* buttons) {
+    if(!owner||!x||!y||!buttons||!window_user_is_focused(owner))return false;
+    for(u32 i=0;i<window_count;++i){
+        const Window& window=windows[i];
+        if(window.application!=APP_USER||window.user_owner!=owner||window.minimized)continue;
+        const u32 content_width=window.width>28u?window.width-28u:0u;
+        const u32 content_height=window.height>54u?window.height-54u:0u;
+        u32 sx=content_width/USER_SURFACE_WIDTH,sy=content_height/USER_SURFACE_HEIGHT;
+        u32 scale=sx<sy?sx:sy;if(!scale)scale=1u;if(scale>3u)scale=3u;
+        const u32 out_width=USER_SURFACE_WIDTH*scale,out_height=USER_SURFACE_HEIGHT*scale;
+        const u32 out_x=content_width>out_width?window.x+14u+(content_width-out_width)/2u:window.x+14u;
+        const u32 out_y=content_height>out_height?window.y+41u+(content_height-out_height)/2u:window.y+41u;
+        if(last_mouse_x>=out_x&&last_mouse_y>=out_y&&last_mouse_x<out_x+out_width&&last_mouse_y<out_y+out_height){
+            *x=(last_mouse_x-out_x)/scale;*y=(last_mouse_y-out_y)/scale;
+        }else{*x=0xFFFFFFFFu;*y=0xFFFFFFFFu;}
+        *buttons=(u32)last_mouse_buttons;return true;
     }
     return false;
 }
