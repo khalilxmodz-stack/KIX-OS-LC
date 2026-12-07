@@ -17,6 +17,9 @@ namespace {
     char status_message[80];
     bool gui_active = false;
     bool assembly_mode = false;
+    bool search_mode = false;
+    char search_query[48];
+    u32 search_length = 0;
     bool gui_quit_pending = false;
     bool gui_draw_valid = false;
     bool gui_layout_dirty = false;
@@ -110,6 +113,16 @@ namespace {
             if ((document[i] == ';' || document[i] == '#') && position >= i)
                 return 0x78C98Du;
         }
+        bool quoted = false;
+        char quote = 0;
+        for (u32 i = start_line; i <= position; ++i) {
+            if ((document[i] == '"' || document[i] == '\'') &&
+                (i == start_line || document[i - 1u] != '\\')) {
+                if (!quoted) { quoted = true; quote = document[i]; }
+                else if (document[i] == quote) quoted = false;
+            }
+        }
+        if (quoted) return 0x9EDB9Bu;
         if (!assembly_word_char(document[position])) return 0xBBD9EBu;
         u32 token_start = position;
         u32 token_end = position + 1u;
@@ -125,7 +138,11 @@ namespace {
             "eax","ebx","ecx","edx","esi","edi","esp","ebp",
             "ax","bx","cx","dx","si","di","sp","bp",
             "al","ah","bl","bh","cl","ch","dl","dh",
-            "cs","ds","es","ss","fs","gs","eip","eflags"
+            "cs","ds","es","ss","fs","gs","eip","eflags",
+            "cr0","cr2","cr3","cr4","dr0","dr1","dr2","dr3","dr6","dr7",
+            "mm0","mm1","mm2","mm3","mm4","mm5","mm6","mm7",
+            "xmm0","xmm1","xmm2","xmm3","xmm4","xmm5","xmm6","xmm7",
+            "st0","st1","st2","st3","st4","st5","st6","st7"
         };
         static const char* instructions[] = {
             "mov","movzx","movsx","lea","add","adc","sub","sbb",
@@ -134,13 +151,74 @@ namespace {
             "jmp","je","jne","jz","jnz","ja","jae","jb","jbe",
             "jg","jge","jl","jle","call","ret","push","pop",
             "pusha","popa","int","iret","nop","hlt","cli","sti",
-            "rep","repe","repne","movsb","stosb","lodsb"
+            "rep","repe","repne","movsb","stosb","lodsb","scasb","cmpsb",
+            "pushad","popad","enter","leave","loop","loopz","loopnz",
+            "seta","setae","setb","setbe","sete","setne","setg","setge","setl","setle",
+            "cmova","cmovae","cmovb","cmovbe","cmove","cmovne","cmovg","cmovge","cmovl","cmovle",
+            "bswap","bsf","bsr","bt","btc","btr","bts","shld","shrd",
+            "cpuid","rdtsc","invlpg","sysenter","sysexit","pause",
+            "movd","movq","movaps","movups","movdqa","movdqu","addps","subps",
+            "mulps","divps","pxor","pand","por","emms","finit","fld","fstp"
         };
         for (u32 i = 0; i < sizeof(registers) / sizeof(registers[0]); ++i)
             if (assembly_token_is(token_start, token_end, registers[i])) return 0xE7B36Au;
         for (u32 i = 0; i < sizeof(instructions) / sizeof(instructions[0]); ++i)
             if (assembly_token_is(token_start, token_end, instructions[i])) return 0x77DFFFu;
+        static const char* directives[] = {
+            ".intel_syntax",".att_syntax",".code32",".code16",".section",".text",".data",".bss",
+            ".global",".globl",".extern",".equ",".set",".byte",".word",".long",".quad",
+            ".ascii",".asciz",".string",".zero",".space",".align",".balign",".type",".size",
+            ".macro",".endm",".include",".ifdef",".ifndef",".if",".else",".endif",".rept",".endr"
+        };
+        for (u32 i = 0; i < sizeof(directives) / sizeof(directives[0]); ++i)
+            if (assembly_token_is(token_start, token_end, directives[i])) return 0xC5A4FFu;
         return 0xBBD9EBu;
+    }
+
+    bool search_match_at(u32 position) {
+        if (!search_length || position + search_length > document_length) return false;
+        for (u32 i = 0; i < search_length; ++i) {
+            char a = document[position + i], b = search_query[i];
+            if (a >= 'A' && a <= 'Z') a = (char)(a + ('a' - 'A'));
+            if (b >= 'A' && b <= 'Z') b = (char)(b + ('a' - 'A'));
+            if (a != b) return false;
+        }
+        return true;
+    }
+
+    void update_search_status() {
+        u32 i = 0;
+        const char prefix[] = "Find: ";
+        while (prefix[i] && i + 1u < sizeof(status_message)) {
+            status_message[i] = prefix[i];
+            ++i;
+        }
+        for (u32 n = 0; n < search_length && i + 1u < sizeof(status_message); ++n)
+            status_message[i++] = search_query[n];
+        status_message[i] = '\0';
+    }
+
+    void search_next() {
+        if (!search_length || search_length > document_length) {
+            set_status("Search text is empty or not present.");
+            return;
+        }
+        u32 begin = cursor < document_length ? cursor + 1u : 0u;
+        for (u32 pass = 0; pass < 2u; ++pass) {
+            const u32 first = pass == 0u ? begin : 0u;
+            const u32 last = pass == 0u ? document_length - search_length : begin;
+            for (u32 i = first; i <= last; ++i) {
+                if (search_match_at(i)) {
+                    cursor = i;
+                    search_mode = false;
+                    gui_layout_dirty = true;
+                    set_status("Search match found. Ctrl+F finds the next match.");
+                    return;
+                }
+            }
+        }
+        search_mode = false;
+        set_status("No further match found.");
     }
 
     void format_line_number(u32 value, char* output, u32 capacity) {
@@ -414,6 +492,9 @@ bool editor_gui_open(const char* filename) {
     gui_draw_valid = false;
     gui_layout_dirty = false;
     gui_drawn_modified = false;
+    search_mode = false;
+    search_length = 0;
+    search_query[0] = '\0';
     gui_active = true;
     return true;
 }
@@ -444,8 +525,9 @@ namespace {
         }
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
+            const u32 colour = search_match_at(index) ? 0xFFE18Au : assembly_token_color(index);
             console_gui_draw_char(x + text_offset + column * 8u, line_y,
-                document[index], assembly_token_color(index));
+                document[index], colour);
             ++index;
             ++column;
         }
@@ -590,6 +672,27 @@ void editor_gui_key(int key) {
         (void)editor_gui_request_close();
         return;
     }
+    if (key == 6) {
+        search_mode = true;
+        update_search_status();
+        return;
+    }
+    if (search_mode) {
+        if (key == 27) {
+            search_mode = false;
+            set_status("Search cancelled.");
+        } else if (key == '\b') {
+            if (search_length) search_query[--search_length] = '\0';
+            update_search_status();
+        } else if (key == '\n') {
+            search_next();
+        } else if (key >= 32 && key <= 126 && search_length + 1u < sizeof(search_query)) {
+            search_query[search_length++] = (char)key;
+            search_query[search_length] = '\0';
+            update_search_status();
+        }
+        return;
+    }
 
     gui_quit_pending = false;
     if (key == '\n' ||
@@ -656,6 +759,7 @@ bool editor_gui_request_close() {
 void editor_gui_close() {
     gui_active = false;
     assembly_mode = false;
+    search_mode = false;
     gui_quit_pending = false;
     gui_draw_valid = false;
     gui_layout_dirty = false;
