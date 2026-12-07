@@ -7,7 +7,7 @@
 #define GB_RGB_BYTES (GB_WIDTH * GB_HEIGHT * 3u)
 
 typedef struct GameBoy {
-    unsigned char rom[GB_ROM_MAX];
+    unsigned char rom[GB_ROM_MAX+1u];
     unsigned char vram[8192];
     unsigned char wram[8192];
     unsigned char eram[8192];
@@ -419,7 +419,7 @@ static void reset_cpu(GameBoy* g) {
 }
 static int load_rom(GameBoy* g,const KixProgramAPI* api) {
     unsigned int size=0;
-    if(api->file_read&&api->file_read("GAMEBOY.GB",g->rom,GB_ROM_MAX,&size)==0&&size>=0x150u) {
+    if(api->file_read&&api->file_read("GAMEBOY.GB",g->rom,sizeof(g->rom),&size)==0&&size>=0x150u&&size<=GB_ROM_MAX) {
         const unsigned int cart=g->rom[0x147u];
         if(cart==0u) {
             g->rom_size=size>GB_ROM_MAX?GB_ROM_MAX:size;
@@ -492,6 +492,7 @@ void _start(const KixProgramAPI* api) {
             api->puts("KIXBOY_CPU_UNSUPPORTED_OPCODE\n");
             break;
         }
+        gb->frame_count=frame+1u;
         gb->io[15]=(unsigned char)(gb->io[15]|1u);
         render_ppu(gb);
         if(api->gui_blit(window,gb->pixels,GB_WIDTH,GB_HEIGHT)!=0) break;
