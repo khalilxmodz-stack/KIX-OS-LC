@@ -63,6 +63,7 @@ void _start(const KixProgramAPI* api){
    if(api->speaker_tone(880u,8u)==0){api->puts("KIXSOUND_TONE_PASS\n");unsigned int start=api->get_ticks();
     while((unsigned int)(api->get_ticks()-start)<8u){int stop=api->gui_poll_key(win);if(stop==27){done=1;break;}if(stop=='s'||stop=='S')break;api->sleep(1u);}
     (void)api->speaker_tone(0u,0u);
+    api->puts("KIXSOUND_TONE_DONE\\n");
    }draw("TEST TONE FINISHED");(void)api->gui_blit(win,frame,W,H);
   }else if(key>='1'&&key<='7'){
    if(kixaudio_play_effect(api,(unsigned int)(key-'0'))==0)api->puts("KIXSOUND_EFFECT_PASS\n");
