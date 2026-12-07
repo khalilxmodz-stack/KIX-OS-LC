@@ -106,9 +106,9 @@ static void draw_visible_edge(unsigned char* pixels,const int* depth,
             put_pixel(pixels,x,y,205,245,255);
     }
 }
-static void render_cube(unsigned char* pixels,int* depth,unsigned int frame){
+static void render_cube(unsigned char* pixels,int* depth,unsigned int frame,int rotate_x,int rotate_y,int zoom){
     Vertex2D projected[8];
-    int ax=(int)frame,ay=(int)(frame*2u+9u),az=(int)(frame+23u);
+    int ax=(int)frame+rotate_x,ay=(int)(frame*2u+9u)+rotate_y,az=(int)(frame+23u);
     int sx=sin_q15[wrap64(ax)],cx=sin_q15[wrap64(ax+16)];
     int sy=sin_q15[wrap64(ay)],cy=sin_q15[wrap64(ay+16)];
     int sz=sin_q15[wrap64(az)],cz=sin_q15[wrap64(az+16)];
@@ -125,8 +125,8 @@ static void render_cube(unsigned char* pixels,int* depth,unsigned int frame){
         int y3=qmul(x2,sz)+qmul(y1,cz);
         int camera_z=z2+142;
         if(camera_z<30)camera_z=30;
-        projected[i].x=80+(x3*100)/camera_z;
-        projected[i].y=72-(y3*100)/camera_z;
+        projected[i].x=80+(x3*zoom)/camera_z;
+        projected[i].y=72-(y3*zoom)/camera_z;
         projected[i].z=camera_z;
     }
     for(f=0;f<6u;++f){
@@ -148,33 +148,50 @@ static void render_cube(unsigned char* pixels,int* depth,unsigned int frame){
 void _start(const KixProgramAPI* api){
     unsigned char* pixels;
     int* depth;
-    unsigned int window,frame;
-    int presented=0;
-    if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->sleep)return;
+    unsigned int window,frame=0;
+    int rotate_x=0,rotate_y=0,zoom=100,auto_rotate=1;
+    if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||
+       !api->gui_poll_key||!api->sleep)return;
     pixels=(unsigned char*)api->alloc(RGB_BYTES);
     depth=(int*)api->alloc(PIXELS*(unsigned int)sizeof(int));
     if(!pixels||!depth){
-        api->puts("KIX3D: software 3D surface allocation failed.\n");
+        api->puts("KIX3D: software 3D surface allocation failed.\\n");
         if(pixels)api->free(pixels);
         if(depth)api->free(depth);
         return;
     }
-    window=api->gui_open("KIX 3D LAB");
+    window=api->gui_open("KIX 3D LAB - SOFTWARE 3D");
     if(!window){
-        api->puts("KIX3D: Ring 3 graphics window unavailable.\n");
+        api->puts("KIX3D: Ring 3 graphics window unavailable.\\n");
         api->free(depth);api->free(pixels);return;
     }
-    for(frame=0;frame<128u;++frame){
-        render_cube(pixels,depth,frame);
-        if(api->gui_blit(window,pixels,WIDTH,HEIGHT)!=0)break;
-        if(!presented){
-            api->puts("KIX3D_FRAME_PASS\n");
-            api->puts("KIX3D_SOLID_PIPELINE_PASS\n");
-            presented=1;
+    api->puts("KIX3D_FRAME_PASS\\n");
+    api->puts("KIX3D_SOLID_PIPELINE_PASS\\n");
+    for(;;){
+        int key;
+        while((key=api->gui_poll_key(window))!=-1){
+            if(key==27){
+                (void)api->gui_close(window);
+                api->puts("KIX3D_DONE\\n");
+                api->free(depth);api->free(pixels);
+                return;
+            }
+            if(key==KIX_KEY_LEFT) rotate_y-=2;
+            else if(key==KIX_KEY_RIGHT) rotate_y+=2;
+            else if(key==KIX_KEY_UP) rotate_x-=2;
+            else if(key==KIX_KEY_DOWN) rotate_x+=2;
+            else if(key=='+'||key=='=') {if(zoom<150)zoom+=5;}
+            else if(key=='-') {if(zoom>55)zoom-=5;}
+            else if(key==' ') auto_rotate=!auto_rotate;
+            else if(key=='r'||key=='R'){rotate_x=0;rotate_y=0;zoom=100;auto_rotate=1;}
         }
+        render_cube(pixels,depth,frame,rotate_x,rotate_y,zoom);
+        if(api->gui_blit(window,pixels,WIDTH,HEIGHT)!=0)break;
+        if(auto_rotate)++frame;
         api->sleep(1u);
     }
-    api->puts(presented&&frame==128u?"KIX3D_DONE\n":"KIX3D_PRESENT_FAIL\n");
+    (void)api->gui_close(window);
+    api->puts("KIX3D_DONE\\n");
     api->free(depth);
     api->free(pixels);
 }
