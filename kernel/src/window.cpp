@@ -466,11 +466,22 @@ void raise_window(u32 index) {
     focused_window = (i32)window_count - 1;
 }
 
+void launcher_icon_line(i32 x0,i32 y0,i32 x1,i32 y1,u32 color){
+    i32 dx=x1>x0?x1-x0:x0-x1,sx=x0<x1?1:-1;
+    i32 dy=-(y1>y0?y1-y0:y0-y1),sy=y0<y1?1:-1,error=dx+dy;
+    for(;;){if(x0>=0&&y0>=0)console_gui_fill_rect((u32)x0,(u32)y0,1u,1u,color);
+        if(x0==x1&&y0==y1)break;
+        const i32 twice=error*2;
+        if(twice>=dy){error+=dy;x0+=sx;}
+        if(twice<=dx){error+=dx;y0+=sy;}
+    }
+}
+
 void draw_launcher_icon(u32 kind,u32 x,u32 y) {
     const u32 white=0xF2F8FFu,dark=0x10283Bu,accent=0x7DE0FFu;
     if(kind==0u){
         console_gui_fill_rect(x+4u,y+14u,4u,7u,white);console_gui_fill_rect(x+11u,y+9u,4u,12u,white);
-        console_gui_fill_rect(x+18u,y+4u,4u,17u,white);draw_line(x+3u,y+10u,x+21u,y+2u,accent);
+        console_gui_fill_rect(x+18u,y+4u,4u,17u,white);launcher_icon_line(x+3u,y+10u,x+21u,y+2u,accent);
     }else if(kind==1u){
         console_gui_fill_rect(x+5u,y+2u,16u,6u,dark);console_gui_fill_rect(x+5u,y+10u,4u,4u,white);
         console_gui_fill_rect(x+11u,y+10u,4u,4u,white);console_gui_fill_rect(x+17u,y+10u,4u,4u,white);
@@ -531,8 +542,6 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
         0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u,0x2F9E9Au
     };
     /* Each launcher tile has a small pictogram drawn from primitives, not text initials. */
-    void (*unused_icon_function_anchor)(void) = 0;
-    (void)unused_icon_function_anchor;
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
     draw_text(x, y + 20u, "Select an application  /  Enter to launch", 0xA9C6DAu);
     u32 rows = height > 105u ? (height - 91u) / 32u : 1u;
