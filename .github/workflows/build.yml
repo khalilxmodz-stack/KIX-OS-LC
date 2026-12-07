@@ -4,18 +4,27 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: kix-os-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build 32-bit BIOS images
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       BUILD_JOBS: 2
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -24,7 +33,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('kernel/src/**', 'kernel/include/**', 'include/**', 'drivers/**', 'filesystem/**', 'editor/**', 'programs/**', 'modules/**', 'scripts/build.sh', 'scripts/kixcc.sh', 'scripts/kixmodcc.sh') }}
+          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('**/*.c', '**/*.cpp', '**/*.h', '**/*.hpp', '**/*.S', 'scripts/*.sh', 'linker.ld', 'boot/grub/grub.cfg') }}
           restore-keys: |
             ${{ runner.os }}-kix-ccache-
 
@@ -40,20 +49,22 @@ jobs:
             mtools \
             parted \
             qemu-system-x86 \
-            ccache
+            ccache \
+            udev
 
       - name: Build kernel, ISO, and FAT32 USB image
         run: |
+          set -euo pipefail
           ccache -M 500M
           ccache -z
           chmod +x scripts/build.sh
           sudo env CCACHE_DIR="$CCACHE_DIR" BUILD_JOBS="$BUILD_JOBS" scripts/build.sh
-          sudo chown -R "$(id -u):$(id -g)" .ccache
+          sudo chown -R "$(id -u):$(id -g)" .ccache build
           ccache -s
 
       - name: QEMU USB and native-program smoke test
         run: |
-          sudo chown -R "$(id -u):$(id -g)" build
+          set -euo pipefail
           rm -f qemu-monitor.sock qemu-debug.log
           qemu-system-i386 \
             -machine pc -m 128M \
@@ -73,9 +84,9 @@ jobs:
           trap cleanup EXIT
           timeout 360s python3 scripts/qemu_smoke.py qemu-monitor.sock qemu-debug.log --expect-hid --expect-hid-hotplug
 
-
       - name: QEMU UHCI USB hub storage smoke test
         run: |
+          set -euo pipefail
           rm -f qemu-hub-monitor.sock qemu-hub-debug.log
           qemu-system-i386 \
             -machine pc -m 128M \
@@ -99,7 +110,8 @@ jobs:
 
       - name: QEMU EHCI USB 2.0 storage smoke test
         run: |
-          rm -f qemu-ehci-monitor.sock qemu-ehci-debug.log
+          set -euo pipefail
+          rm -f qemu-ehci-monitor.sock qemu-ehci-debug.log qemu-ehci-qemu.log qemu-ehci-trace.log
           qemu-system-i386 \
             -machine pc -m 128M \
             -cdrom build/kix-os.iso \
@@ -122,6 +134,7 @@ jobs:
 
       - name: QEMU EHCI companion handoff to UHCI hub smoke test
         run: |
+          set -euo pipefail
           rm -f qemu-companion-monitor.sock qemu-companion-debug.log
           qemu-system-i386 \
             -machine q35 -m 128M \
@@ -146,7 +159,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.19-dev-qemu-debug
+          name: kix-os-qemu-debug
           path: |
             qemu-debug.log
             qemu-e1000-debug.log
@@ -158,20 +171,17 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload build artifacts
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: kix-os-0.19-dev-bios
+          name: kix-os-bios-build
           path: |
             build/kernel.elf
-            build/HELLO.KX
-            build/HELLOCPP.KX
-            build/DOSBOX.KX
-            build/SOUND.KX
-            build/KIXGLDG.KX
-            build/FILEOP.KX
-            build/HELLO.COM
-            build/FEATURES.COM
+            build/*.KX
+            build/*.KO
+            build/*.COM
+            build/*.GB
             build/kix-os.iso
             build/kix-os-usb.img
           if-no-files-found: error
-          compression-level: 6
+          compression-level: 1
