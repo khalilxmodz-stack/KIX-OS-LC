@@ -627,7 +627,7 @@ TrapFrame* process_syscall(TrapFrame* frame){
    if(!sl||!dl||!valid_name(source,sl)||!valid_name(destination,dl)){frame->eax=0xFFFFFFFFu;return frame;}
    bool same=sl==dl;for(u32 i=0;i<sl&&same;++i){char a=source[i],b=destination[i];if(a>='a'&&a<='z')a=(char)(a-'a'+'A');if(b>='a'&&b<='z')b=(char)(b-'a'+'A');if(a!=b)same=false;}
    u32 size=0,actual=0;if(same||!filesystem_file_size(source,&size)||size>USER_FILE_WRITE_MAX||filesystem_file_exists(destination)){frame->eax=0xFFFFFFFFu;return frame;}
-   if(size){if(!filesystem_read_file(source,(char*)user_file_staging,size,&actual)||actual!=size){frame->eax=0xFFFFFFFFu;return frame;}
+   if(size){if(!filesystem_read_file(source,(char*)user_file_staging,size+1u,&actual)||actual!=size){frame->eax=0xFFFFFFFFu;return frame;}
     if(!filesystem_write_file(destination,(const char*)user_file_staging,size)){(void)filesystem_remove(destination);frame->eax=0xFFFFFFFFu;return frame;}
    }else if(!filesystem_touch(destination)){frame->eax=0xFFFFFFFFu;return frame;}
    if(move_source&&!filesystem_remove(source)){(void)filesystem_remove(destination);frame->eax=0xFFFFFFFFu;return frame;}
