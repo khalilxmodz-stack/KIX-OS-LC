@@ -480,8 +480,8 @@ static int load_rom(GameBoy* g,const KixProgramAPI* api) {
         if(!safe) { filename[0]=0; }
     }
     if(filename[0] && api->file_read && api->file_read(filename,g->rom,sizeof(g->rom),&size)==0) {
-        if(size<0x150u) { api->puts("KIXBOY: ROM file is too small or has an invalid header.\\n"); return 0; }
-        if(size>GB_ROM_MAX) { api->puts("KIXBOY: ROM exceeds the 512 KiB KixBoy limit.\\n"); return 0; }
+        if(size<0x150u) { api->puts("KIXBOY: ROM file is too small or has an invalid header.\n"); return 0; }
+        if(size>GB_ROM_MAX) { api->puts("KIXBOY: ROM exceeds the 512 KiB KixBoy limit.\n"); return 0; }
         const unsigned int cart=g->rom[0x147u];
         if(cart==0u || cart==1u || cart==2u || cart==3u) {
             g->rom_size=size;
@@ -587,9 +587,9 @@ void _start(const KixProgramAPI* api) {
         render_ppu(gb);
         if(api->gui_blit(window,gb->pixels,GB_WIDTH,GB_HEIGHT)!=0) break;
         if(frame==0u) {
-            api->puts("KIXBOY_FRAME_PASS\\n");
+            api->puts("KIXBOY_FRAME_PASS\n");
             api->puts(frame_has_pixel_variation(gb) ?
-                "KIXBOY_PIXEL_PASS\\n" : "KIXBOY_PIXEL_BLANK\\n");
+                "KIXBOY_PIXEL_PASS\n" : "KIXBOY_PIXEL_BLANK\n");
         }
         api->sleep(1u);
     }

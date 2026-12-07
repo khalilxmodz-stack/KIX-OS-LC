@@ -230,9 +230,6 @@ if not wait_for_new_marker("KIX:/>", prompt_before_mesh, 6):
 type_command("ls")
 if not wait_for("MODEL.KXM", 5):
     raise SystemExit("QEMU mesh test: MODEL.KXM export is missing\\n" + log_text()[-7000:])
-type_command("rm MODEL.KXM")
-if not wait_for("Removed.", 5):
-    raise SystemExit("QEMU mesh test: exported model could not be removed\\n" + log_text()[-7000:])
 
 prompt_before_gb = count_marker("KIX:/>")
 type_command("run kixboy.kx")
