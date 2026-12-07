@@ -8,6 +8,7 @@
 #define GL_COLOR_BUFFER_BIT 0x00004000u
 #define GL_DEPTH_BUFFER_BIT 0x00000100u
 #define GL_TRIANGLES 0x0004u
+#define GL_POLYGON 0x0009u
 #define GL_DEPTH_TEST 0x0B71u
 #define KIXGL_MAX_WIDTH 320
 #define KIXGL_MAX_HEIGHT 240
@@ -17,7 +18,7 @@ typedef struct KixGLContext{
  int width,height,mode,vertex_count,rotation_x,rotation_y,rotation_z;
  int camera_x,camera_y,camera_z,camera_yaw,camera_pitch,zoom;
  int light_enabled,light_type,light_x,light_y,light_z,light_intensity,light_radius,ambient;
- int red,green,blue,clear_red,clear_green,clear_blue;KixGLVertex vertices[3];
+ int red,green,blue,clear_red,clear_green,clear_blue;KixGLVertex vertices[16];
  int ready,depth_test,frames;
 }KixGLContext;
 static inline int kixgl_sin_q10(int d){
@@ -116,23 +117,31 @@ static inline void kixgl_glClear(KixGLContext* c,unsigned int mask){
 }
 static inline void kixgl_glBegin(KixGLContext* c,unsigned int mode){if(c){c->mode=(int)mode;c->vertex_count=0;}}
 static inline void kixgl_glColor3ub(KixGLContext* c,int r,int g,int b){if(c){c->red=kixgl_clamp(r,0,255);c->green=kixgl_clamp(g,0,255);c->blue=kixgl_clamp(b,0,255);}}
-static inline void kixgl_glVertex3i(KixGLContext* c,int x,int y,int z){KixGLVertex* v;if(!c||c->mode!=(int)GL_TRIANGLES||c->vertex_count>=3)return;v=&c->vertices[c->vertex_count++];v->x=x;v->y=y;v->z=z;v->r=c->red;v->g=c->green;v->b=c->blue;}
-static inline void kixgl_glEnd(KixGLContext* c){
- KixGLVertex *a,*b,*d;int shade;if(!c||!c->ready||c->vertex_count!=3){if(c)c->vertex_count=0;return;}
- a=&c->vertices[0];b=&c->vertices[1];d=&c->vertices[2];
- kixgl_transform_model(c,a->x,a->y,a->z,&a->world_x,&a->world_y,&a->world_z);
- kixgl_transform_model(c,b->x,b->y,b->z,&b->world_x,&b->world_y,&b->world_z);
- kixgl_transform_model(c,d->x,d->y,d->z,&d->world_x,&d->world_y,&d->world_z);
- shade=kixgl_light_factor(c,a,b,d);
- a->r=a->r*shade/255;a->g=a->g*shade/255;a->b=a->b*shade/255;
- b->r=b->r*shade/255;b->g=b->g*shade/255;b->b=b->b*shade/255;
- d->r=d->r*shade/255;d->g=d->g*shade/255;d->b=d->b*shade/255;
- kixgl_project_world(c,a->world_x,a->world_y,a->world_z,&a->x,&a->y,&a->z);
- kixgl_project_world(c,b->world_x,b->world_y,b->world_z,&b->x,&b->y,&b->z);
- kixgl_project_world(c,d->world_x,d->world_y,d->world_z,&d->x,&d->y,&d->z);
- kixgl_raster_triangle(c,a,b,d);c->vertex_count=0;
+static inline void kixgl_glVertex3i(KixGLContext* c,int x,int y,int z){KixGLVertex* v;if(!c||(c->mode!=(int)GL_TRIANGLES&&c->mode!=(int)GL_POLYGON)||c->vertex_count>=16)return;v=&c->vertices[c->vertex_count++];v->x=x;v->y=y;v->z=z;v->r=c->red;v->g=c->green;v->b=c->blue;}
+static inline void kixgl_submit_triangle(KixGLContext* c,const KixGLVertex* v0,const KixGLVertex* v1,const KixGLVertex* v2){
+ KixGLVertex a=*v0,b=*v1,d=*v2;int shade;
+ kixgl_transform_model(c,a.x,a.y,a.z,&a.world_x,&a.world_y,&a.world_z);
+ kixgl_transform_model(c,b.x,b.y,b.z,&b.world_x,&b.world_y,&b.world_z);
+ kixgl_transform_model(c,d.x,d.y,d.z,&d.world_x,&d.world_y,&d.world_z);
+ shade=kixgl_light_factor(c,&a,&b,&d);
+ a.r=a.r*shade/255;a.g=a.g*shade/255;a.b=a.b*shade/255;
+ b.r=b.r*shade/255;b.g=b.g*shade/255;b.b=b.b*shade/255;
+ d.r=d.r*shade/255;d.g=d.g*shade/255;d.b=d.b*shade/255;
+ kixgl_project_world(c,a.world_x,a.world_y,a.world_z,&a.x,&a.y,&a.z);
+ kixgl_project_world(c,b.world_x,b.world_y,b.world_z,&b.x,&b.y,&b.z);
+ kixgl_project_world(c,d.world_x,d.world_y,d.world_z,&d.x,&d.y,&d.z);
+ kixgl_raster_triangle(c,&a,&b,&d);
 }
-static inline int kixgl_glFlush(KixGLContext* c){if(!c||!c->ready)return 0;if(c->api->gui_blit(c->window,c->color,(unsigned int)c->width,(unsigned int)c->height)!=0)return 0;++c->frames;if(c->api->sleep)c->api->sleep(1u);return 1;}
+static inline void kixgl_glEnd(KixGLContext* c){
+ if(!c||!c->ready){if(c)c->vertex_count=0;return;}
+ if(c->mode==(int)GL_TRIANGLES&&c->vertex_count==3)
+  kixgl_submit_triangle(c,&c->vertices[0],&c->vertices[1],&c->vertices[2]);
+ else if(c->mode==(int)GL_POLYGON&&c->vertex_count>=3)
+  for(int i=1;i+1<c->vertex_count;++i)
+   kixgl_submit_triangle(c,&c->vertices[0],&c->vertices[i],&c->vertices[i+1]);
+ c->vertex_count=0;
+}
+static inline int kixgl_glFlush(KixGLContext* c){if(!c||!c->ready)return 0;if(c->api->gui_blit(c->window,c->color,(unsigned int)c->width,(unsigned int)c->height)!=0)return 0;++c->frames;if(c->api->sleep)c->api->sleep(3u);return 1;}
 #define glEnable(c,a) kixgl_glEnable((c),(a))
 #define glLoadIdentity(c) kixgl_glLoadIdentity((c))
 #define glRotatef(c,d,x,y,z) kixgl_glRotatef((c),(d),(x),(y),(z))

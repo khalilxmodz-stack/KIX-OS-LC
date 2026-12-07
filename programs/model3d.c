@@ -6,7 +6,7 @@
 #define VIEW_W KIXGL_MAX_WIDTH
 #define VIEW_H KIXGL_MAX_HEIGHT
 #define MAX_VERTICES 16
-#define MAX_EDGES 32
+#define MAX_EDGES 64
 #define MAX_FACES 40
 typedef struct Mesh {int vertex[MAX_VERTICES][3];unsigned char edge[MAX_EDGES][2],face[MAX_FACES][3],vertex_color[MAX_VERTICES];unsigned int vertex_count,edge_count,face_count,kind,selected,axis;}Mesh;
 typedef struct ModelState {
@@ -15,7 +15,7 @@ typedef struct ModelState {
  int preview,camera_x,camera_y,camera_z,camera_yaw,camera_pitch,move_speed,camera_moves;
  int mouse_x,mouse_y,mouse_buttons,last_mouse_x,last_mouse_y,drag_vertex,drag_light;
  int paint_mode,paint_color,light_mode,light_enabled,light_type,light_x,light_y,light_z;
- int light_intensity,light_radius,ambient;
+ int light_intensity,light_radius,ambient,fps,frames_in_window,last_fps_tick;
 }ModelState;
 static const unsigned char font[36][5]={
  {2,5,7,5,5},{6,5,6,5,6},{3,4,4,4,3},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},
@@ -52,6 +52,18 @@ static void create_mesh(ModelState* s,unsigned int kind){
   add_edge(s,2,3);add_edge(s,3,4);add_edge(s,4,5);add_edge(s,5,2);
   add_face(s,0,3,2);add_face(s,0,4,3);add_face(s,0,5,4);add_face(s,0,2,5);
   add_face(s,1,2,3);add_face(s,1,3,4);add_face(s,1,4,5);add_face(s,1,5,2);
+ }else if(kind==4u){
+  static const int ico[12][3]={{0,32,52},{0,-32,52},{0,32,-52},{0,-32,-52},
+   {32,52,0},{-32,52,0},{32,-52,0},{-32,-52,0},{52,0,32},{-52,0,32},{52,0,-32},{-52,0,-32}};
+  static const unsigned char faces[20][3]={{0,1,8},{0,8,4},{0,4,5},{0,5,9},{0,9,1},
+   {1,9,7},{1,7,6},{1,6,8},{8,6,10},{8,10,4},{4,10,2},{4,2,5},{5,2,11},{5,11,9},
+   {9,11,7},{3,6,7},{3,7,11},{3,11,2},{3,2,10},{3,10,6}};
+  s->mesh.vertex_count=12;
+  for(unsigned int i=0;i<12u;++i)set_vertex(s,i,ico[i][0],ico[i][1],ico[i][2]);
+  for(unsigned int i=0;i<20u;++i){
+   unsigned int a=faces[i][0],b=faces[i][1],c=faces[i][2];
+   add_face(s,a,b,c);add_edge(s,a,b);add_edge(s,b,c);add_edge(s,c,a);
+  }
  }else{
   static const int rx[8]={0,28,40,28,0,-28,-40,-28},rz[8]={40,28,0,-28,-40,-28,0,28};
   s->mesh.vertex_count=16;for(unsigned int i=0;i<8;++i){set_vertex(s,i,rx[i],-38,rz[i]);set_vertex(s,i+8,rx[i],38,rz[i]);}
@@ -106,13 +118,13 @@ static void draw_overlay(ModelState* s){
  draw_line(gl,sx-6,sy,sx+6,sy,255,210,86);draw_line(gl,sx,sy-6,sx,sy+6,255,210,86);
  fill_rect(gl,0,0,VIEW_W,17,7,24,42);fill_rect(gl,0,VIEW_H-34,VIEW_W,34,7,22,38);
  draw_text(gl,7,6,"KIX MESH STUDIO KIXGL",130,220,255);
- draw_text(gl,7,22,s->mesh.kind==0?"CUBE":(s->mesh.kind==1?"PYRAMID":(s->mesh.kind==2?"OCTAHEDRON":"CYLINDER")),229,242,255);
+ draw_text(gl,7,22,s->mesh.kind==0?"CUBE":(s->mesh.kind==1?"PYRAMID":(s->mesh.kind==2?"OCTAHEDRON":(s->mesh.kind==4?"SPHERE":"CYLINDER"))),229,242,255);
  draw_text(gl,100,22,"V",140,195,220);draw_number(gl,108,22,s->mesh.vertex_count,255,226,90);
  draw_text(gl,144,22,"SEL",140,195,220);draw_number(gl,160,22,s->mesh.selected,255,226,90);
- draw_text(gl,205,22,s->preview?"PREVIEW":"EDIT",130,220,230);
+ draw_text(gl,205,22,s->preview?"PREVIEW":"EDIT",130,220,230);draw_text(gl,265,6,"FPS",150,205,235);draw_number(gl,286,6,(unsigned int)s->fps,255,226,90);
  if(s->light_mode){draw_text(gl,7,VIEW_H-27,"LIGHT EDIT X Y Z + - MOVE",255,211,94);draw_text(gl,7,VIEW_H-19,"T TYPE K ENABLE L EXIT",193,218,240);}
  else if(s->preview){draw_text(gl,7,VIEW_H-27,"WASD MOVE Q E UP DOWN",176,212,234);draw_text(gl,7,VIEW_H-19,"ARROWS LOOK +/- SPEED P EDIT",255,226,92);}
- else{draw_text(gl,7,VIEW_H-27,"1-4 SHAPE ARROWS ORBIT +/- ZOOM",176,212,234);draw_text(gl,7,VIEW_H-19,"L LIGHT C PAINT P RUN S SAVE ESC EXIT",255,226,92);}
+ else{draw_text(gl,7,VIEW_H-27,"1-5 SHAPE ARROWS ORBIT +/- ZOOM",176,212,234);draw_text(gl,7,VIEW_H-19,"L LIGHT C PAINT P RUN S SAVE ESC EXIT",255,226,92);}
  draw_text(gl,7,VIEW_H-9,s->light_enabled?"LIGHT ON":"LIGHT OFF",s->light_enabled?120:240,s->light_enabled?225:110,160);
  draw_text(gl,86,VIEW_H-9,s->light_type?"POINT":"DIRECTION",150,205,235);draw_text(gl,205,VIEW_H-9,"POWER",150,205,235);
  draw_number(gl,245,VIEW_H-9,(unsigned int)s->light_intensity,255,226,90);
@@ -151,6 +163,8 @@ static void save_model(const KixProgramAPI* api,const ModelState* s){
  }
  n=append_text(data,n,"EDGES ");n=append_number(data,n,(int)s->mesh.edge_count);data[n++]='\n';
  for(unsigned int i=0;i<s->mesh.edge_count;++i){n=append_number(data,n,s->mesh.edge[i][0]);data[n++]=' ';n=append_number(data,n,s->mesh.edge[i][1]);data[n++]='\n';}
+ n=append_text(data,n,"FACES ");n=append_number(data,n,(int)s->mesh.face_count);data[n++]='\n';
+ for(unsigned int i=0;i<s->mesh.face_count;++i){n=append_number(data,n,s->mesh.face[i][0]);data[n++]=' ';n=append_number(data,n,s->mesh.face[i][1]);data[n++]=' ';n=append_number(data,n,s->mesh.face[i][2]);data[n++]='\n';}
  if(n>3000u||api->file_write("MODEL.KXM",(const unsigned char*)data,n)!=0)api->puts("KIXMESH: export failed; root .KXM files only.\n");
  else api->puts("KIXMESH_SAVE_PASS\n");api->free(data);
 }
@@ -187,7 +201,7 @@ static void handle_key(const KixProgramAPI* api,ModelState* s,int key,int* done)
  if(key==KIX_KEY_LEFT)s->angle_y-=2;else if(key==KIX_KEY_RIGHT)s->angle_y+=2;else if(key==KIX_KEY_UP)s->angle_x-=2;else if(key==KIX_KEY_DOWN)s->angle_x+=2;
  else if(key=='q'||key=='Q')s->angle_z-=2;else if(key=='e'||key=='E')s->angle_z+=2;
  else if(key=='+'||key=='=')s->zoom=clampi(s->zoom+10,100,360);else if(key=='-')s->zoom=clampi(s->zoom-10,100,360);
- else if(key=='1')create_mesh(s,0);else if(key=='2')create_mesh(s,1);else if(key=='3')create_mesh(s,2);else if(key=='4'){create_mesh(s,3);api->puts("KIXMESH_CYLINDER_PASS\n");}
+ else if(key=='1')create_mesh(s,0);else if(key=='2')create_mesh(s,1);else if(key=='3')create_mesh(s,2);else if(key=='4'){create_mesh(s,3);api->puts("KIXMESH_CYLINDER_PASS\n");}else if(key=='5'){create_mesh(s,4);api->puts("KIXMESH_SPHERE_PASS\n");}
  else if(key==9)s->mesh.selected=(s->mesh.selected+1u)%s->mesh.vertex_count;
  else if(key=='x'||key=='X')s->mesh.axis=0;else if(key=='y'||key=='Y')s->mesh.axis=1;else if(key=='z'||key=='Z')s->mesh.axis=2;
  else if(key=='a'||key=='A'){int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v-2,-150,150);}
@@ -235,7 +249,7 @@ void _start(const KixProgramAPI* api){
  create_mesh(s,0);s->zoom=250;s->show_wire=1;s->show_grid=1;s->show_axes=1;s->move_speed=5;
  s->light_enabled=1;s->light_type=1;s->light_x=70;s->light_y=80;s->light_z=110;s->light_intensity=235;s->light_radius=300;s->ambient=45;
  if(!kixglInit(&s->gl,api,"KIX Mesh Studio - KIXGL 3D Editor")){api->puts("KIXMESH: KIXGL framebuffer allocation failed.\n");api->free(s);return;}
- api->puts("KIXMESH_KIXGL_LIGHTING_PASS\n");api->puts("KIXMESH: KIXGL 320x240 solid renderer; L edits light, T switches type, K toggles light.\n");
+ api->puts("KIXMESH_KIXGL_LIGHTING_PASS\n");api->puts("KIXMESH: KIXGL 320x240 polygon renderer, 30 FPS target; L edits light, T switches type, K toggles light.\n");
  {unsigned int mx=0,my=0,buttons=0;if(api->gui_poll_mouse(s->gl.window,&mx,&my,&buttons)==0)api->puts("KIXMESH_MOUSE_API_PASS\n");}
  while(!done){int key;while((key=api->gui_poll_key(s->gl.window))!=-1)handle_key(api,s,key,&done);if(done)break;(void)poll_mouse(api,s);render(s);
   if(first){api->puts("KIXMESH_FRAME_PASS\n");first=0;}if(s->auto_rotate&&!s->preview){s->angle_y=(s->angle_y+1)&63;s->angle_x=(s->angle_x+1)&63;}
