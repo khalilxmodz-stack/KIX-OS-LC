@@ -303,7 +303,7 @@ static void save_model(const KixProgramAPI* api,const ModelState* state) {
 }
 static int poll_mouse(const KixProgramAPI* api,ModelState* state,unsigned int window) {
     unsigned int x=0xFFFFFFFFu,y=0xFFFFFFFFu,buttons=0u;
-    const int previous=state->mouse_buttons;
+    const unsigned int previous=(unsigned int)state->mouse_buttons;
     int changed=0;
     if(!api->gui_poll_mouse||api->gui_poll_mouse(window,&x,&y,&buttons)!=0)return 0;
     state->mouse_valid=(x<VIEW_W&&y<VIEW_H)?1:0;
@@ -331,9 +331,12 @@ static int poll_mouse(const KixProgramAPI* api,ModelState* state,unsigned int wi
             else{
                 int* v=state->mesh.vertex[state->mesh.selected];
                 if(state->mesh.axis==0u)v[0]+=dx*2;else if(state->mesh.axis==1u)v[1]-=dy*2;else v[2]+=dx*2;
-                if(v[0]>120)v[0]=120;if(v[0]<-120)v[0]=-120;
-                if(v[1]>120)v[1]=120;if(v[1]<-120)v[1]=-120;
-                if(v[2]>120)v[2]=120;if(v[2]<-120)v[2]=-120;
+                if(v[0]>120)v[0]=120;
+                if(v[0]<-120)v[0]=-120;
+                if(v[1]>120)v[1]=120;
+                if(v[1]<-120)v[1]=-120;
+                if(v[2]>120)v[2]=120;
+                if(v[2]<-120)v[2]=-120;
             }
             if(dx||dy)changed=1;
         }
