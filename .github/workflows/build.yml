@@ -47,7 +47,8 @@ jobs:
           ccache -M 500M
           ccache -z
           chmod +x scripts/build.sh
-          sudo scripts/build.sh
+          sudo env CCACHE_DIR="$CCACHE_DIR" BUILD_JOBS="$BUILD_JOBS" scripts/build.sh
+          sudo chown -R "$(id -u):$(id -g)" .ccache
           ccache -s
 
       - name: QEMU USB and native-program smoke test
