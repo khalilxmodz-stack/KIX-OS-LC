@@ -149,7 +149,7 @@ bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
  }
  u32 sig=(u32)csw_data[0]|((u32)csw_data[1]<<8)|((u32)csw_data[2]<<16)|((u32)csw_data[3]<<24);
  u32 tag=(u32)csw_data[4]|((u32)csw_data[5]<<8)|((u32)csw_data[6]<<16)|((u32)csw_data[7]<<24);
- u32 residue=(u32)csw_data[8]|((u32)csw_data[9]<<16)|((u32)csw_data[10]<<16)|((u32)csw_data[11]<<24);
+ u32 residue=(u32)csw_data[8]|((u32)csw_data[9]<<8)|((u32)csw_data[10]<<16)|((u32)csw_data[11]<<24);
  const bool ok=sig==CSW_SIG&&tag==cbw.tag&&csw_data[12]==0&&residue==0;
  if(write_command&&!ok)console_write_line("UHCI BOT WRITE: command status or residue rejected.");
  return ok;
