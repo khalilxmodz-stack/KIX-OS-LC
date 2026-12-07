@@ -199,7 +199,7 @@ namespace {
         return true;
     }
 
-    u32 allocate_cluster(bool clear_data = true) {
+    u32 allocate_cluster() {
         const u32 selected_fat = fat_start +
             (fat_mirroring ? 0u : active_fat_index * fat_sectors);
 
@@ -224,7 +224,7 @@ namespace {
 
                 // File writes overwrite every sector with initialized data/zero padding,
                 // so skip the redundant zero pass there. Directories still request clearing.
-                if (!fat_set(cluster, FAT_EOC) || (clear_data && !zero_cluster(cluster))) {
+                if (!fat_set(cluster, FAT_EOC) || !zero_cluster(cluster)) {
                     (void)fat_set(cluster, 0u);
                     return 0;
                 }
@@ -1075,7 +1075,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     u32 source_offset = 0;
 
     for (u32 index = 0; index < needed_clusters; ++index) {
-        const u32 cluster = allocate_cluster(false);
+        const u32 cluster = allocate_cluster();
         if (cluster == 0) {
             console_write_line("FAT32 write: could not allocate a free cluster.");
             if (first_cluster != 0) {
