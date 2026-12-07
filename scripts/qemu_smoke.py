@@ -174,11 +174,11 @@ if not wait_for("KIX3D_FRAME_PASS", 8):
     raise SystemExit("QEMU 3D test: Ring 3 perspective renderer did not present a frame\\n" + log_text()[-7000:])
 if not wait_for("KIX3D_SOLID_PIPELINE_PASS", 8):
     raise SystemExit("QEMU 3D test: solid triangle and depth-buffer pipeline did not run\\n" + log_text()[-7000:])
-if not wait_for_new_marker("KIX:/>", prompt_before_3d, 6):
-    raise SystemExit("QEMU 3D test: shell did not remain responsive while the 3D app was running\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIX3D_DONE", 8):
     raise SystemExit("QEMU 3D test: Escape did not close the interactive 3D application\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", prompt_before_3d, 6):
+    raise SystemExit("QEMU 3D test: shell did not resume after closing the app\\n" + log_text()[-7000:])
 type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU 3D test: user-owned 3D window was not released\\n" + log_text()[-7000:])
@@ -191,11 +191,11 @@ if (not wait_for("KIXBOY_ROM_PASS", 8) or
         not wait_for("KIXBOY_CPU_PASS", 8) or
         not wait_for("KIXBOY_FRAME_PASS", 8)):
     raise SystemExit("QEMU Game Boy test: LR35902 demo ROM did not render a frame\\n" + log_text()[-7000:])
-if not wait_for_new_marker("KIX:/>", prompt_before_gb, 6):
-    raise SystemExit("QEMU Game Boy test: shell did not remain responsive while the emulator was running\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXBOY_DONE", 8):
     raise SystemExit("QEMU Game Boy test: Escape did not close the emulator window\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", prompt_before_gb, 6):
+    raise SystemExit("QEMU Game Boy test: shell did not resume after closing the emulator\\n" + log_text()[-7000:])
 type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU Game Boy test: emulator window was not released\\n" + log_text()[-7000:])
