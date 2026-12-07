@@ -426,4 +426,35 @@ The launcher now includes nine built-in tools: Task Manager, Calculator, System 
 **Security note:** Assembly Studio and the other built-in GUI tools remain trusted Ring 0 components where noted by the application architecture. The host-side assembler does not execute inside KIX OS. Never assemble or run untrusted Ring 0 modules as if they were ordinary user programs.
 
 
+
+## KIX OS 0.22-dev — Interactive 3D Lab, Paint Studio and KixBoy
+
+### 3D Lab
+
+Run `run CUBE3D.KX` to start the interactive 3D Lab. It draws a rotating, perspective-projected solid cube in a Ring 3-owned RGB surface using a depth buffer, triangle rasterization, face shading and visible edge rendering. The application stays open and accepts arrow keys to adjust rotation, `+` / `-` to zoom, Space to pause or resume rotation, `R` to reset, and Escape to close.
+
+**Graphics boundary:** this build uses a CPU software rasterizer. It is a real 3D projection and depth-tested rendering pipeline, but it is **not OpenGL** and does not create an OpenGL context or use GPU acceleration. KIX OS still lacks a supported GPU driver and OpenGL implementation. An actual OpenGL backend remains a separate graphics-driver and API milestone; software rendering keeps this experiment runnable in the current lightweight framebuffer system.
+
+### Paint Studio
+
+Paint Studio keeps its 320 × 180 RGB canvas, PNG import, BMP export, Undo/Redo and dirty-region redraw. The palette now has 16 colours in two rows. New filled rectangle and filled ellipse tools complement brush, eraser, line, outline rectangle, outline ellipse, flood fill and colour picker. Use `T` for filled rectangle, `G` for filled ellipse, `B` brush, `E` eraser, `L` line, `R` rectangle outline, `O` ellipse outline, `F` flood fill and `I` colour picker. Use `[` / `]` for brush size, number keys for the first palette colours, or click any palette swatch to select all 16 colours.
+
+### Assembly Studio
+
+Assembly Studio adds broader x86 instruction and register highlighting, common GAS directives, quoted string highlighting, and in-document find. Press `Ctrl+F`, type a search term, and press Enter to find the next match; Escape cancels the search. Search matches are highlighted in the editor. Automatic indentation, line numbers, horizontal scrolling, save protection and the existing host-side `scripts/kixasm.sh` workflow remain available. The editor is still not a native in-kernel assembler.
+
+### KixBoy / Game Boy Lab
+
+Run `run KIXBOY.KX` to open the interactive 160 × 144 Game Boy experiment. The program first tries to load `GAMEBOY.GB` from the mounted FAT32 root; the build now includes a reproducible 32 KiB ROM-only demo image to exercise the new file-read system call. Directional keys control the Game Boy D-pad; `Z` and `X` map to A/B, Backspace maps to Select, Enter maps to Start, and Escape closes the emulator.
+
+The CPU now has the common 8-bit load, arithmetic, flag, branch, stack, call/return, high-memory, and CB-prefixed bit/shift instruction families, plus initial timer and interrupt handling. The PPU draws scrolling background/window tile maps and 8 × 8 / 8 × 16 sprites with palette mapping. Cartridge support is currently limited to ROM-only MBC0 images up to 32 KiB. This remains an early emulator: banked MBC cartridges, full CPU coverage, exact scanline timing, LCD STAT behavior, sound, link cable and complete interrupt timing are not implemented. Unsupported opcodes stop the ROM with a visible diagnostic instead of silently continuing.
+
+### Ring 3 API additions
+
+- `gui_poll_key(window)` retrieves a bounded queue of keyboard events from the caller-owned application window.
+- `file_read(path, output, capacity, bytes_read)` reads a FAT32 file through a kernel-owned 128 KiB staging buffer. The syscall validates the path, output range and length pointer, copies only through the caller's address space, and never exposes kernel or framebuffer pointers.
+- User application window Escape events are delivered to the application rather than immediately stealing focus, allowing interactive Ring 3 apps to close themselves safely.
+
+QEMU smoke coverage now starts the 3D and Game Boy applications, verifies that each presents a frame, checks that the shell remains responsive while they run, sends Escape, and verifies that both application windows are released. It also verifies that KixBoy reads the packaged `GAMEBOY.GB` image through the Ring 3 file API.
+
 Made by **khalilxmodz™**
