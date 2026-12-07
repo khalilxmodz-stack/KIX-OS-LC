@@ -1,4 +1,8 @@
 #include "kixgl.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#endif
 #define VIEW_W KIXGL_MAX_WIDTH
 #define VIEW_H KIXGL_MAX_HEIGHT
 #define MAX_VERTICES 16
@@ -238,3 +242,6 @@ void _start(const KixProgramAPI* api){
  }
  kixglShutdown(&s->gl);api->puts("KIXMESH_DONE\n");api->free(s);
 }
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif

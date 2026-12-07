@@ -1,6 +1,13 @@
 #ifndef KIXGL_SOFTWARE_HPP
 #define KIXGL_SOFTWARE_HPP
 #include "kix_program.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+#endif
 #define GL_COLOR_BUFFER_BIT 0x00004000u
 #define GL_DEPTH_BUFFER_BIT 0x00000100u
 #define GL_TRIANGLES 0x0004u
