@@ -257,7 +257,7 @@ bool save_png(){
         }
     }
     const u8 sig[8]={137u,80u,78u,71u,13u,10u,26u,10u};for(u32 i=0;i<8u;++i)png_file[i]=sig[i];
-    u32 out=8u;u8 ihdr[13]={0};ihdr[3]=64u;ihdr[7]=180u;ihdr[8]=8u;ihdr[9]=6u;
+    u32 out=8u;u8 ihdr[13]={0};ihdr[2]=1u;ihdr[3]=64u;ihdr[7]=180u;ihdr[8]=8u;ihdr[9]=6u;
     png_chunk(&out,"IHDR",ihdr,13u);
     const u32 idat=out;out+=8u;const u32 compressed=out;
     png_file[out++]=0x78u;png_file[out++]=0x01u;

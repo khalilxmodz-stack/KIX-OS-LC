@@ -7,7 +7,7 @@
 void console_write_number(u32 value);
 void console_write_hex(u32 value);
 namespace {
-const u32 MAX_TDS=128u,USB_TIMEOUT=6000000u,MAX_HID_ENDPOINTS=8u,MAX_HUBS=8u;
+const u32 MAX_TDS=128u,USB_TIMEOUT=60000000u,MAX_HID_ENDPOINTS=8u,MAX_HUBS=8u;
 const u32 CBW_SIG=0x43425355u,CSW_SIG=0x53425355u;
 struct __attribute__((aligned(16))) TD{volatile u32 link,status;u32 token,buffer;};
 struct __attribute__((aligned(16))) QH{volatile u32 horizontal,element;};
