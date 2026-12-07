@@ -8,7 +8,7 @@ The desktop application launcher now uses purpose-drawn pictogram icons rather t
 
 ### Mesh Studio
 
-The Ring 3 Mesh Studio editor supports cube, pyramid, octahedron and cylinder primitives. Left-drag a selected vertex to move it along the active X/Y/Z axis; right-drag to orbit the model. Press C to toggle vertex painting, use [ and ] to choose a palette color, and press P to enter the free-camera preview. Keyboard controls remain available, and S exports the current mesh as MODEL.KXM.
+The Ring 3 Mesh Studio editor supports cube, pyramid, octahedron and cylinder primitives. Left-drag a selected vertex to move it along the active X/Y/Z axis; right-drag to orbit the model. Press C to toggle vertex painting, use [ and ] to choose a palette color, G/H to toggle the grid and axes, W to toggle wireframe, Space to toggle auto-rotation, and P to enter the free-camera preview. Keyboard controls remain available, and S exports the current mesh as MODEL.KXM.
 
 The Ring 3 GUI ABI now exposes a bounded mouse-polling call. It returns surface-relative coordinates only for the process that owns the focused application window, and validates user pointers before returning mouse state.
 
