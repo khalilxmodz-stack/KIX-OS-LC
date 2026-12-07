@@ -392,8 +392,6 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
     console_gui_draw_text(x + 105u, y + 5u,
         "B Brush E Erase L Line R Rect T FillRect O Oval G FillOval F Fill I Pick", 0xA9C7D9u);
-    console_gui_draw_text(x + 5u, y + 49u,
-        "1-9 colors  [ ] Size  Z Undo  Y Redo  C Clear  Ctrl+S Save", 0xA9C7D9u);
 
     for (u32 i = 0; i < PALETTE_COUNT; ++i) {
         const u32 row = i / 8u;
@@ -525,7 +523,7 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
                 const u32 offset=(py*CANVAS_WIDTH+px)*3u;
                 const i32 cr=canvas[offset],cg=canvas[offset+1u],cb=canvas[offset+2u];
                 u32 best=0;u32 best_distance=0xFFFFFFFFu;
-                for(u32 i=0;i<8u;++i){
+                for(u32 i=0;i<PALETTE_COUNT;++i){
                     const i32 dr=cr-(i32)((palette[i]>>16)&255u);
                     const i32 dg=cg-(i32)((palette[i]>>8)&255u);
                     const i32 db=cb-(i32)(palette[i]&255u);
