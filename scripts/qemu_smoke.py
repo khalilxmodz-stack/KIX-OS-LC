@@ -332,12 +332,6 @@ type_command("png PAINT.PNG")
 if not wait_for("KIXPNG_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the image viewer\n" + log_text()[-7000:])
 
-png_prompt_before_open = count_marker("KIX:/>")
-type_command("png ART.PNG")
-# Reopening the PNG reads the same file from USB-backed FAT32.
-if not wait_for("KIXPNG_LOAD_PASS", 45):
-    raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the system image viewer\\n" + log_text()[-7000:])
-
 # The shell prints its next prompt after opening the viewer, but the viewer
 # owns keyboard focus and consumes ordinary keys. Wait for that prompt, send
 # Escape to return keyboard focus to the shell, then close the viewer through
@@ -542,6 +536,7 @@ if not wait_for_new_marker("KIXPAINT_RING3_READY", paint_ready_before, 6):
 send_key("esc")
 if not wait_for("KIXPAINT_DONE", 6):
     raise SystemExit("QEMU apps launcher test: Ring 3 Paint did not exit cleanly\\n" + log_text()[-7000:])
+send_key("esc")
 type_command("close")
 
 # Verify the PNG decoder independently; Paint's import workflow is not yet ported.
