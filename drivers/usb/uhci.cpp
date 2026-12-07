@@ -4,6 +4,8 @@
 #include "pci.hpp"
 #include "usb_hid.hpp"
 #include "service.hpp"
+void console_write_number(u32 value);
+void console_write_hex(u32 value);
 namespace {
 const u32 MAX_TDS=128u,USB_TIMEOUT=6000000u,MAX_HID_ENDPOINTS=8u,MAX_HUBS=8u;
 const u32 CBW_SIG=0x43425355u,CSW_SIG=0x53425355u;
