@@ -23,7 +23,8 @@ static void copy_selected(const KixProgramAPI* api,int move_source){
   if(api->file_copy(name,destination,move_source)==0){success=1;break;}
  }
  refresh(api);set_status(success?(move_source?"MOVED TO NEW FILE":"COPIED TO NEW FILE"):(move_source?"MOVE FAILED":"COPY FAILED"));
- if(success)for(unsigned int i=0;i<entry_count;++i)if(same_name(entries[i].name,destination)){selected=i;break;}dirty=1;
+ if(success){for(unsigned int i=0;i<entry_count;++i){if(same_name(entries[i].name,destination)){selected=i;break;}}}
+ dirty=1;
 }
 static void refresh(const KixProgramAPI* api){
  entry_count=0;selected=0;
