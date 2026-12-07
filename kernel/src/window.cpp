@@ -394,7 +394,7 @@ void handle_file_prompt(Window& window, int key) {
                 copy_text(window.status,sizeof(window.status),"Paste failed: disk write error.");window.prompt_mode=0;return;
             }
             bool moved=true;
-            if(window.prompt_mode==5u)moved=filesystem_remove(file_clipboard_source);
+            if(window.prompt_mode==5u){moved=filesystem_remove(file_clipboard_source);if(moved){file_clipboard_valid=false;file_clipboard_cut=false;}}
             copy_text(window.status,sizeof(window.status),window.prompt_mode==5u?(moved?"File moved.":"Copied, but source remains."): "File copied.");
             window.prompt_mode=0;window.prompt_length=0;window.prompt[0]='\0';refresh_files(window);return;
         }
