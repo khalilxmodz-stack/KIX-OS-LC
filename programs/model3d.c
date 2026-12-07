@@ -239,8 +239,13 @@ static void handle_key(const KixProgramAPI* api,int key,int* done) {
     else if(key=='x'||key=='X')mesh.axis=0u;
     else if(key=='y'||key=='Y')mesh.axis=1u;
     else if(key=='z'||key=='Z')mesh.axis=2u;
-    else if(key=='a'||key=='A')mesh.vertex[mesh.selected][mesh.axis]-=2;
-    else if(key=='d'||key=='D')mesh.vertex[mesh.selected][mesh.axis]+=2;
+    else if(key=='a'||key=='A') {
+        int* value=&mesh.vertex[mesh.selected][mesh.axis];
+        if(*value>-126)*value-=2;
+    } else if(key=='d'||key=='D') {
+        int* value=&mesh.vertex[mesh.selected][mesh.axis];
+        if(*value<126)*value+=2;
+    }
     else if(key=='w'||key=='W')show_wire=!show_wire;
     else if(key==' ')auto_rotate=!auto_rotate;
     else if(key=='r'||key=='R'){create_mesh(mesh.kind);reset_view();}
