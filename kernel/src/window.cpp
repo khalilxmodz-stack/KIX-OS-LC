@@ -1339,11 +1339,14 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                 } else if (top.application == APP_WALLPAPER) {
                     const u32 content_top = top.y + 41u;
                     const u32 content_left = top.x + 14u;
+                    const u32 content_height = top.height > 54u ? top.height - 54u : 0u;
+                    const u32 visible_rows = content_height > 88u ? (content_height - 84u) / 30u : 1u;
                     if (mouse_x >= content_left && mouse_x < top.x + top.width - 8u &&
-                        mouse_y >= content_top + 48u && mouse_y < content_top + 48u + WALLPAPER_CHOICE_COUNT * 30u) {
+                        mouse_y >= content_top + 48u &&
+                        mouse_y < content_top + 48u + visible_rows * 30u) {
                         const u32 row = (mouse_y - (content_top + 48u)) / 30u;
                         const u32 selected = windows[window_count - 1u].offset + row;
-                        if (selected < WALLPAPER_CHOICE_COUNT) {
+                        if (row < visible_rows && selected < WALLPAPER_CHOICE_COUNT) {
                             windows[window_count - 1u].selected = selected;
                             apply_wallpaper_choice(windows[window_count - 1u], selected);
                         }
