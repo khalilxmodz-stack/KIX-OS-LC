@@ -243,13 +243,13 @@ if not wait_for("MODEL.KXM", 5):
 
 prompt_before_gb = count_marker("KIX:/>")
 type_command("gameboy GAMEBOY.GB")
-if not wait_for("KIXBOY: loaded GAMEBOY.GB", 8):
+if not wait_for("KIXBOY: loaded selected ROM", 8):
     raise SystemExit("QEMU Game Boy test: external ROM was not read through the Ring 3 file API\\n" + log_text()[-7000:])
 if (not wait_for("KIXBOY_ROM_PASS", 8) or
         not wait_for("KIXBOY_CPU_PASS", 8) or
         not wait_for("KIXBOY_FRAME_PASS", 8) or
         not wait_for("KIXBOY_PIXEL_PASS", 8)):
-    raise SystemExit("QEMU Game Boy test: built-in ROM produced a blank/uniform frame\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU Game Boy test: selected ROM produced a blank/uniform frame\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXBOY_DONE", 8):
     raise SystemExit("QEMU Game Boy test: Escape did not close the emulator window\\n" + log_text()[-7000:])
@@ -272,6 +272,7 @@ send_key("ctrl-s")
 if not wait_for("KIXPAINT_PNG_SAVE_PASS", 8):
     raise SystemExit("QEMU Paint test: RGBA PNG export failed\\n" + log_text()[-7000:])
 send_key("esc")
+type_command("close")
 type_command("ls")
 if not wait_for("ART.PNG", 6):
     raise SystemExit("QEMU Paint test: ART.PNG is missing from FAT32 after saving\\n" + log_text()[-7000:])
