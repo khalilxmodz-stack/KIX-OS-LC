@@ -1345,3 +1345,9 @@ int window_user_poll_key(u32 owner) {
     }
     return -1;
 }
+
+bool window_user_is_focused(u32 owner) {
+    if (!owner || focused_window < 0 || (u32)focused_window >= window_count) return false;
+    const Window& window = windows[(u32)focused_window];
+    return window.application == APP_USER && window.user_owner == owner;
+}
