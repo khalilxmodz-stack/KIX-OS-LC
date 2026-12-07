@@ -40,7 +40,7 @@ static const unsigned char font[36][5] = {
 
 typedef struct ModelState {
     Mesh mesh;
-    int angle_x, angle_y, angle_z, zoom, auto_rotate, show_wire;
+    int angle_x, angle_y, angle_z, zoom, auto_rotate, show_wire, show_grid, show_axes;
     int preview, camera_x, camera_y, camera_z, camera_yaw, camera_pitch, move_speed, camera_moves;
     int mouse_x,mouse_y,mouse_buttons,mouse_valid,drag_vertex,paint_mode,paint_color,last_mouse_x,last_mouse_y;
 } ModelState;
@@ -142,7 +142,7 @@ static void create_mesh(ModelState* state,unsigned int kind) {
     }
 }
 static void reset_view(ModelState* state) {
-    state->angle_x=0;state->angle_y=0;state->angle_z=0;state->zoom=110;state->auto_rotate=0;state->show_wire=1;
+    state->angle_x=0;state->angle_y=0;state->angle_z=0;state->zoom=110;state->auto_rotate=0;state->show_wire=1;state->show_grid=1;state->show_axes=1;
     state->mouse_x=-1;state->mouse_y=-1;state->last_mouse_x=-1;state->last_mouse_y=-1;state->mouse_buttons=0;state->mouse_valid=0;state->drag_vertex=0;state->paint_mode=0;state->paint_color=0;
 }
 static void draw_line(unsigned char* p,int x0,int y0,int x1,int y1,
@@ -205,7 +205,8 @@ static void render(unsigned char* p,const ModelState* state) {
         const unsigned int at=((unsigned int)y*VIEW_W+(unsigned int)x)*3u;
         p[at]=(unsigned char)(4+y/28);p[at+1u]=(unsigned char)(12+y/18);p[at+2u]=(unsigned char)(25+y/7);
     }
-    for(x=0;x<VIEW_W;x+=16)for(y=18;y<112;y+=16)put_pixel(p,x,y,18,40,58);
+    if(state->show_grid)for(x=0;x<VIEW_W;x+=16)for(y=18;y<112;y+=16)put_pixel(p,x,y,18,40,58);
+    if(state->show_axes){draw_line(p,80,18,80,111,49,82,105);draw_line(p,0,66,159,66,49,82,105);}
     for(i=0;i<state->mesh.vertex_count;++i) {
         const int vx=state->mesh.vertex[i][0],vy=state->mesh.vertex[i][1],vz=state->mesh.vertex[i][2];
         const int y1=qmul(vy,cx)-qmul(vz,sx);
@@ -263,10 +264,10 @@ static void render(unsigned char* p,const ModelState* state) {
         put_pixel(p,79,65,255,255,255);put_pixel(p,80,65,255,255,255);
         put_pixel(p,79,66,255,255,255);put_pixel(p,80,66,255,255,255);
     } else {
-        draw_text(p,4,118,"1 CUBE 2 PYRA 3 OCTA 4 CYL",176,212,234);
-        draw_text(p,4,125,"ARROWS ROTATE Q E ROLL",176,212,234);
-        draw_text(p,4,132,"TAB VERT A D MOVE X Y Z",176,212,234);
-        draw_text(p,4,139,state->paint_mode?"PAINT ON [ ] COLOR MOUSE DRAW":"P RUN S SAVE W WIREF +/- ZOOM",176,212,234);
+        draw_text(p,4,118,"1 2 3 4 PRIMITIVE ARROWS ORBIT",176,212,234);
+        draw_text(p,4,125,"TAB SELECT X Y Z AXIS A D MOVE",176,212,234);
+        draw_text(p,4,132,"W WIREF G GRID H AXES SPACE AUTO",176,212,234);
+        draw_text(p,4,139,state->paint_mode?"PAINT ON [ ] COLOR P RUN S SAVE":"C PAINT P RUN S SAVE +/- ZOOM",176,212,234);
     }
 }
 static unsigned int append_text(char* out,unsigned int n,const char* value) {
@@ -408,6 +409,8 @@ static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* d
         if(*value<126)*value+=2;
     }
     else if(key=='w'||key=='W')state->show_wire=!state->show_wire;
+    else if(key=='g'||key=='G')state->show_grid=!state->show_grid;
+    else if(key=='h'||key=='H')state->show_axes=!state->show_axes;
     else if(key=='c'||key=='C'){state->paint_mode=!state->paint_mode;api->puts(state->paint_mode?"KIXMESH_PAINT_MODE_PASS\\n":"KIXMESH_EDIT_TOOLS_PASS\\n");}
     else if(key=='[')state->paint_color=(state->paint_color+5)%6;
     else if(key==']')state->paint_color=(state->paint_color+1)%6;
