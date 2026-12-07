@@ -489,13 +489,7 @@ static int load_rom(GameBoy* g,const KixProgramAPI* api) {
                 else if(code==2u)g->ram_size=8192u;
                 else if(code>=3u)g->ram_size=GB_RAM_MAX;
             }
-            if(text_equal(filename,"GAMEBOY.GB")) {
-                if(!g->mapper) api->puts("KIXBOY: loaded GAMEBOY.GB (ROM-only cartridge).\n");
-                else api->puts("KIXBOY: loaded GAMEBOY.GB (MBC1 bank switching enabled).\n");
-            } else {
-                if(!g->mapper) api->puts("KIXBOY: loaded selected ROM (ROM-only cartridge).\n");
-                else api->puts("KIXBOY: loaded selected ROM (MBC1 bank switching enabled).\n");
-            }
+            api->puts("KIXBOY: loaded selected ROM.\\n");
             return 1;
         }
         api->puts("KIXBOY: unsupported cartridge mapper; supported types are ROM-only and MBC1.\n");

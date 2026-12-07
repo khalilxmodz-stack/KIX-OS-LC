@@ -144,7 +144,15 @@ bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
  }
  for(u32 i=0;i<13u;++i)csw_data[i]=0;
  if(!bulk(ep_in,ep_in_size,csw_data,13u,true)){
-  if(write_command)console_write_line("UHCI BOT WRITE: status stage failed.");
+  if(write_command){
+   console_write_line("UHCI BOT WRITE: status stage failed.");
+   console_write("  TD status=");console_write_hex(tds[0].status);
+   console_write(" token=");console_write_hex(tds[0].token);
+   console_write(" IN endpoint=");console_write_number(ep_in&15u);
+   console_write(" toggle=");console_write_number(toggle_in);
+   console_write(" max-packet=");console_write_number(ep_in_size);
+   console_write_line("");
+  }
   return false;
  }
  u32 sig=(u32)csw_data[0]|((u32)csw_data[1]<<8)|((u32)csw_data[2]<<16)|((u32)csw_data[3]<<24);
@@ -381,7 +389,13 @@ void rescan_uhci_topology() {
 }
 
 bool scsi(u32 lba,u8* buffer,bool write){
- if(!device_ready||!buffer||lba>=sectors)return false;
+ if(!device_ready||!buffer||lba>=sectors){
+  if(write){
+   console_write("UHCI SCSI WRITE rejected before BOT: LBA=");console_write_number(lba);
+   console_write(" sectors=");console_write_number(sectors);console_write_line("");
+  }
+  return false;
+ }
  address=storage_address;low_speed=storage_low_speed;
  ep_in=storage_ep_in;ep_out=storage_ep_out;
  ep_in_size=storage_ep_in_size;ep_out_size=storage_ep_out_size;
@@ -389,7 +403,13 @@ bool scsi(u32 lba,u8* buffer,bool write){
  if(write)for(u32 i=0;i<512u;++i)sector_bounce[i]=buffer[i];
  u8 c[10]={};c[0]=write?0x2Au:0x28u;
  c[2]=(u8)(lba>>24);c[3]=(u8)(lba>>16);c[4]=(u8)(lba>>8);c[5]=(u8)lba;c[8]=1u;
- if(!command(c,10,sector_bounce,512u,!write))return false;
+ if(!command(c,10,sector_bounce,512u,!write)){
+  if(write){
+   console_write("UHCI SCSI WRITE command failed: LBA=");console_write_number(lba);
+   console_write(" sectors=");console_write_number(sectors);console_write_line("");
+  }
+  return false;
+ }
  storage_toggle_in=toggle_in;storage_toggle_out=toggle_out;
  if(!write)for(u32 i=0;i<512u;++i)buffer[i]=sector_bounce[i];
  return true;

@@ -210,10 +210,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"gameboy")||text_equals(line,"gb")){
   if(!filesystem_ready())console_write_line("gameboy: mount a FAT32 volume first.");
   else if(!*args){
-   console_write_line("Choose a Game Boy ROM (.GB) before starting. Available files:");
-   filesystem_list("");
-   console_write_line("Run: gameboy FILENAME.GB");
-   console_write_line("Note: .GBA is not compatible with this Game Boy (DMG) emulator.");
+   if(window_open_app(WINDOW_APP_FILE_MANAGER,"GAMEBOY"))
+    console_write_line("KixBoy: select a .GB ROM in the File Manager, then press Enter.");
   }else{
    const char* rom=args;u32 length=0;bool safe=true;
    while(rom[length]){

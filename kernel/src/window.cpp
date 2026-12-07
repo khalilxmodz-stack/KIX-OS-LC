@@ -9,6 +9,7 @@
 #include "paint.hpp"
 #include "png_viewer.hpp"
 #include "html_viewer.hpp"
+#include "program.hpp"
 
 namespace {
 const u32 WINDOW_LIMIT = 8u;
@@ -46,6 +47,7 @@ struct Window {
     u8 game_maze[13u * 19u];
     u8 game_board[20u * 10u];
     bool game_paused, game_over, game_won;
+    bool gameboy_pick;
     char title[48];
     char input[96];
     u32 input_length;
@@ -605,6 +607,25 @@ bool filename_is_png(const char* name) {
         ascii_upper(name[length - 1u]) == 'G';
 }
 
+bool filename_is_gameboy(const char* name) {
+    if (!name) return false;
+    u32 length = 0;
+    while (name[length]) ++length;
+    return length >= 4u && name[length - 3u] == '.' &&
+        ascii_upper(name[length - 2u]) == 'G' &&
+        ascii_upper(name[length - 1u]) == 'B';
+}
+
+bool filename_is_gba(const char* name) {
+    if (!name) return false;
+    u32 length = 0;
+    while (name[length]) ++length;
+    return length >= 5u && name[length - 4u] == '.' &&
+        ascii_upper(name[length - 3u]) == 'G' &&
+        ascii_upper(name[length - 2u]) == 'B' &&
+        ascii_upper(name[length - 1u]) == 'A';
+}
+
 bool filename_is_html(const char* name) {
     if (!name) return false;
     u32 length = 0;
@@ -737,6 +758,9 @@ void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height
         draw_text(x + 5u, y + height - 68u, "DELETE:", 0xFFD27Au);
         draw_text(x + 68u, y + height - 68u, window.pending_name, 0xF0F8FFu);
         draw_text(x + 180u, y + height - 68u, "Y / N", 0xFFD27Au);
+    } else if (window.gameboy_pick) {
+        draw_text(x, y + height - 25u,
+            "Select a .GB ROM  /  Enter Play  /  Esc Cancel  /  .GBA is not supported", 0x8CB8D4u);
     } else {
         draw_text(x, y + height - 25u,
             "N New  M Folder  D Delete  Enter Open  Backspace Up  R Refresh", 0x8CB8D4u);
@@ -1148,6 +1172,8 @@ bool window_open_app(WindowApplication application, const char* argument) {
     window = {};
     window.used = true;
     window.application = (u32)application;
+    window.gameboy_pick = application == WINDOW_APP_FILE_MANAGER &&
+        argument && text_equals(argument, "GAMEBOY");
     const u32 screen_width = console_gui_screen_width();
     const u32 screen_height = console_gui_screen_height();
     const bool spacious = application == APP_LAUNCHER ||
@@ -1177,8 +1203,14 @@ bool window_open_app(WindowApplication application, const char* argument) {
     } else if (application == WINDOW_APP_SYSTEM_MONITOR) {
         copy_text(window.title, sizeof(window.title), "System Monitor");
     } else if (application == WINDOW_APP_FILE_MANAGER) {
-        copy_text(window.title, sizeof(window.title), "File Manager");
+        copy_text(window.title, sizeof(window.title),
+            window.gameboy_pick ? "Select Game Boy ROM" : "File Manager");
         refresh_files(window);
+        if (window.gameboy_pick) {
+            copy_text(window.status, sizeof(window.status),
+                "Choose a classic Game Boy .GB cartridge.");
+            select_entry_by_name(window, "GAMEBOY.GB");
+        }
     } else if (application == WINDOW_APP_NANO) {
         copy_text(window.title, sizeof(window.title), "Nano Editor");
         if (argument && *argument) {
@@ -1544,6 +1576,26 @@ bool window_handle_key(int key) {
                     refresh_files(window);
                 } else {
                     copy_text(window.status, sizeof(window.status), "Cannot open this directory.");
+                }
+            } else if (window.gameboy_pick) {
+                if (filename_is_gba(selected.name)) {
+                    copy_text(window.status, sizeof(window.status),
+                        ".GBA needs a separate Game Boy Advance emulator.");
+                } else if (!filename_is_gameboy(selected.name)) {
+                    copy_text(window.status, sizeof(window.status),
+                        "Choose a .GB file, not an ordinary document.");
+                } else {
+                    u32 name_length = 0;
+                    while (selected.name[name_length]) ++name_length;
+                    if (!filesystem_write_file("GBROM.TXT", selected.name, name_length)) {
+                        copy_text(window.status, sizeof(window.status),
+                            "Could not save ROM selection to FAT32.");
+                    } else {
+                        const u32 closing = (u32)focused_window;
+                        (void)close_window(closing);
+                        (void)program_run("KIXBOY.KX");
+                        return true;
+                    }
                 }
             } else if (filename_is_png(selected.name)) {
                 (void)window_open_app(WINDOW_APP_PNG_VIEWER, selected.name);
