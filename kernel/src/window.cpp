@@ -516,8 +516,8 @@ void draw_launcher_icon(u32 kind,u32 x,u32 y) {
         console_gui_fill_rect(x+5u,y+16u,4u,4u,white);console_gui_fill_rect(x+11u,y+16u,4u,4u,white);
         console_gui_fill_rect(x+17u,y+16u,4u,4u,accent);
     }else if(kind==2u){
-        console_gui_fill_rect(x+3u,y+3u,20u,14u,dark);draw_line(x+5u,y+14u,x+10u,y+9u,accent);
-        draw_line(x+10u,y+9u,x+14u,y+12u,accent);draw_line(x+14u,y+12u,x+20u,y+6u,accent);
+        console_gui_fill_rect(x+3u,y+3u,20u,14u,dark);launcher_icon_line(x+5u,y+14u,x+10u,y+9u,accent);
+        launcher_icon_line(x+10u,y+9u,x+14u,y+12u,accent);launcher_icon_line(x+14u,y+12u,x+20u,y+6u,accent);
         console_gui_fill_rect(x+10u,y+18u,7u,2u,white);
     }else if(kind==3u){
         console_gui_fill_rect(x+2u,y+7u,22u,14u,white);console_gui_fill_rect(x+3u,y+4u,9u,4u,accent);
@@ -530,21 +530,21 @@ void draw_launcher_icon(u32 kind,u32 x,u32 y) {
         console_gui_fill_rect(x+7u,y+6u,5u,5u,0xE85D75u);console_gui_fill_rect(x+14u,y+6u,5u,5u,0xF5C45Bu);
         console_gui_fill_rect(x+7u,y+13u,5u,5u,0x58C98Bu);console_gui_fill_rect(x+14u,y+13u,5u,5u,0x6AA8E8u);
     }else if(kind==6u){
-        console_gui_fill_rect(x+3u,y+3u,20u,18u,white);draw_line(x+5u,y+17u,x+11u,y+9u,0x2E9D76u);
-        draw_line(x+11u,y+9u,x+16u,y+15u,0x2E9D76u);draw_line(x+16u,y+15u,x+20u,y+10u,0x2E9D76u);
+        console_gui_fill_rect(x+3u,y+3u,20u,18u,white);launcher_icon_line(x+5u,y+17u,x+11u,y+9u,0x2E9D76u);
+        launcher_icon_line(x+11u,y+9u,x+16u,y+15u,0x2E9D76u);launcher_icon_line(x+16u,y+15u,x+20u,y+10u,0x2E9D76u);
         console_gui_fill_rect(x+17u,y+5u,3u,3u,0xF3C65Au);
     }else if(kind==7u){
-        draw_line(x+10u,y+5u,x+5u,y+12u,white);draw_line(x+5u,y+12u,x+10u,y+19u,white);
-        draw_line(x+14u,y+5u,x+19u,y+12u,accent);draw_line(x+19u,y+12u,x+14u,y+19u,accent);
-        draw_line(x+13u,y+4u,x+10u,y+20u,white);
+        launcher_icon_line(x+10u,y+5u,x+5u,y+12u,white);launcher_icon_line(x+5u,y+12u,x+10u,y+19u,white);
+        launcher_icon_line(x+14u,y+5u,x+19u,y+12u,accent);launcher_icon_line(x+19u,y+12u,x+14u,y+19u,accent);
+        launcher_icon_line(x+13u,y+4u,x+10u,y+20u,white);
     }else if(kind==8u){
         console_gui_fill_rect(x+3u,y+13u,20u,8u,0x234E71u);console_gui_fill_rect(x+8u,y+4u,8u,8u,0xF3C65Au);
-        draw_line(x+3u,y+17u,x+9u,y+11u,white);draw_line(x+9u,y+11u,x+14u,y+16u,white);
-        draw_line(x+14u,y+16u,x+21u,y+9u,white);
+        launcher_icon_line(x+3u,y+17u,x+9u,y+11u,white);launcher_icon_line(x+9u,y+11u,x+14u,y+16u,white);
+        launcher_icon_line(x+14u,y+16u,x+21u,y+9u,white);
     }else if(kind==9u){
-        draw_line(x+10u,y+5u,x+5u,y+12u,white);draw_line(x+5u,y+12u,x+10u,y+19u,white);
-        draw_line(x+14u,y+5u,x+19u,y+12u,accent);draw_line(x+19u,y+12u,x+14u,y+19u,accent);
-        draw_line(x+12u,y+4u,x+12u,y+20u,white);
+        launcher_icon_line(x+10u,y+5u,x+5u,y+12u,white);launcher_icon_line(x+5u,y+12u,x+10u,y+19u,white);
+        launcher_icon_line(x+14u,y+5u,x+19u,y+12u,accent);launcher_icon_line(x+19u,y+12u,x+14u,y+19u,accent);
+        launcher_icon_line(x+12u,y+4u,x+12u,y+20u,white);
     }else{
         console_gui_fill_rect(x+3u,y+8u,20u,11u,white);console_gui_fill_rect(x+6u,y+11u,8u,3u,dark);
         console_gui_fill_rect(x+8u,y+9u,3u,7u,dark);console_gui_fill_rect(x+16u,y+11u,3u,3u,accent);
