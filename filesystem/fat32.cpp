@@ -1041,12 +1041,14 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
+        console_write_line("FAT32 write: invalid path.");
         return false;
     }
 
     FoundEntry found;
     const bool exists = find_entry(parent, name, &found);
     if (exists && (found.bytes[11] & 0x10u) != 0) {
+        console_write_line("FAT32 write: target is a directory.");
         return false;
     }
 
@@ -1055,7 +1057,10 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     const u32 bytes_per_cluster = sectors_per_cluster * SECTOR_SIZE;
     const u32 needed_clusters = length == 0 ? 0u :
         length / bytes_per_cluster + ((length % bytes_per_cluster) != 0u ? 1u : 0u);
-    if (needed_clusters > cluster_count) return false;
+    if (needed_clusters > cluster_count) {
+        console_write_line("FAT32 write: file is too large.");
+        return false;
+    }
 
     u32 first_cluster = 0;
     u32 previous_cluster = 0;
@@ -1065,6 +1070,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     for (u32 index = 0; index < needed_clusters; ++index) {
         const u32 cluster = allocate_cluster();
         if (cluster == 0) {
+            console_write_line("FAT32 write: could not allocate a free cluster.");
             if (first_cluster != 0) {
                 free_chain(first_cluster);
             }
@@ -1075,6 +1081,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
             first_cluster = cluster;
         }
         if (previous_cluster != 0 && !fat_set(previous_cluster, cluster)) {
+            console_write_line("FAT32 write: could not link clusters.");
             free_chain(first_cluster);
             return false;
         }
@@ -1092,6 +1099,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
             }
 
             if (!write_cluster_sector(cluster, s, sector)) {
+                console_write_line("FAT32 write: data-sector write failed.");
                 free_chain(first_cluster);
                 return false;
             }
@@ -1127,6 +1135,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
     }
 
     if (!add_entry(parent, name, 0x20u, first_cluster, length)) {
+        console_write_line("FAT32 write: could not add the directory entry.");
         if (first_cluster != 0) free_chain(first_cluster);
         return false;
     }
