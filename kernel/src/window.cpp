@@ -30,9 +30,9 @@ const u32 APP_HTML = WINDOW_APP_HTML_VIEWER;
 const u32 APP_GAMES = WINDOW_APP_GAMES;
 const u32 APP_PACMAN = WINDOW_APP_PACMAN;
 const u32 APP_TETRIS = WINDOW_APP_TETRIS;
-const u32 USER_SURFACE_WIDTH = 160u;
-const u32 USER_SURFACE_HEIGHT = 144u;
-const u32 USER_SURFACE_BYTES = USER_SURFACE_WIDTH * USER_SURFACE_HEIGHT * 3u;
+const u32 USER_SURFACE_MAX_WIDTH = 320u;
+const u32 USER_SURFACE_MAX_HEIGHT = 240u;
+const u32 USER_SURFACE_BYTES = USER_SURFACE_MAX_WIDTH * USER_SURFACE_MAX_HEIGHT * 3u;
 const u32 APP_LAUNCHER_COUNT = 11u;
 const u32 FILE_CLIPBOARD_MAX = 65536u;
 u8 file_clipboard[FILE_CLIPBOARD_MAX + 1u];
@@ -62,6 +62,7 @@ struct Window {
     char pending_name[13];
     u32 user_owner;
     u32 user_surface_slot;
+    u32 user_surface_width, user_surface_height;
     int user_keys[16];
     u32 user_key_head, user_key_count;
     u32 prompt_length;
@@ -1081,17 +1082,15 @@ void draw_window(const Window& window, bool focused) {
     } else if (window.application == APP_USER) {
         console_gui_fill_rect(content_x, content_y, content_width, content_height, 0x050D18u);
         if (window.user_owner && window.user_surface_slot < WINDOW_LIMIT && user_surface_used[window.user_surface_slot]) {
-            u32 sx = content_width / USER_SURFACE_WIDTH;
-            u32 sy = content_height / USER_SURFACE_HEIGHT;
-            u32 scale = sx < sy ? sx : sy;
-            if (!scale) scale = 1u;
-            if (scale > 3u) scale = 3u;
-            const u32 out_w = USER_SURFACE_WIDTH * scale;
-            const u32 out_h = USER_SURFACE_HEIGHT * scale;
-            const u32 out_x = content_width > out_w ? content_x + (content_width - out_w) / 2u : content_x;
-            const u32 out_y = content_height > out_h ? content_y + (content_height - out_h) / 2u : content_y;
+            const u32 source_w = window.user_surface_width ? window.user_surface_width : 160u;
+            const u32 source_h = window.user_surface_height ? window.user_surface_height : 144u;
+            u32 out_w = content_width;
+            u32 out_h = out_w * source_h / source_w;
+            if (out_h > content_height) { out_h = content_height; out_w = out_h * source_w / source_h; }
+            const u32 out_x = content_x + (content_width > out_w ? (content_width - out_w) / 2u : 0u);
+            const u32 out_y = content_y + (content_height > out_h ? (content_height - out_h) / 2u : 0u);
             console_gui_blit_rgb24_scaled(out_x, out_y, out_w, out_h,
-                user_surfaces[window.user_surface_slot], USER_SURFACE_WIDTH, USER_SURFACE_HEIGHT);
+                user_surfaces[window.user_surface_slot], source_w, source_h);
         } else {
             draw_text(content_x + 8u, content_y + 8u, "Ring 3 surface is not initialized.", 0xA9C6DAu);
         }
@@ -1843,20 +1842,26 @@ u32 window_user_create(u32 owner, const char* title) {
     Window& window = windows[window_count - 1u];
     window.user_owner = owner;
     window.user_surface_slot = slot;
+    window.user_surface_width = 160u;
+    window.user_surface_height = 144u;
     // window_open_app() focuses the new Ring 3 window. Keep it focused so
     // gui_poll_key() can deliver input only to this window's owning process.
     redraw_window_region(window);
     return owner;
 }
 
-bool window_user_blit(u32 owner, const u8* rgb24) {
-    if (!owner || !rgb24) return false;
+bool window_user_blit(u32 owner, const u8* rgb24, u32 width, u32 height) {
+    if (!owner || !rgb24 || !width || !height ||
+        width > USER_SURFACE_MAX_WIDTH || height > USER_SURFACE_MAX_HEIGHT) return false;
+    const u32 bytes = width * height * 3u;
     for (u32 i = 0; i < window_count; ++i) {
         Window& window = windows[i];
         if (window.application != APP_USER || window.user_owner != owner ||
             window.user_surface_slot >= WINDOW_LIMIT || !user_surface_used[window.user_surface_slot]) continue;
         u8* destination = user_surfaces[window.user_surface_slot];
-        for (u32 n = 0; n < USER_SURFACE_BYTES; ++n) destination[n] = rgb24[n];
+        for (u32 n = 0; n < bytes; ++n) destination[n] = rgb24[n];
+        window.user_surface_width = width;
+        window.user_surface_height = height;
         redraw_window_region(window);
         return true;
     }
@@ -1894,13 +1899,14 @@ bool window_user_poll_mouse(u32 owner,u32* x,u32* y,u32* buttons) {
         if(window.application!=APP_USER||window.user_owner!=owner||window.minimized)continue;
         const u32 content_width=window.width>28u?window.width-28u:0u;
         const u32 content_height=window.height>54u?window.height-54u:0u;
-        u32 sx=content_width/USER_SURFACE_WIDTH,sy=content_height/USER_SURFACE_HEIGHT;
-        u32 scale=sx<sy?sx:sy;if(!scale)scale=1u;if(scale>3u)scale=3u;
-        const u32 out_width=USER_SURFACE_WIDTH*scale,out_height=USER_SURFACE_HEIGHT*scale;
-        const u32 out_x=content_width>out_width?window.x+14u+(content_width-out_width)/2u:window.x+14u;
-        const u32 out_y=content_height>out_height?window.y+41u+(content_height-out_height)/2u:window.y+41u;
-        if(last_mouse_x>=out_x&&last_mouse_y>=out_y&&last_mouse_x<out_x+out_width&&last_mouse_y<out_y+out_height){
-            *x=(last_mouse_x-out_x)/scale;*y=(last_mouse_y-out_y)/scale;
+        const u32 source_w=window.user_surface_width?window.user_surface_width:160u;
+        const u32 source_h=window.user_surface_height?window.user_surface_height:144u;
+        u32 out_width=content_width,out_height=out_width*source_h/source_w;
+        if(out_height>content_height){out_height=content_height;out_width=out_height*source_w/source_h;}
+        const u32 out_x=window.x+14u+(content_width>out_width?(content_width-out_width)/2u:0u);
+        const u32 out_y=window.y+41u+(content_height>out_height?(content_height-out_height)/2u:0u);
+        if(out_width&&out_height&&last_mouse_x>=out_x&&last_mouse_y>=out_y&&last_mouse_x<out_x+out_width&&last_mouse_y<out_y+out_height){
+            *x=(last_mouse_x-out_x)*source_w/out_width;*y=(last_mouse_y-out_y)*source_h/out_height;
         }else{*x=0xFFFFFFFFu;*y=0xFFFFFFFFu;}
         *buttons=(u32)last_mouse_buttons;return true;
     }

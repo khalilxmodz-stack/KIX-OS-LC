@@ -11,7 +11,7 @@
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
 const u32 MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
-const u32 USER_GUI_WIDTH=160u,USER_GUI_HEIGHT=144u,USER_GUI_BYTES=USER_GUI_WIDTH*USER_GUI_HEIGHT*3u;
+const u32 USER_GUI_WIDTH=320u,USER_GUI_HEIGHT=240u,USER_GUI_BYTES=USER_GUI_WIDTH*USER_GUI_HEIGHT*3u;
 u8 user_gui_staging[USER_GUI_BYTES];
 const u32 USER_FILE_READ_MAX=524288u,USER_FILE_WRITE_MAX=8192u;
 u8 user_file_staging[USER_FILE_READ_MAX];
@@ -490,11 +490,12 @@ TrapFrame* process_syscall(TrapFrame* frame){
    frame->eax=window_user_create(p.handle,title);return frame;
   }
   case 13u:{
-   if(frame->ebx!=p.handle||frame->edx!=USER_GUI_WIDTH||frame->esi!=USER_GUI_HEIGHT||
-      !paging_copy_from_user(&p.space,user_gui_staging,frame->ecx,USER_GUI_BYTES)){
+   const u32 width=frame->edx,height=frame->esi;
+   if(frame->ebx!=p.handle||!width||!height||width>USER_GUI_WIDTH||height>USER_GUI_HEIGHT||
+      !paging_copy_from_user(&p.space,user_gui_staging,frame->ecx,width*height*3u)){
     frame->eax=0xFFFFFFFFu;return frame;
    }
-   frame->eax=window_user_blit(p.handle,user_gui_staging)?0u:0xFFFFFFFFu;
+   frame->eax=window_user_blit(p.handle,user_gui_staging,width,height)?0u:0xFFFFFFFFu;
    return frame;
   }
   case 14u:

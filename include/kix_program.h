@@ -16,6 +16,7 @@ typedef struct KixProgramAPI {
     int (*terminate)(unsigned int target_handle);
     /* Bounded Ring 3 graphics API; buffers are copied through the syscall boundary. */
     unsigned int (*gui_open)(const char* title);
+    /* Copies an RGB24 frame up to 320x240; dimensions describe each frame. */
     int (*gui_blit)(unsigned int window, const unsigned char* rgb24, unsigned int width, unsigned int height);
     int (*gui_close)(unsigned int window);
     /* Returns one queued keyboard event, or -1 when the queue is empty. */

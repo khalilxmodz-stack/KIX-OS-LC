@@ -33,7 +33,7 @@ void window_taskbar_draw();
 bool window_taskbar_mouse_update(u32 mouse_x,u32 mouse_y,u8 buttons);
 void window_clear_focus();
 u32 window_user_create(u32 owner, const char* title);
-bool window_user_blit(u32 owner, const u8* rgb24);
+bool window_user_blit(u32 owner, const u8* rgb24, u32 width, u32 height);
 bool window_user_close(u32 owner);
 bool window_user_push_key(u32 owner, int key);
 int window_user_poll_key(u32 owner);
