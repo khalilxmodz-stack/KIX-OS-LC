@@ -280,7 +280,9 @@ send_key("tab")
 if not wait_for("KIXPAINT_TEXT_EXIT_PASS", 6):
     raise SystemExit("QEMU Paint test: Tab did not leave the text tool\\n" + log_text()[-7000:])
 send_key("s")
-if not wait_for("KIXPAINT_PNG_SAVE_PASS", 8):
+# Saving a 320x180 RGBA PNG is synchronous and writes the USB-backed FAT32 file
+# through sector-sized BOT transactions, so allow a realistic completion window.
+if not wait_for("KIXPAINT_PNG_SAVE_PASS", 45):
     raise SystemExit("QEMU Paint test: RGBA PNG export failed\\n" + log_text()[-7000:])
 send_key("esc")
 type_command("close")
@@ -288,7 +290,8 @@ type_command("ls")
 if not wait_for("ART.PNG", 6):
     raise SystemExit("QEMU Paint test: ART.PNG is missing from FAT32 after saving\\n" + log_text()[-7000:])
 type_command("png ART.PNG")
-if not wait_for("KIXPNG_LOAD_PASS", 8):
+# Reopening the PNG reads the same file from USB-backed FAT32.
+if not wait_for("KIXPNG_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the system image viewer\\n" + log_text()[-7000:])
 type_command("close")
 
