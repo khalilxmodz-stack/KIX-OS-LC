@@ -608,14 +608,24 @@ void console_gui_draw_char(u32 x,u32 y,char value,u32 rgb){
 void console_gui_blit_rgb24_scaled(u32 x, u32 y, u32 width, u32 height,
     const u8* source, u32 source_width, u32 source_height) {
  if(!framebuffer_active||!source||!width||!height||!source_width||!source_height)return;
+ const u32 source_x_step=source_width/width;
+ const u32 source_x_step_remainder=source_width%width;
+ const u32 source_y_step=source_height/height;
+ const u32 source_y_step_remainder=source_height%height;
+ u32 source_y=0u,source_y_remainder=0u;
  for(u32 row=0;row<height;++row){
-  const u32 source_y=(row*source_height)/height;
   const u8* input=source+source_y*source_width*3u;
+  u32 source_x=0u,source_x_remainder=0u;
   for(u32 col=0;col<width;++col){
-   const u32 source_x=(col*source_width)/width;
    const u32 offset=source_x*3u;
    put_pixel(x+col,y+row,pack_rgb(input[offset],input[offset+1u],input[offset+2u]));
+   source_x+=source_x_step;
+   source_x_remainder+=source_x_step_remainder;
+   if(source_x_remainder>=width){source_x_remainder-=width;++source_x;}
   }
+  source_y+=source_y_step;
+  source_y_remainder+=source_y_step_remainder;
+  if(source_y_remainder>=height){source_y_remainder-=height;++source_y;}
  }
  flush_if_unclipped(x,y,width,height);
 }
@@ -639,18 +649,35 @@ void console_gui_blit_rgb24_scaled_clipped(u32 x, u32 y, u32 width, u32 height,
  const u32 right=right_edge<clip_right?right_edge:clip_right;
  const u32 bottom=bottom_edge<clip_bottom?bottom_edge:clip_bottom;
  if(right<=left||bottom<=top)return;
+ const u32 source_x_offset=left-x;
+ const u32 source_x_numerator=source_x_offset*source_width;
+ const u32 initial_source_x=source_x_numerator/width;
+ const u32 initial_source_x_remainder=source_x_numerator%width;
+ const u32 source_x_step=source_width/width;
+ const u32 source_x_step_remainder=source_width%width;
+ const u32 source_y_offset=top-y;
+ const u32 source_y_numerator=source_y_offset*source_height;
+ u32 source_y=source_y_numerator/height;
+ u32 source_y_remainder=source_y_numerator%height;
+ const u32 source_y_step=source_height/height;
+ const u32 source_y_step_remainder=source_height%height;
  for(u32 row=top;row<bottom;++row){
-  const u32 source_y=((row-y)*source_height)/height;
   const u8* input=source+source_y*source_width*3u;
+  u32 source_x=initial_source_x;
+  u32 source_x_remainder=initial_source_x_remainder;
   for(u32 col=left;col<right;++col){
-   const u32 source_x=((col-x)*source_width)/width;
    const u32 offset=source_x*3u;
    put_pixel(col,row,pack_rgb(input[offset],input[offset+1u],input[offset+2u]));
+   source_x+=source_x_step;
+   source_x_remainder+=source_x_step_remainder;
+   if(source_x_remainder>=width){source_x_remainder-=width;++source_x;}
   }
+  source_y+=source_y_step;
+  source_y_remainder+=source_y_step_remainder;
+  if(source_y_remainder>=height){source_y_remainder-=height;++source_y;}
  }
  flush_rect(left,top,right-left,bottom-top);
 }
-
 void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
     u32 source_width, u32 source_height, u32 source_x, u32 source_y,
     u32 region_width, u32 region_height, u32 scale) {
