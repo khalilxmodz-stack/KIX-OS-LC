@@ -523,23 +523,32 @@ if not wait_for("Paint Studio", 5):
 type_command("close")
 type_command("close")
 
+prompt_before_wallpaper = count_marker("KIX:/>")
 type_command("wallpaper")
-time.sleep(0.5)
-send_key("6")
-# Opening and decoding a framebuffer-sized PNG is synchronous kernel work.
-# Allow the FAT32 read, decode and first window redraw to finish.
-time.sleep(2.0)
+if not wait_for_new_marker("KIX:/>", prompt_before_wallpaper, 5):
+    raise SystemExit("QEMU wallpaper test: settings window did not return control to the shell\\n" + log_text()[-7000:])
+
+# The first 12 entries are procedural themes; the bundled PNG wallpapers begin
+# at entry 13. Scroll to NEBULA.PNG rather than pressing a digit that selects
+# the sixth procedural theme.
+for _ in range(12):
+    send_key("down")
+send_key("ret")
+if not wait_for("KIXPNG_LOAD_PASS", 20):
+    raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG did not open from Wallpaper Settings\\n" + log_text()[-7000:])
+
 send_key("w")
-# Applying the image redraws the complete software-rendered desktop.
-# QEMU uses software rendering, so allow the full-screen redraw to finish.
-time.sleep(4.0)
+if not wait_for("KIXPNG_WALLPAPER_APPLY_PASS", 30):
+    raise SystemExit("QEMU wallpaper image test: applying NEBULA.PNG did not complete\\n" + log_text()[-7000:])
 send_key("esc")
-time.sleep(1.0)
+prompt_before_wallpaper_windows = count_marker("KIX:/>")
 type_command("windows")
-if not wait_for("Wallpaper Settings", 7):
-    raise SystemExit("QEMU wallpaper test: settings window did not remain open after image selection\\n" + log_text()[-7000:])
-if not wait_for("PNG Image Viewer - NEBULA.PNG", 7):
-    raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG could not be previewed/applied\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", prompt_before_wallpaper_windows, 5):
+    raise SystemExit("QEMU wallpaper test: shell did not resume after PNG wallpaper application\\n" + log_text()[-7000:])
+if not wait_for("Wallpaper Settings", 5):
+    raise SystemExit("QEMU wallpaper test: settings window was not retained\\n" + log_text()[-7000:])
+if not wait_for("PNG Image Viewer - NEBULA.PNG", 5):
+    raise SystemExit("QEMU wallpaper image test: NEBULA.PNG viewer was not retained\\n" + log_text()[-7000:])
 type_command("close")
 type_command("close")
 
