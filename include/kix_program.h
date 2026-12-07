@@ -18,9 +18,22 @@ typedef struct KixProgramAPI {
     unsigned int (*gui_open)(const char* title);
     int (*gui_blit)(unsigned int window, const unsigned char* rgb24, unsigned int width, unsigned int height);
     int (*gui_close)(unsigned int window);
+    /* Returns one queued keyboard event, or -1 when the queue is empty. */
+    int (*gui_poll_key)(unsigned int window);
+    /* Reads a bounded FAT32 file through the kernel, without exposing kernel pointers. */
+    int (*file_read)(const char* path, unsigned char* output, unsigned int capacity, unsigned int* bytes_read);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u
+#define KIX_KEY_UP 256
+#define KIX_KEY_DOWN 257
+#define KIX_KEY_LEFT 258
+#define KIX_KEY_RIGHT 259
+#define KIX_KEY_HOME 260
+#define KIX_KEY_END 261
+#define KIX_KEY_DELETE 262
+#define KIX_KEY_PAGE_UP 263
+#define KIX_KEY_PAGE_DOWN 264
 void _start(const KixProgramAPI* api);
 #ifdef __cplusplus
 }
