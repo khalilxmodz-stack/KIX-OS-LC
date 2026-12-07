@@ -30,5 +30,6 @@ bool window_user_blit(u32 owner, const u8* rgb24);
 bool window_user_close(u32 owner);
 bool window_user_push_key(u32 owner, int key);
 int window_user_poll_key(u32 owner);
+bool window_user_is_focused(u32 owner);
 
 #endif
