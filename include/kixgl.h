@@ -4,9 +4,6 @@
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmisleading-indentation"
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
 #endif
 #define GL_COLOR_BUFFER_BIT 0x00004000u
 #define GL_DEPTH_BUFFER_BIT 0x00000100u
@@ -146,4 +143,7 @@ static inline int kixgl_glFlush(KixGLContext* c){if(!c||!c->ready)return 0;if(c-
 #define glVertex3f(c,x,y,z) kixgl_glVertex3i((c),(int)((x)*100),(int)((y)*100),(int)((z)*100))
 #define glEnd(c) kixgl_glEnd((c))
 #define glFlush(c) kixgl_glFlush((c))
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #endif
