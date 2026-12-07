@@ -540,7 +540,7 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
                     if(app_width&&app_height)paint_app_draw(app_x,app_y,app_width,app_height);
                 }else{
                     drawing = true;
-                    if (tool == 2u || tool == 3u || tool == 5u) draw_preview_shape(px, py);
+                    if (tool == 2u || tool == 3u || tool == 5u || tool == 7u || tool == 8u) draw_preview_shape(px, py);
                     else draw_segment(px, py, px, py);
                 }
             }
@@ -549,7 +549,7 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
     } else if (left && drawing && inside_canvas(mouse_x, mouse_y)) {
         const u32 px = (mouse_x - canvas_x) / canvas_scale;
         const u32 py = (mouse_y - canvas_y) / canvas_scale;
-        if (tool == 2u || tool == 3u || tool == 5u) draw_preview_shape(px, py);
+        if (tool == 2u || tool == 3u || tool == 5u || tool == 7u || tool == 8u) draw_preview_shape(px, py);
         else draw_segment(last_x, last_y, px, py);
         last_x = px;
         last_y = py;
