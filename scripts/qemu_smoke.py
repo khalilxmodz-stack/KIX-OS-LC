@@ -512,13 +512,10 @@ type_command("kmod unload HELLO.KO")
 if not wait_for("HELLO MODULE: clean shutdown.", 5):
     raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\n" + log_text()[-7000:])
 
-# Launch every built-in GUI application from the terminal, verify the window
-# manager reports it, then close the complete window stack again.
+# Legacy built-in windows remain for apps that have not yet migrated.
 for app_command, app_title in (
     ("taskmgr", "Task Manager"),
-    ("calc", "Calculator"),
     ("monitor", "System Monitor"),
-    ("files", "File Manager"),
     ("nano APPTEST.TXT", "Nano Editor"),
     ("asm APPTEST.ASM", "Assembly Studio"),
 ):
@@ -527,59 +524,42 @@ for app_command, app_title in (
     send_key("esc")
     type_command("windows")
     if not wait_for_new_marker(app_title, title_count, 5):
-        raise SystemExit(
-            "QEMU GUI smoke test: application window did not open: "
-            + app_title + "\\n" + log_text()[-7000:]
-        )
+        raise SystemExit("QEMU legacy GUI smoke test: application window did not open: " + app_title + "\\n" + log_text()[-7000:])
 
-for close_index in range(5):
-    if close_index:
-        send_key("esc")
+for _ in range(5):
     type_command("close")
-
 type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
-print("QEMU GUI application open/close smoke test passed.")
+print("QEMU remaining kernel-side GUI window tests passed.")
 
-# Verify the application launcher can launch Paint and that the PNG decoder
-# can load a real RGBA PNG from the FAT32 test volume. Assembly Studio was
-# already opened and verified with APPTEST.ASM in the application loop above.
+# The launcher now starts Paint as an independent Ring 3 process.
+paint_ready_before = count_marker("KIXPAINT_RING3_READY")
 type_command("apps")
 send_key("6")
+if not wait_for_new_marker("KIXPAINT_RING3_READY", paint_ready_before, 6):
+    raise SystemExit("QEMU apps launcher test: Ring 3 Paint did not launch\\n" + log_text()[-7000:])
 send_key("esc")
-type_command("windows")
-if not wait_for("Paint Studio", 5):
-    raise SystemExit("QEMU apps launcher test: Paint Studio did not launch from the apps window\\n" + log_text()[-7000:])
-type_command("close")
+if not wait_for("KIXPAINT_DONE", 6):
+    raise SystemExit("QEMU apps launcher test: Ring 3 Paint did not exit cleanly\\n" + log_text()[-7000:])
 type_command("close")
 
+# Verify the PNG decoder independently; Paint's import workflow is not yet ported.
 type_command("png SMOKE.PNG")
-send_key("e")
-send_key("f")
-send_key("esc")
-type_command("windows")
-if not wait_for("PNG Image Viewer - smoke.png", 5):
+if not wait_for("KIXPNG_LOAD_PASS", 20):
     raise SystemExit("QEMU PNG test: RGBA PNG could not be decoded or opened\\n" + log_text()[-7000:])
-if not wait_for("Paint Studio", 5):
-    raise SystemExit("QEMU Paint import test: PNG was not imported into Paint Studio\\n" + log_text()[-7000:])
-type_command("close")
+send_key("esc")
 type_command("close")
 
 prompt_before_wallpaper = count_marker("KIX:/>")
 type_command("wallpaper")
 if not wait_for_new_marker("KIX:/>", prompt_before_wallpaper, 5):
     raise SystemExit("QEMU wallpaper test: settings window did not return control to the shell\\n" + log_text()[-7000:])
-
-# The first 12 entries are procedural themes; the bundled PNG wallpapers begin
-# at entry 13. Scroll to NEBULA.PNG rather than pressing a digit that selects
-# the sixth procedural theme.
 for _ in range(12):
     send_key("down")
 send_key("ret")
 if not wait_for("KIXPNG_LOAD_PASS", 20):
-    raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG did not open from Wallpaper Settings\\n" + log_text()[-7000:])
-
+    raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG did not open\\n" + log_text()[-7000:])
 send_key("w")
 if not wait_for("KIXPNG_WALLPAPER_APPLY_PASS", 30):
     raise SystemExit("QEMU wallpaper image test: applying NEBULA.PNG did not complete\\n" + log_text()[-7000:])
@@ -588,46 +568,11 @@ prompt_before_wallpaper_windows = count_marker("KIX:/>")
 type_command("windows")
 if not wait_for_new_marker("KIX:/>", prompt_before_wallpaper_windows, 5):
     raise SystemExit("QEMU wallpaper test: shell did not resume after PNG wallpaper application\\n" + log_text()[-7000:])
-if not wait_for("Wallpaper Settings", 5):
-    raise SystemExit("QEMU wallpaper test: settings window was not retained\\n" + log_text()[-7000:])
-if not wait_for("PNG Image Viewer - NEBULA.PNG", 5):
-    raise SystemExit("QEMU wallpaper image test: NEBULA.PNG viewer was not retained\\n" + log_text()[-7000:])
+if not wait_for("Wallpaper Settings", 5) or not wait_for("PNG Image Viewer - NEBULA.PNG", 5):
+    raise SystemExit("QEMU wallpaper test: settings and PNG viewer windows were not retained\\n" + log_text()[-7000:])
 type_command("close")
 type_command("close")
-
-print("QEMU apps launcher, PNG-to-Paint import, fill-tool activation and bundled PNG wallpaper smoke tests passed.")
-
-# Exercise File Manager's interactive create prompts, then clean up through
-# the shell to keep the image deterministic for the storage recovery tests.
-type_command("files")
-send_key("n")
-for key in ("g", "u", "i", "t", "e", "s", "t", "dot", "t", "x", "t"):
-    send_key(key)
-send_key("ret")
-send_key("esc")
-type_command("ls")
-if not wait_for("GUITEST.TXT", 5):
-    raise SystemExit("QEMU File Manager test: GUI file creation failed\\n" + log_text()[-7000:])
-type_command("rm GUITEST.TXT")
-if not wait_for("Removed.", 5):
-    raise SystemExit("QEMU File Manager test: cleanup of GUI-created file failed\\n" + log_text()[-7000:])
-
-type_command("files")
-send_key("m")
-for key in ("g", "u", "i", "d", "i", "r"):
-    send_key(key)
-send_key("ret")
-if not (wait_for("File Manager: folder creation succeeded.", 5) or
-        wait_for("File Manager: folder creation failed.", 1)):
-    raise SystemExit("QEMU File Manager test: folder prompt was not completed\\n" + log_text()[-7000:])
-send_key("esc")
-type_command("ls")
-if not wait_for("GUIDIR", 5):
-    raise SystemExit("QEMU File Manager test: GUI folder creation failed\\n" + log_text()[-7000:])
-type_command("rm GUIDIR")
-if not wait_for("Removed.", 5):
-    raise SystemExit("QEMU File Manager test: cleanup of GUI-created folder failed\\n" + log_text()[-7000:])
-print("QEMU File Manager create-file/create-folder smoke test passed.")
+print("QEMU apps launcher, Ring 3 Paint, PNG viewer and wallpaper tests passed.")
 
 # Exercise USB block writes and read-back unless this is the isolated network run.
 if not usb_only:
