@@ -422,9 +422,25 @@ bool close_window(u32 index) {
     for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
     --window_count;
     windows[window_count] = {};
-    focused_window = -1;
-    for (i32 v=(i32)window_count-1; v>=0; --v)
-        if (!windows[(u32)v].minimized) { focused_window=v; break; }
+    if (!window_count) {
+        focused_window = -1;
+    } else if (focused_window == (i32)index || focused_window >= (i32)window_count) {
+        // Closing a focused GUI window returns keyboard input to the shell only
+        // when the shell initiated the close (focus was already -1).
+        focused_window = -1;
+        for (i32 v = (i32)window_count - 1; v >= 0; --v) {
+            if (!windows[(u32)v].minimized) { focused_window = v; break; }
+        }
+    } else if (focused_window > (i32)index) {
+        --focused_window;
+    }
+    if (focused_window >= 0 && (u32)focused_window < window_count &&
+        windows[(u32)focused_window].minimized) {
+        focused_window = -1;
+        for (i32 v = (i32)window_count - 1; v >= 0; --v) {
+            if (!windows[(u32)v].minimized) { focused_window = v; break; }
+        }
+    }
     if (dragging_window == (i32)index) dragging_window = -1;
     else if (dragging_window > (i32)index) --dragging_window;
     if (resizing_window == (i32)index) resizing_window = -1;
