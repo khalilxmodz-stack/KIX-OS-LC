@@ -31,6 +31,7 @@ u32 preview_left = 0, preview_top = 0, preview_right = 0, preview_bottom = 0;
 bool preview_valid = false;
 bool transparent_background = false;
 u32 text_cursor_x = 0, text_cursor_y = 0;
+u32 spray_rng = 0x4B495853u;
 char status[72];
 
 const u32 PALETTE_COUNT = 16u;
@@ -142,6 +143,25 @@ void draw_segment(u32 x0, u32 y0, u32 x1, u32 y1) {
         blit_dirty(min_x, min_y, max_x + 1u, max_y + 1u);
     }
 }
+void spray_splat(u32 center_x,u32 center_y) {
+    const i32 radius=(i32)(brush_size*3u);
+    u32 min_x=CANVAS_WIDTH,min_y=CANVAS_HEIGHT,max_x=0u,max_y=0u;
+    for(u32 i=0;i<24u;++i){
+        spray_rng=spray_rng*1664525u+1013904223u;
+        const i32 dx=(i32)(spray_rng%(u32)(radius*2+1))-radius;
+        spray_rng=spray_rng*1664525u+1013904223u;
+        const i32 dy=(i32)(spray_rng%(u32)(radius*2+1))-radius;
+        if(dx*dx+dy*dy>radius*radius)continue;
+        const i32 px=(i32)center_x+dx,py=(i32)center_y+dy;
+        if(px<0||py<0||px>=(i32)CANVAS_WIDTH||py>=(i32)CANVAS_HEIGHT)continue;
+        u32 left=(u32)px,top=(u32)py,right=left,bottom=top;
+        stamp(px,py,&left,&top,&right,&bottom);
+        if(left<min_x)min_x=left;if(top<min_y)min_y=top;
+        if(right>max_x)max_x=right;if(bottom>max_y)max_y=bottom;
+    }
+    if(min_x<CANVAS_WIDTH)blit_dirty(min_x,min_y,max_x+1u,max_y+1u);
+}
+
 void draw_preview_shape(u32 end_x, u32 end_y) {
     const u32 radius = brush_size / 2u + 1u;
     const u32 new_left_base = stroke_start_x < end_x ? stroke_start_x : end_x;
@@ -423,10 +443,10 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
         tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" :
         tool == 4u ? "FILL BUCKET" : tool == 5u ? "ELLIPSE" :
         tool == 6u ? "COLOR PICKER" : tool == 7u ? "FILLED RECT" :
-        tool == 8u ? "FILLED ELLIPSE" : tool == 9u ? "ROUND BRUSH" : tool == 10u ? "TEXT" : "BRUSH";
+        tool == 8u ? "FILLED ELLIPSE" : tool == 9u ? "ROUND BRUSH" : tool == 10u ? "TEXT" : tool == 11u ? "SPRAY" : "BRUSH";
     console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
     console_gui_draw_text(x + 105u, y + 5u,
-        "M Text A Alpha  Ctrl+S PNG  B Brush Q Round E Erase L Line R Rect F Fill O Oval", 0xA9C7D9u);
+        "M Text A Alpha  Ctrl+S PNG  B Brush Q Round P Spray E Erase L Line R Rect F Fill O Oval", 0xA9C7D9u);
 
     for (u32 i = 0; i < PALETTE_COUNT; ++i) {
         const u32 row = i / 8u;
@@ -494,6 +514,9 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == 'q' || key == 'Q') {
         tool = 9u;
         set_status("Round brush selected.");
+    } else if (key == 'p' || key == 'P') {
+        tool = 11u;
+        set_status("Spray selected; hold the mouse button to paint.");
     } else if (key == 'h' || key == 'H') {
         paint_transform(0u);
     } else if (key == 'v' || key == 'V') {
@@ -618,7 +641,8 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
                     if(app_width&&app_height)paint_app_draw(app_x,app_y,app_width,app_height);
                 }else{
                     drawing = true;
-                    if (tool == 2u || tool == 3u || tool == 5u || tool == 7u || tool == 8u) draw_preview_shape(px, py);
+                    if(tool==11u)spray_splat(px,py);
+                    else if (tool == 2u || tool == 3u || tool == 5u || tool == 7u || tool == 8u) draw_preview_shape(px, py);
                     else draw_segment(px, py, px, py);
                 }
             }
@@ -627,7 +651,8 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
     } else if (left && drawing && inside_canvas(mouse_x, mouse_y)) {
         const u32 px = (mouse_x - canvas_x) / canvas_scale;
         const u32 py = (mouse_y - canvas_y) / canvas_scale;
-        if (tool == 2u || tool == 3u || tool == 5u || tool == 7u || tool == 8u) draw_preview_shape(px, py);
+        if(tool==11u)spray_splat(px,py);
+        else if (tool == 2u || tool == 3u || tool == 5u || tool == 7u || tool == 8u) draw_preview_shape(px, py);
         else draw_segment(last_x, last_y, px, py);
         last_x = px;
         last_y = py;
