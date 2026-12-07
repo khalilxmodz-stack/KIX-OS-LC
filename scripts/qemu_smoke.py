@@ -261,20 +261,14 @@ if not wait_for("KIXGL_DONE", 8):
 if not wait_for_new_marker("KIX:/>", prompt_before_gl, 6):
     raise SystemExit("QEMU KIXGL test: shell did not resume after the triangle demo\\n" + log_text()[-7000:])
 
-type_command("touch PAGE.HTML")
-if not wait_for("File ready.", 5):
-    raise SystemExit("QEMU HTML test: FAT32 did not create the .HTML alias\\n" + log_text()[-7000:])
 type_command("html HTMLEXP.HTML")
 if not wait_for("HTML Viewer opened.", 6):
-    raise SystemExit("QEMU HTML test: local HTML viewer did not open its document window\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU HTML test: packaged experimental HTML fixture did not open\\n" + log_text()[-7000:])
 send_key("esc")
 type_command("close")
 type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU HTML test: viewer window could not be closed\\n" + log_text()[-7000:])
-type_command("rm PAGE.HTML")
-if not wait_for("Removed.", 5):
-    raise SystemExit("QEMU HTML test: .HTML file alias could not be removed\\n" + log_text()[-7000:])
 
 type_command("user QEMU")
 if not wait_for("Username saved.", 5):

@@ -560,6 +560,18 @@ void _start(const KixProgramAPI* api) {
         }
         if(gb->stopped) gb->stopped=0;
         while(cycles<GB_FRAME_CYCLES&&steps<30000u&&!gb->fault) {
+            if((steps&255u)==0u) {
+                int event_key;
+                while((event_key=api->gui_poll_key(window))!=-1) {
+                    if(event_key==27) {
+                        (void)api->gui_close(window);
+                        api->puts("KIXBOY_DONE\n");
+                        api->free(gb);
+                        return;
+                    }
+                    input_key(gb,event_key);
+                }
+            }
             const int used=cpu_step(gb);
             if(used<0) break;
             tick_cycles(gb,(unsigned int)used);
