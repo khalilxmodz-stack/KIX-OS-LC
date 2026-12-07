@@ -23,9 +23,9 @@ PciDevice controller_device={};bool controller_device_valid=false,quiescing=fals
 u8 address=0,ep_in=0,ep_out=0,toggle_in=0,toggle_out=0;
 u32 sectors=0,tag_counter=1;bool hc_ready=false,device_ready=false;
 bool low_speed=false,storage_low_speed=false;
-u8 next_address=1,storage_address=0,storage_ep_in=0,storage_ep_out=0;
+u8 next_address=1,storage_address=0,storage_ep_in=0,storage_ep_out=0,storage_interface=0;
 u8 storage_toggle_in=0,storage_toggle_out=0;
-u16 storage_ep_in_size=0,storage_ep_out_size=0;
+u16 storage_ep_in_size=0,storage_ep_out_size=0,storage_ep0_size=8;
 alignas(16) u8 hub_descriptor[16],hub_port_status[4];
 struct __attribute__((aligned(16))) UhciHidSlot {
  QH qh;TD td;u8 report[64];int hid_id;
@@ -132,7 +132,7 @@ bool bulk(u8 ep,u16 mps,void* data,u32 len,bool input){
  if(input)toggle_in=tog;else toggle_out=tog;
  return !len||done==len;
 }
-bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
+bool command_once(const u8* c,u8 clen,void* data,u32 size,bool input){
  const bool write_command=clen&&c[0]==0x2Au;
  CBW cbw;cbw.signature=CBW_SIG;cbw.tag=tag_counter++;cbw.transfer_length=size;cbw.flags=input?0x80u:0u;cbw.lun=0;cbw.command_length=clen;
  for(u32 i=0;i<16u;++i)cbw.command[i]=i<clen?c[i]:0;
@@ -178,6 +178,37 @@ bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
  if(write_command&&!ok)console_write_line("UHCI BOT WRITE: command status or residue rejected.");
  return ok;
 }
+bool bot_reset_recovery(){
+ if(!device_ready||!storage_ep0_size)return false;
+ address=storage_address;low_speed=storage_low_speed;
+ ep_in=storage_ep_in;ep_out=storage_ep_out;
+ ep_in_size=storage_ep_in_size;ep_out_size=storage_ep_out_size;
+ Setup reset={0x21u,0xFFu,0u,(u16)storage_interface,0u};
+ if(!control(address,storage_ep0_size,reset,0,0,false)){
+  console_write_line("UHCI BOT recovery: mass-storage reset request failed.");
+  return false;
+ }
+ Setup clear_in={0x02u,0x01u,0u,(u16)storage_ep_in,0u};
+ if(!control(address,storage_ep0_size,clear_in,0,0,false)){
+  console_write_line("UHCI BOT recovery: clearing bulk-IN halt failed.");
+  return false;
+ }
+ Setup clear_out={0x02u,0x01u,0u,(u16)storage_ep_out,0u};
+ if(!control(address,storage_ep0_size,clear_out,0,0,false)){
+  console_write_line("UHCI BOT recovery: clearing bulk-OUT halt failed.");
+  return false;
+ }
+ toggle_in=toggle_out=0u;
+ storage_toggle_in=storage_toggle_out=0u;
+ console_write_line("UHCI BOT recovery: endpoints reset to DATA0.");
+ return true;
+}
+bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
+ if(command_once(c,clen,data,size,input))return true;
+ if(!device_ready||!bot_reset_recovery())return false;
+ console_write_line("UHCI BOT recovery: retrying SCSI command.");
+ return command_once(c,clen,data,size,input);
+}
 bool capacity_read(){
  u8 c[10]={0x25u,0,0,0,0,0,0,0,0,0};for(u32 i=0;i<8u;++i)capacity[i]=0;
  if(!command(c,10,capacity,8u,true))return false;
@@ -206,7 +237,7 @@ bool add_hid_schedule(u8 addr,u8 iface,u8 protocol,u8 endpoint,u16 packet,u8 int
  return true;
 }
 bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
- u8 config=0,iface=0xFFu,iface_number=0,iface_class=0,subclass=0,protocol=0;
+ u8 config=0,iface=0xFFu,iface_number=0,iface_class=0,subclass=0,protocol=0,storage_iface=0;
  bool found_in=false,found_out=false;u8 storage_in=0,storage_out=0;u16 storage_in_size=0,storage_out_size=0;
  u8 hid_endpoint=0,hid_protocol=0,hid_interval=1;u16 hid_packet=0;u8 hid_iface=0;
  for(u32 off=0;off+2u<=len;){
@@ -215,6 +246,7 @@ bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
   else if(type==4u&&n>=9u){
    iface_number=cfg[off+2u];iface_class=cfg[off+5u];subclass=cfg[off+6u];protocol=cfg[off+7u];
    iface=(iface_class==8u&&subclass==6u&&protocol==0x50u)?iface_number:0xFFu;
+   if(iface!=0xFFu)storage_iface=iface_number;
    found_in=false;found_out=false;
   } else if(type==5u&&n>=7u){
    const u8 ep=cfg[off+2u],attributes=cfg[off+3u]&3u;
@@ -243,6 +275,7 @@ bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
  if(found_in&&found_out){
   address=addr;toggle_in=0;toggle_out=0;ep_in=storage_in;ep_out=storage_out;
   ep_in_size=storage_in_size;ep_out_size=storage_out_size;
+  storage_interface=storage_iface;storage_ep0_size=mps;
   if(capacity_read()){
    storage_address=address;storage_low_speed=low_speed;
    storage_ep_in=ep_in;storage_ep_out=ep_out;
@@ -451,8 +484,8 @@ bool usb_uhci_shutdown(){
  }
  usb_hid_unregister_controller(USB_HID_UHCI);
  device_ready=false;sectors=0;address=0;next_address=1u;
- storage_address=storage_ep_in=storage_ep_out=0;
- storage_toggle_in=storage_toggle_out=0;storage_ep_in_size=storage_ep_out_size=0;
+ storage_address=storage_ep_in=storage_ep_out=storage_interface=0;
+ storage_toggle_in=storage_toggle_out=0;storage_ep_in_size=storage_ep_out_size=0;storage_ep0_size=8;
  hid_count=hub_count=0;root_connect_mask=0;hotplug_rescanning=false;
  for(u32 i=0;i<MAX_HID_ENDPOINTS;++i)hid_slots[i]={};
  for(u32 i=0;i<MAX_HUBS;++i)hubs[i]={};
