@@ -22,14 +22,17 @@ static void draw(const char* status){
 static int parse_number(const unsigned char* d,unsigned int len,unsigned int* at,unsigned int* value){
  unsigned int n=0,digits=0;while(*at<len&&(d[*at]==' '||d[*at]=='\t'||d[*at]=='\r'))++*at;
  while(*at<len&&d[*at]>='0'&&d[*at]<='9'){if(n>40000u)return 0;n=n*10u+(unsigned int)(d[(*at)++]-'0');++digits;}
- if(!digits)return 0;*value=n;return 1;
+ if(!digits)return 0;
+ *value=n;
+ return 1;
 }
 static unsigned int load_notes(const KixProgramAPI* api){
  unsigned int len=0,at=0,count=0;if(!api->file_read||api->file_read("SONG.KMS",song_data,SONG_CAP-1u,&len)!=0||len>=SONG_CAP)return 0;
  while(at<len&&count<MAX_NOTES){
   unsigned int hz=0,ticks=0;while(at<len&&(song_data[at]==' '||song_data[at]=='\t'||song_data[at]=='\r'||song_data[at]=='\n'))++at;
   if(at<len&&song_data[at]=='#'){while(at<len&&song_data[at]!='\n')++at;continue;}if(at>=len)break;
-  if(!parse_number(song_data,len,&at,&hz))return 0;while(at<len&&(song_data[at]==' '||song_data[at]=='\t'))++at;
+  if(!parse_number(song_data,len,&at,&hz))return 0;
+  while(at<len&&(song_data[at]==' '||song_data[at]=='\t'))++at;
   if(!parse_number(song_data,len,&at,&ticks)||(hz&&(hz<80u||hz>4000u))||!ticks||ticks>100u)return 0;
   notes[count].frequency=hz;notes[count].ticks=ticks;++count;while(at<len&&song_data[at]!='\n')++at;
  }
@@ -59,7 +62,8 @@ void _start(const KixProgramAPI* api){
   }else if(key=='s'||key=='S'){(void)api->speaker_tone(0u,0u);draw("STOPPED");(void)api->gui_blit(win,frame,W,H);}
   else if(key=='p'||key=='P'){unsigned int count=load_notes(api);
    if(!count){count=(unsigned int)(sizeof(demo_song)/sizeof(demo_song[0]));for(unsigned int i=0;i<count;++i)notes[i]=demo_song[i];draw("PLAYING BUILT-IN DEMO");}
-   else draw("PLAYING SONG.KMS");(void)api->gui_blit(win,frame,W,H);
+   else {draw("PLAYING SONG.KMS");}
+    (void)api->gui_blit(win,frame,W,H);
    if(play_notes(api,win,count))api->puts("KIXSOUND_PLAY_PASS\n");else api->puts("KIXSOUND_PLAY_STOPPED\n");
    draw("READY - press P or T");(void)api->gui_blit(win,frame,W,H);
   }
