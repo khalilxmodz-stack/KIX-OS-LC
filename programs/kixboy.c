@@ -371,7 +371,7 @@ static void render_ppu(GameBoy* g) {
     for(y=0;y<GB_HEIGHT;++y) {
         for(x=0;x<GB_WIDTH;++x) {
             unsigned int colour=0;
-            if(lcdc&0x80u) {
+            if((lcdc&0x81u)==0x81u) {
                 unsigned int px=(x+g->io[0x43])&255u, py=(y+g->io[0x42])&255u;
                 unsigned int map=(lcdc&0x08u)?0x9C00u:0x9800u;
                 if((lcdc&0x20u)&&y>=g->io[0x4Au]&&x+7u>=g->io[0x4Bu]) {
@@ -383,7 +383,7 @@ static void render_ppu(GameBoy* g) {
                 colour=tile_pixel(g,tile,py&7u,px&7u,(lcdc&0x10u)!=0);
             }
             unsigned int shade=palette_colour(bgp,colour);
-            if(lcdc&0x02u) {
+            if((lcdc&0x82u)==0x82u) {
                 unsigned int i,seen=0;
                 for(i=0;i<40u&&seen<10u;++i) {
                     const int sy=(int)g->oam[i*4u]-16;
