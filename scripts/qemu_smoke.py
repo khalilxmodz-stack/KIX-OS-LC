@@ -240,6 +240,7 @@ if (not wait_for("KIXBOY_ROM_PASS", 8) or
         not wait_for("KIXBOY_FRAME_PASS", 8) or
         not wait_for("KIXBOY_PIXEL_PASS", 8)):
     raise SystemExit("QEMU Game Boy test: built-in ROM produced a blank/uniform frame\\n" + log_text()[-7000:])
+send_key("esc")
 if not wait_for("KIXBOY_DONE", 8):
     raise SystemExit("QEMU Game Boy test: Escape did not close the emulator window\\n" + log_text()[-7000:])
 if not wait_for_new_marker("KIX:/>", prompt_before_gb, 6):
