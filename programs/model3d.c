@@ -10,6 +10,7 @@
 typedef struct Mesh {
     int vertex[MAX_VERTICES][3];
     unsigned char edge[MAX_EDGES][2];
+    unsigned char vertex_color[MAX_VERTICES];
     unsigned int vertex_count, edge_count, kind, selected, axis;
 } Mesh;
 typedef struct ScreenVertex { int x, y, z; } ScreenVertex;
@@ -41,8 +42,10 @@ typedef struct ModelState {
     Mesh mesh;
     int angle_x, angle_y, angle_z, zoom, auto_rotate, show_wire;
     int preview, camera_x, camera_y, camera_z, camera_yaw, camera_pitch, move_speed, camera_moves;
+    int mouse_x,mouse_y,mouse_buttons,mouse_valid,drag_vertex,paint_mode,paint_color,last_mouse_x,last_mouse_y;
 } ModelState;
 
+static const unsigned char palette[6][3]={{74,192,220},{244,195,79},{83,210,139},{181,138,245},{240,107,112},{243,245,250}};
 static int qmul(int value,int scale) { return value * scale / 32768; }
 static int wrap_angle(int value) { return value & 63; }
 static int absolute(int value) { return value < 0 ? -value : value; }
@@ -100,6 +103,7 @@ static void set_vertex(ModelState* state,unsigned int n,int x,int y,int z) {
 }
 static void create_mesh(ModelState* state,unsigned int kind) {
     state->mesh.kind=kind;state->mesh.selected=0;state->mesh.axis=0;state->mesh.edge_count=0;
+    for(unsigned int color=0;color<MAX_VERTICES;++color)state->mesh.vertex_color[color]=0u;
     if(kind==0u) {
         state->mesh.vertex_count=8u;
         set_vertex(state,0,-32,-32,-32);set_vertex(state,1,32,-32,-32);
@@ -127,6 +131,7 @@ static void create_mesh(ModelState* state,unsigned int kind) {
 }
 static void reset_view(ModelState* state) {
     state->angle_x=0;state->angle_y=0;state->angle_z=0;state->zoom=110;state->auto_rotate=0;state->show_wire=1;
+    state->mouse_x=-1;state->mouse_y=-1;state->last_mouse_x=-1;state->last_mouse_y=-1;state->mouse_buttons=0;state->mouse_valid=0;state->drag_vertex=0;state->paint_mode=0;state->paint_color=0;
 }
 static void draw_line(unsigned char* p,int x0,int y0,int x1,int y1,
                       unsigned char r,unsigned char g,unsigned char b) {
@@ -141,6 +146,41 @@ static void draw_line(unsigned char* p,int x0,int y0,int x1,int y1,
             if(twice>=dy){error+=dy;x0+=sx;}
             if(twice<=dx){error+=dx;y0+=sy;}
         }
+    }
+}
+static void project_mesh(const ModelState* state,ScreenVertex* projected) {
+    const int sx=sine[wrap_angle(state->angle_x)],cx=sine[wrap_angle(state->angle_x+16)];
+    const int sy=sine[wrap_angle(state->angle_y)],cy=sine[wrap_angle(state->angle_y+16)];
+    const int sz=sine[wrap_angle(state->angle_z)],cz=sine[wrap_angle(state->angle_z+16)];
+    unsigned int i;
+    for(i=0;i<state->mesh.vertex_count;++i) {
+        const int vx=state->mesh.vertex[i][0],vy=state->mesh.vertex[i][1],vz=state->mesh.vertex[i][2];
+        const int y1=qmul(vy,cx)-qmul(vz,sx);
+        const int z1=qmul(vy,sx)+qmul(vz,cx);
+        const int x2=qmul(vx,cy)+qmul(z1,sy);
+        const int z2=-qmul(vx,sy)+qmul(z1,cy);
+        const int x3=qmul(x2,cz)-qmul(y1,sz);
+        const int y3=qmul(x2,sz)+qmul(y1,cz);
+        int camera=z2+150;
+        int screen_x=x3,screen_y=y3;
+        if(state->preview) {
+            const int dx=x3-state->camera_x;
+            const int dy=y3-state->camera_y;
+            const int dz=z2-state->camera_z;
+            const int yaw_s=sine[wrap_angle(state->camera_yaw)];
+            const int yaw_c=sine[wrap_angle(state->camera_yaw+16)];
+            const int pitch_s=sine[wrap_angle(state->camera_pitch)];
+            const int pitch_c=sine[wrap_angle(state->camera_pitch+16)];
+            const int side=qmul(dx,yaw_c)-qmul(dz,yaw_s);
+            const int depth=qmul(dx,yaw_s)+qmul(dz,yaw_c);
+            screen_y=qmul(dy,pitch_c)-qmul(depth,pitch_s);
+            camera=qmul(depth,pitch_c)+qmul(dy,pitch_s);
+            screen_x=side;
+            if(camera<12)camera=12;
+        } else if(camera<24)camera=24;
+        projected[i].x=80+(screen_x*state->zoom)/camera;
+        projected[i].y=66-(screen_y*state->zoom)/camera;
+        projected[i].z=camera;
     }
 }
 static void render(unsigned char* p,const ModelState* state) {
@@ -191,9 +231,9 @@ static void render(unsigned char* p,const ModelState* state) {
     }
     for(i=0;i<state->mesh.vertex_count;++i) {
         const ScreenVertex* v=&projected[i];
-        const unsigned char r=i==state->mesh.selected?255u:74u;
-        const unsigned char g=i==state->mesh.selected?226u:192u;
-        const unsigned char b=i==state->mesh.selected?88u:220u;
+        const unsigned char r=i==state->mesh.selected?255u:palette[state->mesh.vertex_color[i]][0];
+        const unsigned char g=i==state->mesh.selected?226u:palette[state->mesh.vertex_color[i]][1];
+        const unsigned char b=i==state->mesh.selected?88u:palette[state->mesh.vertex_color[i]][2];
         fill_rect(p,v->x-2,v->y-2,5,5,r,g,b);
     }
     fill_rect(p,0,0,VIEW_W,16,8,27,46);
@@ -214,7 +254,7 @@ static void render(unsigned char* p,const ModelState* state) {
         draw_text(p,4,118,"1 CUBE 2 PYRA 3 OCTA",176,212,234);
         draw_text(p,4,125,"ARROWS ROTATE Q E ROLL",176,212,234);
         draw_text(p,4,132,"TAB VERT A D MOVE X Y Z",176,212,234);
-        draw_text(p,4,139,"P RUN S SAVE W WIREF +/- ZOOM",176,212,234);
+        draw_text(p,4,139,state->paint_mode?"PAINT ON [ ] COLOR MOUSE DRAW":"P RUN S SAVE W WIREF +/- ZOOM",176,212,234);
     }
 }
 static unsigned int append_text(char* out,unsigned int n,const char* value) {
@@ -249,6 +289,48 @@ static void save_model(const KixProgramAPI* api,const ModelState* state) {
     else api->puts("KIXMESH_SAVE_PASS\n");
     api->free(data);
 }
+static int poll_mouse(const KixProgramAPI* api,ModelState* state,unsigned int window) {
+    unsigned int x=0xFFFFFFFFu,y=0xFFFFFFFFu,buttons=0u;
+    const int previous=state->mouse_buttons;
+    int changed=0;
+    if(!api->gui_poll_mouse||api->gui_poll_mouse(window,&x,&y,&buttons)!=0)return 0;
+    state->mouse_valid=(x<VIEW_W&&y<VIEW_H)?1:0;
+    state->mouse_x=state->mouse_valid?(int)x:-1;state->mouse_y=state->mouse_valid?(int)y:-1;
+    if(state->mouse_valid&&state->mouse_x!=state->last_mouse_x)changed=1;
+    if(state->mouse_valid&&state->mouse_y!=state->last_mouse_y)changed=1;
+    if(state->mouse_valid&&(buttons&2u)&&(previous&2u)){
+        const int dx=state->mouse_x-state->last_mouse_x,dy=state->mouse_y-state->last_mouse_y;
+        state->angle_y+=dx/2;state->angle_x+=dy/2;if(dx||dy)changed=1;
+    }
+    if(state->mouse_valid&&(buttons&1u)){
+        ScreenVertex projected[MAX_VERTICES];project_mesh(state,projected);
+        if(!(previous&1u)){
+            int best=-1,best_distance=14*14;
+            for(unsigned int i=0;i<state->mesh.vertex_count;++i){
+                const int dx=projected[i].x-state->mouse_x,dy=projected[i].y-state->mouse_y;
+                const int distance=dx*dx+dy*dy;
+                if(distance<best_distance){best=(int)i;best_distance=distance;}
+            }
+            if(best>=0){state->mesh.selected=(unsigned int)best;state->drag_vertex=1;changed=1;
+                if(state->paint_mode)state->mesh.vertex_color[best]=(unsigned char)state->paint_color;}
+        }else if(state->drag_vertex&&!state->preview){
+            const int dx=state->mouse_x-state->last_mouse_x,dy=state->mouse_y-state->last_mouse_y;
+            if(state->paint_mode)state->mesh.vertex_color[state->mesh.selected]=(unsigned char)state->paint_color;
+            else{
+                int* v=state->mesh.vertex[state->mesh.selected];
+                if(state->mesh.axis==0u)v[0]+=dx*2;else if(state->mesh.axis==1u)v[1]-=dy*2;else v[2]+=dx*2;
+                if(v[0]>120)v[0]=120;if(v[0]<-120)v[0]=-120;
+                if(v[1]>120)v[1]=120;if(v[1]<-120)v[1]=-120;
+                if(v[2]>120)v[2]=120;if(v[2]<-120)v[2]=-120;
+            }
+            if(dx||dy)changed=1;
+        }
+    }else if(!(buttons&1u))state->drag_vertex=0;
+    if(buttons!=previous)changed=1;
+    state->mouse_buttons=(int)buttons;state->last_mouse_x=state->mouse_x;state->last_mouse_y=state->mouse_y;
+    return changed;
+}
+
 static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* done) {
     if(key==27) {
         if(state->preview){state->preview=0;api->puts("KIXMESH_EDIT_PASS\\n");return;}
@@ -307,6 +389,9 @@ static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* d
         if(*value<126)*value+=2;
     }
     else if(key=='w'||key=='W')state->show_wire=!state->show_wire;
+    else if(key=='c'||key=='C')state->paint_mode=!state->paint_mode;
+    else if(key=='[')state->paint_color=(state->paint_color+5)%6;
+    else if(key==']')state->paint_color=(state->paint_color+1)%6;
     else if(key==' ')state->auto_rotate=!state->auto_rotate;
     else if(key=='r'||key=='R'){create_mesh(state,state->mesh.kind);reset_view(state);}
     else if(key=='s'||key=='S')save_model(api,state);
@@ -317,7 +402,7 @@ void _start(const KixProgramAPI* api) {
     unsigned int window,i;
     int done=0,first=1;
     if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||
-       !api->gui_poll_key||!api->gui_close||!api->sleep||!api->file_write)return;
+       !api->gui_poll_key||!api->gui_poll_mouse||!api->gui_close||!api->sleep||!api->file_write)return;
     pixels=(unsigned char*)api->alloc(RGB_BYTES);
     state=(ModelState*)api->alloc((unsigned int)sizeof(ModelState));
     if(!pixels||!state) {
@@ -338,12 +423,13 @@ void _start(const KixProgramAPI* api) {
         api->puts("KIXMESH: graphics window unavailable.\\n");
         api->free(state);api->free(pixels);return;
     }
-    api->puts("KIXMESH: editor ready. P runs the model with a free camera; S saves MODEL.KXM.\\n");
+    api->puts("KIXMESH: drag vertices with left mouse; right-drag rotates; C paints; P runs free camera.\\n");
     while(!done) {
         int key;
         while((key=api->gui_poll_key(window))!=-1)
             handle_key(api,state,key,&done);
         if(done)break;
+        (void)poll_mouse(api,state,window);
         render(pixels,state);
         if(api->gui_blit(window,pixels,VIEW_W,VIEW_H)!=0)break;
         if(first){api->puts("KIXMESH_FRAME_PASS\\n");first=0;}
