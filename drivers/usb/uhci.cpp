@@ -145,9 +145,23 @@ bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
   return false;
  }
  for(u32 i=0;i<13u;++i)csw_data[i]=0;
- if(!bulk(ep_in,ep_in_size,csw_data,13u,true)){
+ const u8 status_toggle=toggle_in;
+ bool status_ok=bulk(ep_in,ep_in_size,csw_data,13u,true);
+ if(!status_ok){
+  // A lost/duplicated DATA packet can leave a BOT status transfer out of
+  // sync even though the CBW and data stage completed. Retry the CSW once
+  // with the alternate DATA PID; only commit the toggle selected by a
+  // successfully completed transfer.
+  toggle_in=(u8)(status_toggle^1u);
+  for(u32 i=0;i<13u;++i)csw_data[i]=0;
+  status_ok=bulk(ep_in,ep_in_size,csw_data,13u,true);
+  if(status_ok&&write_command)
+   console_write_line("UHCI BOT WRITE: recovered CSW DATA toggle synchronization.");
+ }
+ if(!status_ok){
+  toggle_in=status_toggle;
   if(write_command){
-   console_write_line("UHCI BOT WRITE: status stage failed.");
+   console_write_line("UHCI BOT WRITE: status stage failed after toggle resync.");
    console_write("  TD status=");console_write_hex(tds[0].status);
    console_write(" token=");console_write_hex(tds[0].token);
    console_write(" IN endpoint=");console_write_number(ep_in&15u);
