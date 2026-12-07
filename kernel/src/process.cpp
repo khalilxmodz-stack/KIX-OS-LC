@@ -560,24 +560,15 @@ TrapFrame* process_syscall(TrapFrame* frame){
     if(!value){terminated=true;break;}
    }
    if(!terminated||!path[0]){frame->eax=0xFFFFFFFFu;return frame;}
-   u32 path_length=0,dot=0;
+   u32 path_length=0,dot=13u,base_length=0,extension_length=0;
    while(path_length<sizeof(path)&&path[path_length]){
-    if(path[path_length]=='.')dot=path_length;
+    if(path[path_length]=='.'){if(dot!=13u){frame->eax=0xFFFFFFFFu;return frame;}dot=path_length;}
     ++path_length;
    }
-   if(path_length<5u||path_length>12u||dot<1u||dot>8u||path_length-dot!=4u||
-      !((path[dot+1u]=='k'||path[dot+1u]=='K')&&
-        (path[dot+2u]=='x'||path[dot+2u]=='X')&&
-        (path[dot+3u]=='m'||path[dot+3u]=='M'))){
-    frame->eax=0xFFFFFFFFu;return frame;
-   }
-   for(u32 i=0;i<path_length;++i){
-    const char c=path[i];
-    if(i==dot)continue;
-    if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||
-         (c>='0'&&c<='9')||c=='_'||c=='-')){
-     frame->eax=0xFFFFFFFFu;return frame;
-    }
+   base_length=dot==13u?path_length:dot;extension_length=dot==13u?0u:path_length-dot-1u;
+   if(!path_length||path_length>12u||!base_length||base_length>8u||extension_length>3u||path[0]=='.'||path[path_length-1u]=='.'){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<path_length;++i){const char ch=path[i];if(ch=='.')continue;
+    if(!((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-')){frame->eax=0xFFFFFFFFu;return frame;}
    }
    if(!paging_copy_from_user(&p.space,user_file_write_staging,data_address,length)||
       !filesystem_ready()||

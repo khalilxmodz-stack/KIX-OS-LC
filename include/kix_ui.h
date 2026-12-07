@@ -30,7 +30,7 @@ static inline void kixui_text(unsigned char* p,unsigned int w,unsigned int h,int
 static inline void kixui_number(unsigned char* p,unsigned int w,unsigned int h,int x,int y,
                          unsigned int value,unsigned char r,unsigned char g,unsigned char b){
  char digits[11];unsigned int n=0;do{digits[n++]=(char)('0'+value%10u);value/=10u;}while(value&&n<10u);
- while(n){char c=digits[--n];kixui_text(p,w,h,x,y,&c,r,g,b);x+=5;}
+ while(n){char one[2]={digits[--n],0};kixui_text(p,w,h,x,y,one,r,g,b);x+=5;}
 }
 static inline void kixui_line(unsigned char* p,unsigned int w,unsigned int h,int x0,int y0,int x1,int y1,
                        unsigned char r,unsigned char g,unsigned char b){

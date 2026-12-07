@@ -10,6 +10,7 @@
 #include "png_viewer.hpp"
 #include "html_viewer.hpp"
 #include "program.hpp"
+#include "arch.hpp"
 
 namespace {
 const u32 WINDOW_LIMIT = 8u;
@@ -605,6 +606,12 @@ WindowApplication launcher_application(u32 selected) {
         case 9: return WINDOW_APP_HTML_VIEWER;
         default: return WINDOW_APP_GAMES;
     }
+}
+bool launch_launcher_app(u32 selected){
+ if(selected==1u)return program_run("CALC.KX");
+ if(selected==3u)return program_run("FILES.KX");
+ if(selected==5u)return program_run("PAINT.KX");
+ return window_open_app(launcher_application(selected),"");
 }
 
 const u32 WALLPAPER_PRESET_COUNT = 12u;
@@ -1401,6 +1408,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
     const bool was_dragging = dragging_window >= 0 || resizing_window >= 0;
 
     if (just_pressed) {
+        arch_ui_sound(1u);
         for (i32 i = (i32)window_count - 1; i >= 0; --i) {
             Window& window = windows[(u32)i];
             if (window.minimized || !point_inside(window, mouse_x, mouse_y)) continue;
@@ -1454,6 +1462,10 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                     drag_offset_y = (i32)mouse_y - (i32)top.y;
                 } else if (top.application == APP_PAINT) {
                     (void)paint_app_mouse(mouse_x, mouse_y, buttons);
+                } else if (top.application == APP_LAUNCHER) {
+                    const u32 content_top=top.y+41u;
+                    if(mouse_y>=content_top+46u){const u32 row=(mouse_y-(content_top+46u))/32u;const u32 selected=top.offset+row;
+                     if(selected<APP_LAUNCHER_COUNT){top.selected=selected;(void)launch_launcher_app(selected);}}
                 } else if (top.application == APP_GAMES) {
                     const u32 cx=top.x+14u, cy=top.y+41u;
                     if(mouse_y>=cy+68u&&mouse_y<cy+160u){
@@ -1571,11 +1583,11 @@ bool window_handle_key(int key) {
         if (key == KEY_UP && window.selected) --window.selected;
         else if (key == KEY_DOWN && window.selected + 1u < APP_LAUNCHER_COUNT) ++window.selected;
         else if (key >= '1' && key <= '9') {
-            return window_open_app(launcher_application((u32)(key - '1')), "");
+            return launch_launcher_app((u32)(key - '1'));
         } else if (key == '0') {
             return window_open_app(WINDOW_APP_GAMES, "");
         } else if (key == '\n') {
-            return window_open_app(launcher_application(window.selected), "");
+            return launch_launcher_app(window.selected);
         }
         if (window.selected < window.offset) window.offset = window.selected;
         const u32 visible = window.height > 150u ? (window.height - 145u) / 32u : 1u;

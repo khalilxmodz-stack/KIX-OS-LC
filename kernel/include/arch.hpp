@@ -12,4 +12,5 @@ void arch_enable_interrupts();
 void arch_disable_interrupts();
 void arch_set_kernel_stack(u32 stack_top);
 u32 arch_read_cr2();
+void arch_ui_sound(u32 kind);
 #endif

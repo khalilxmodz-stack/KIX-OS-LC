@@ -59,8 +59,9 @@ The following graphical programs already run as Ring 3 KX32 applications:
 - 3D Lab (CUBE3D.KX)
 - KIXGL triangle demo (GLTRI.KX)
 - KixBoy (KIXBOY.KX)
+- Calculator (CALC.KX), File Manager (FILES.KX) and Paint Studio (PAINT.KX), using bounded Ring 3 filesystem and GUI system calls.
 
-The current legacy desktop launcher and several built-in windows — including Task Manager, Calculator, System Monitor, File Manager, Nano, Paint, PNG Viewer, Assembly Studio, wallpaper settings, HTML Viewer and GUI games — are still implemented in kernel-side window/application code. **They have not all been migrated yet.** Moving them safely requires user-space replacements and the missing bounded services (for example directory enumeration and process/system metrics); simply relabelling their window IDs would not create Ring 3 isolation. This migration remains active work.
+The legacy desktop launcher and remaining built-in windows — including Task Manager, System Monitor, Nano, PNG Viewer, Assembly Studio, wallpaper settings, HTML Viewer and GUI games — still contain kernel-side UI code. They have not all been migrated. Calculator, File Manager and Paint now have separate Ring 3 KX32 launch paths; their old built-in implementations remain as fallback until their removal is separately validated.
 
 Third-party and experimental KX32 programs are loaded into their own address spaces. A program fault should terminate that process rather than execute the program in Ring 0. The kernel still owns the framebuffer and validates each GUI frame, keyboard event, mouse query and file operation at the syscall boundary.
 
