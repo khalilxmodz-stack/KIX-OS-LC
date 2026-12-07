@@ -1287,9 +1287,8 @@ u32 window_user_create(u32 owner, const char* title) {
     Window& window = windows[window_count - 1u];
     window.user_owner = owner;
     window.user_surface_slot = slot;
-    // Keep the terminal ready after a process presents a snapshot. The user
-    // can focus the user window with a click when interactive input is added.
-    focused_window = -1;
+    // window_open_app() focuses the new Ring 3 window. Keep it focused so
+    // gui_poll_key() can deliver input only to this window's owning process.
     redraw_window_region(window);
     return owner;
 }
