@@ -41,7 +41,10 @@ void print_help(){
  console_write_line("  apps              Open the application launcher");
  console_write_line("  paint             Open Paint Studio");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
- console_write_line("  run NAME.KX       Run a program in Ring 3");console_write_line("  spawn NAME.KX     Create a ready process");
+ console_write_line("  run NAME.KX       Run a program in Ring 3");
+ console_write_line("  cube3d            Start the interactive 3D Lab");
+ console_write_line("  gameboy           Start KixBoy with GAMEBOY.GB");
+ console_write_line("  spawn NAME.KX     Create a ready process");
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
  console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
  console_write_line("  restest           Test resource references, stale handles, teardown, faults and preemption");
@@ -168,6 +171,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"windows"))window_list();
  else if(text_equals(line,"close")){if(!window_close_top())console_write_line("Window Manager: no open windows.");}
  else if(text_equals(line,"run")){if(!*args)console_write_line("run: filename required (example: HELLO.KX).");else program_run(args);}
+ else if(text_equals(line,"cube3d")||text_equals(line,"3d"))program_run("CUBE3D.KX");
+ else if(text_equals(line,"gameboy")||text_equals(line,"gb"))program_run("KIXBOY.KX");
  else if(text_equals(line,"spawn")){if(!*args)console_write_line("spawn: filename required.");else{u32 pid=program_spawn(args);if(pid){console_write("Process created, PID ");write_number(pid);console_write_line(" (READY).");}}}
  else if(text_equals(line,"runall"))program_run_all();
  else if(text_equals(line,"ps"))program_list();
