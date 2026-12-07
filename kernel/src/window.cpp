@@ -43,6 +43,8 @@ struct Window {
     char pending_name[13];
     u32 user_owner;
     u32 user_surface_slot;
+    int user_keys[16];
+    u32 user_key_head, user_key_count;
     u32 prompt_length;
     u32 prompt_mode;
     FilesystemEntry entries[FILE_LIMIT];
@@ -1093,6 +1095,8 @@ bool window_handle_key(int key) {
     Window& window = windows[(u32)focused_window];
 
     if (key == 27) {
+        if (window.application == APP_USER)
+            (void)window_user_push_key(window.user_owner, key);
         focused_window = -1;
         redraw_window_region(window);
         return true;
@@ -1225,6 +1229,8 @@ bool window_handle_key(int key) {
         editor_gui_key(key);
         if (!editor_gui_is_active()) (void)close_window((u32)focused_window);
         else redraw_nano_update(window);
+    } else if (window.application == APP_USER) {
+        (void)window_user_push_key(window.user_owner, key);
     } else if (window.application == APP_WALLPAPER) {
         if (key == KEY_UP && window.selected) --window.selected;
         else if (key == KEY_DOWN && window.selected + 1u < WALLPAPER_CHOICE_COUNT) ++window.selected;
@@ -1305,4 +1311,35 @@ bool window_user_close(u32 owner) {
     for (u32 i = 0; i < window_count; ++i)
         if (windows[i].application == APP_USER && windows[i].user_owner == owner) return close_window(i);
     return false;
+}
+
+bool window_user_push_key(u32 owner, int key) {
+    if (!owner) return false;
+    for (u32 i = 0; i < window_count; ++i) {
+        Window& window = windows[i];
+        if (window.application != APP_USER || window.user_owner != owner) continue;
+        if (window.user_key_count >= 16u) {
+            window.user_key_head = (window.user_key_head + 1u) & 15u;
+            --window.user_key_count;
+        }
+        const u32 tail = (window.user_key_head + window.user_key_count) & 15u;
+        window.user_keys[tail] = key;
+        ++window.user_key_count;
+        return true;
+    }
+    return false;
+}
+
+int window_user_poll_key(u32 owner) {
+    if (!owner) return -1;
+    for (u32 i = 0; i < window_count; ++i) {
+        Window& window = windows[i];
+        if (window.application != APP_USER || window.user_owner != owner) continue;
+        if (!window.user_key_count) return -1;
+        const int key = window.user_keys[window.user_key_head];
+        window.user_key_head = (window.user_key_head + 1u) & 15u;
+        --window.user_key_count;
+        return key;
+    }
+    return -1;
 }
