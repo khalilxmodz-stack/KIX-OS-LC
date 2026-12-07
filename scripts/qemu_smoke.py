@@ -187,7 +187,9 @@ prompt_before_gb = count_marker("KIX:/>")
 type_command("run kixboy.kx")
 if not wait_for("KIXBOY: loaded GAMEBOY.GB", 8):
     raise SystemExit("QEMU Game Boy test: external ROM was not read through the Ring 3 file API\\n" + log_text()[-7000:])
-if not wait_for("KIXBOY_ROM_PASS", 8) or not wait_for("KIXBOY_FRAME_PASS", 8):
+if (not wait_for("KIXBOY_ROM_PASS", 8) or
+        not wait_for("KIXBOY_CPU_PASS", 8) or
+        not wait_for("KIXBOY_FRAME_PASS", 8)):
     raise SystemExit("QEMU Game Boy test: LR35902 demo ROM did not render a frame\\n" + log_text()[-7000:])
 if not wait_for_new_marker("KIX:/>", prompt_before_gb, 6):
     raise SystemExit("QEMU Game Boy test: shell did not remain responsive while the emulator was running\\n" + log_text()[-7000:])
