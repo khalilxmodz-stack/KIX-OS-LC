@@ -289,14 +289,19 @@ type_command("close")
 type_command("ls")
 if not wait_for("ART.PNG", 6):
     raise SystemExit("QEMU Paint test: ART.PNG is missing from FAT32 after saving\\n" + log_text()[-7000:])
+png_prompt_before_open = count_marker("KIX:/>")
 type_command("png ART.PNG")
 # Reopening the PNG reads the same file from USB-backed FAT32.
 if not wait_for("KIXPNG_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the system image viewer\\n" + log_text()[-7000:])
 
-# The viewer reports its load marker before the shell has necessarily consumed
-# the next monitor keystrokes. Wait for the shell prompt to return, close the
-# viewer, then wait for a fresh prompt before launching the GL test.
+# The shell prints its next prompt after opening the viewer, but the viewer
+# owns keyboard focus and consumes ordinary keys. Wait for that prompt, send
+# Escape to return keyboard focus to the shell, then close the viewer through
+# the shell command and wait for the prompt produced by that command.
+if not wait_for_new_marker("KIX:/>", png_prompt_before_open, 8):
+    raise SystemExit("QEMU PNG test: shell prompt was not restored after opening the image viewer\\n" + log_text()[-7000:])
+send_key("esc")
 prompt_before_png_close = count_marker("KIX:/>")
 type_command("close")
 if not wait_for_new_marker("KIX:/>", prompt_before_png_close, 8):
