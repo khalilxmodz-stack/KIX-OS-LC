@@ -9,11 +9,18 @@ SOURCE="$1"
 OUTPUT="$2"
 EXTENSION="$(printf '%s' "$SOURCE" | sed 's/.*\.//')"
 BUILD_DIR="$(mktemp -d)"
+compile_cached() {
+    if command -v ccache >/dev/null 2>&1; then
+        ccache "$@"
+    else
+        "$@"
+    fi
+}
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
 if [[ "$EXTENSION" == "c" ]]; then
     COMPILER="$(command -v gcc)"
-    "$COMPILER" -m32 -std=gnu11 -O2 -Wall -Wextra -Werror \
+    compile_cached "$COMPILER" -m32 -std=gnu11 -O2 -Wall -Wextra -Werror \
         -ffreestanding -fno-pic -fno-pie -fno-stack-protector -fno-builtin \
         -fno-unwind-tables -fno-asynchronous-unwind-tables \
         -mno-sse -mno-mmx -msoft-float -I"$ROOT_DIR/include" \
