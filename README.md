@@ -13,7 +13,7 @@
 - FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, USB HID keyboard/mouse and Nano-style editing.
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
-- Bounded Ring 3 file copy/move and PC-speaker tone services; DOSBox Lite 8086 .COM runner and KIX Sound Player.
+- Bounded Ring 3 file copy/move and PC-speaker audio services; expanded DOSBox Lite 8086 .COM runner, shared KIX Audio effects and KIXGL DevGames.
 - Ring 3 Mesh Studio, KIXGL 3D Lab, software triangle demo and KixBoy/Game Boy emulator.
 - Paint Studio, PNG Viewer, Assembly Studio, KIX BASIC, HTML Viewer (experimental), Pac-Man and Tetris GUI applications.
 - Local account name/password support and selectable desktop wallpapers.
@@ -50,6 +50,28 @@ Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident e
 
 KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional lights, point lights, light intensity, radius and ambient contribution. Mesh Studio displays a live FPS counter and paces frames toward a 30 FPS ceiling to reduce unnecessary CPU work; actual FPS depends on the CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
 
+## KIXGL DevGames and the KGL language
+
+KIXGL DevGames (KIXGLDG.KX) is a Ring 3 3D game workshop built on the KIXGL software renderer. It includes a small source editor, bounded FAT32 KGL loading/saving, live 3D preview, camera controls, cubes and low-poly pyramids, depth testing and simple directional lighting. Graphics are CPU-rendered and intentionally low-detail for older computers.
+
+Launch with `devgames` (or `kgl`). It opens `DEMO.KGL`. In the editor, arrows move the cursor, Backspace deletes, Enter inserts a line, **Ctrl+S** saves, **Ctrl+O** cycles KGL files and **Ctrl+R** runs. In preview, **E** returns to the editor, arrows look around, WASD moves, + / - changes zoom and 1–7 plays sound effects.
+
+KGL v1 is line-oriented:
+
+~~~text
+KGL 1
+CLEAR 12 22 38
+CAMERA 0 0 -250 0 0 180
+LIGHT 55 90 120 220
+AMBIENT 48
+SPIN 0 1 0
+CUBE 0 0 20 66 75 185 250
+PYRAMID 112 -8 28 42 245 160 72
+SOUND 1
+~~~
+
+`CLEAR` sets RGB background, `CAMERA` sets position / yaw / pitch / zoom, `LIGHT` and `AMBIENT` set simple lighting, `SPIN` sets rotation, and `CUBE` / `PYRAMID` add low-poly objects. `SOUND 1..7` plays shared game effects; `TONE 880 5` plays a bounded tone. Source is capped at 2 KiB and scenes at 12 objects. The interpreter and editor run in Ring 3 without direct hardware access.
+
 ## Ring 3 application migration
 
 **The architecture target is to run every user-facing application as an isolated Ring 3 process.** Kernel mode remains responsible for privileged work such as drivers, memory management, filesystem operations, the scheduler, system calls and the window-server boundary.
@@ -76,11 +98,11 @@ Mesh Studio now sleeps while idle, redraws after input or scene changes, and cap
 
 ## DOSBox Lite and Sound Player
 
-The `dosbox` command opens a small Ring 3 8086 `.COM` runner. Its initial compatibility layer supports register/immediate moves, common register/memory operations, arithmetic/compare, short conditional branches, stack operations, near calls/returns, and DOS/BIOS text output. DOS services currently include INT 21h functions 02h, 09h, 30h and 4Ch, plus INT 10h teletype output. An instruction budget stops runaway programs safely.
+The `dosbox` command opens a Ring 3 8086 `.COM` runner. The subset now includes register/immediate and ModRM moves, segment-register moves, LEA, immediate memory stores, XCHG, TEST, common arithmetic/compare, conditional branches, LOOP/JCXZ, stack flags, near calls/returns and bounded string instructions. DOS services include INT 21h functions 02h, 09h, 30h, 40h (stdout/stderr write) and 4Ch, plus INT 10h teletype output. Instruction, memory and output budgets stop unsupported or runaway programs safely.
 
-This is a KIX OS compatibility subset, **not the upstream DOSBox project**: it does not yet support DOS `.EXE` loading, a full PC BIOS, graphics modes, keyboard-driven DOS programs, sound-card emulation, or complete DOS APIs. Use small text-mode `.COM` programs; `HELLO.COM` is included as a smoke-test example.
+This remains a KIX OS compatibility subset, **not the upstream DOSBox project**: DOS `.EXE` loading, complete PC BIOS, graphics modes, interactive keyboard input, sound-card emulation and the full DOS API are not implemented. Use small text-mode `.COM` programs; `HELLO.COM` and `FEATURES.COM` are included as smoke-test examples.
 
-The `sound` command opens a Ring 3 PC-speaker tone player. Press P for `SONG.KMS` (or a built-in demo), T for a test tone, and S to stop. `SONG.KMS` contains one frequency and duration per line, for example:
+The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank. Press P for `SONG.KMS`, T for a test tone, 1–7 for coin, jump, laser, alarm, power-up, win and game-over effects, and S to stop. KIXGL DevGames uses the same effects through `SOUND 1..7` or `TONE frequency ticks`. `SONG.KMS` contains one frequency and duration per line, for example:
 
 ~~~text
 440 8
@@ -100,7 +122,8 @@ A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker o
 | nano FILE | Edit a text file |
 | apps, taskmgr, calc, monitor, files | Open desktop applications |
 | paint, png FILE.PNG, asm FILE.ASM, wallpaper | Creative and desktop tools |
-| dosbox, sound | DOS .COM compatibility runner and PC-speaker player |
+| dosbox, sound | Expanded DOS .COM runner and shared sound player |
+| devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
@@ -111,7 +134,7 @@ A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker o
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, file copy/move, DOSBox Lite .COM execution, PC-speaker syscalls, Paint, Mesh Studio, KIXGL and storage.
+The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, file copy/move, expanded DOSBox Lite instructions and DOS services, shared PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, KIXGL and storage.
 
 On Ubuntu 24.04, install the build tools:
 
@@ -131,7 +154,7 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img and the compile
 - A practical target of 1–2 GiB RAM; no dedicated GPU is required.
 - FAT32 on supported ATA or USB mass-storage hardware.
 - Graphics are CPU-rendered and intentionally bounded to keep the kernel and user API small.
-- KIXGL currently supports triangles, a depth buffer and basic directional/point lighting; no textures, shader language, hardware acceleration, Vulkan or complete OpenGL compatibility.
+- KIXGL currently supports triangles, a depth buffer and basic directional/point lighting; KGL DevGames adds cubes and low-poly pyramids. No textures, programmable shaders, hardware acceleration, Vulkan or complete OpenGL compatibility are provided.
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
 - HTML Viewer is experimental and does not execute JavaScript.
 - Networking is disabled in the current offline-first build.

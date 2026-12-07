@@ -1,5 +1,6 @@
 #include "kix_program.h"
 #include "kix_ui.h"
+#include "kix_audio.h"
 #define W 320u
 #define H 240u
 #define MAX_NOTES 96u
@@ -12,11 +13,12 @@ static const Note demo_song[]={{523u,8u},{659u,8u},{784u,12u},{659u,8u},{523u,8u
 static void draw(const char* status){
  kixui_rect(frame,W,H,0,0,W,H,7,17,29);kixui_rect(frame,W,H,0,0,W,22,15,54,78);
  kixui_text(frame,W,H,8,8,"KIX SOUND PLAYER - PC SPEAKER",155,226,255);
- kixui_text(frame,W,H,12,42,"P  PLAY SONG.KMS / BUILT-IN DEMO",220,235,245);
- kixui_text(frame,W,H,12,60,"T  PLAY TEST TONE",220,235,245);
- kixui_text(frame,W,H,12,78,"S  STOP SOUND",220,235,245);kixui_text(frame,W,H,12,96,"ESC  CLOSE PLAYER",220,235,245);
- kixui_text(frame,W,H,12,130,"SONG.KMS: FREQUENCY TICKS PER LINE",130,205,230);
- kixui_text(frame,W,H,12,144,"EXAMPLE: 440 8  (A4 FOR 8 TICKS)",130,205,230);
+ kixui_text(frame,W,H,12,40,"P PLAY SONG  T TEST TONE  S STOP",220,235,245);
+ kixui_text(frame,W,H,12,58,"1 COIN  2 JUMP  3 LASER  4 ALARM",220,235,245);
+ kixui_text(frame,W,H,12,76,"5 POWER  6 WIN  7 GAME OVER",220,235,245);
+ kixui_text(frame,W,H,12,94,"ESC CLOSE PLAYER",220,235,245);
+ kixui_text(frame,W,H,12,128,"SONG.KMS: FREQUENCY TICKS PER LINE",130,205,230);
+ kixui_text(frame,W,H,12,142,"EXAMPLE: 440 8  (A4 FOR 8 TICKS)",130,205,230);
  kixui_text(frame,W,H,12,178,status,120,224,167);kixui_text(frame,W,H,12,208,"MONO PC SPEAKER - NO WAV/MP3",145,184,205);
 }
 static int parse_number(const unsigned char* d,unsigned int len,unsigned int* at,unsigned int* value){
@@ -62,6 +64,9 @@ void _start(const KixProgramAPI* api){
     while((unsigned int)(api->get_ticks()-start)<8u){int stop=api->gui_poll_key(win);if(stop==27){done=1;break;}if(stop=='s'||stop=='S')break;api->sleep(1u);}
     (void)api->speaker_tone(0u,0u);
    }draw("TEST TONE FINISHED");(void)api->gui_blit(win,frame,W,H);
+  }else if(key>='1'&&key<='7'){
+   if(kixaudio_play_effect(api,(unsigned int)(key-'0'))==0)api->puts("KIXSOUND_EFFECT_PASS\n");
+   draw("EFFECT FINISHED");(void)api->gui_blit(win,frame,W,H);
   }else if(key=='s'||key=='S'){(void)api->speaker_tone(0u,0u);draw("STOPPED");(void)api->gui_blit(win,frame,W,H);}
   else if(key=='p'||key=='P'){unsigned int count=load_notes(api);
    if(!count){count=(unsigned int)(sizeof(demo_song)/sizeof(demo_song[0]));for(unsigned int i=0;i<count;++i)notes[i]=demo_song[i];draw("PLAYING BUILT-IN DEMO");}

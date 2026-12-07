@@ -167,8 +167,10 @@ jobs:
             build/HELLOCPP.KX
             build/DOSBOX.KX
             build/SOUND.KX
+            build/KIXGLDG.KX
             build/FILEOP.KX
             build/HELLO.COM
+            build/FEATURES.COM
             build/kix-os.iso
             build/kix-os-usb.img
           if-no-files-found: error

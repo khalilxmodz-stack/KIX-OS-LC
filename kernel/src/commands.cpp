@@ -51,6 +51,7 @@ void print_help(){
  console_write_line("  mesh              Open the KIX Mesh Studio 3D model editor");
  console_write_line("  cube3d            Start the interactive 3D Lab");
  console_write_line("  gltri             Start the KIXGL software 3D triangle demo");
+ console_write_line("  devgames          Open KIXGL DevGames and run/edit KGL 3D games");
  console_write_line("  html FILE.HTML    Open a local HTML page (basic tags, no scripts)");
  console_write_line("  user NAME         Set the local account username");
  console_write_line("  passwd            Set a password (stored as a salted PBKDF2 verifier)");
@@ -155,7 +156,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.27-dev (Ring 3 file services, DOSBox Lite and PC-speaker audio)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.28-dev (KGL 3D games, shared audio effects and expanded DOSBox Lite)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -179,6 +180,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"paint"))program_run("PAINT.KX");
  else if(text_equals(line,"dosbox")||text_equals(line,"dos"))program_run("DOSBOX.KX");
  else if(text_equals(line,"sound")||text_equals(line,"audio"))program_run("SOUND.KX");
+ else if(text_equals(line,"devgames")||text_equals(line,"kgl"))program_run("KIXGLDG.KX");
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);

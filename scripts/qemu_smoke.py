@@ -324,7 +324,12 @@ if not wait_for("KIXDOSBOX_RING3_READY", 8):
     raise SystemExit("QEMU DOSBox Lite test: Ring 3 emulator did not start\\n" + log_text()[-7000:])
 send_key("ret")
 if not wait_for("KIXDOSBOX_COM_PASS", 8):
-    raise SystemExit("QEMU DOSBox Lite test: 8086 COM loader or DOS INT 21h print/exit failed\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox Lite test: basic .COM execution failed\\n" + log_text()[-7000:])
+send_key("esc")
+send_key("down")
+send_key("ret")
+if not wait_for("KIXDOSBOX_EXTENDED_PASS", 8):
+    raise SystemExit("QEMU DOSBox Lite test: new 8086 and DOS INT 21h/40 support failed\\n" + log_text()[-7000:])
 send_key("esc")
 send_key("esc")
 if not wait_for("KIXDOSBOX_DONE", 6):
@@ -336,6 +341,9 @@ if not wait_for("KIXSOUND_RING3_READY", 8):
 send_key("t")
 if not wait_for("KIXSOUND_TONE_PASS", 6):
     raise SystemExit("QEMU Sound Player test: bounded PC-speaker syscall failed\\n" + log_text()[-7000:])
+send_key("6")
+if not wait_for("KIXSOUND_EFFECT_PASS", 6):
+    raise SystemExit("QEMU Sound Player test: shared sound effects failed\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXSOUND_DONE", 6):
     raise SystemExit("QEMU Sound Player test: app did not stop sound and close\\n" + log_text()[-7000:])
@@ -379,6 +387,18 @@ if not wait_for("KIXGL_DONE", 8):
     raise SystemExit("QEMU KIXGL test: Escape did not close the triangle demo\\n" + log_text()[-7000:])
 if not wait_for_new_marker("KIX:/>", prompt_before_gl, 6):
     raise SystemExit("QEMU KIXGL test: shell did not resume after the triangle demo\\n" + log_text()[-7000:])
+
+type_command("devgames")
+if not wait_for("KIXGL_DEVGAMES_READY", 8):
+    raise SystemExit("QEMU DevGames test: KGL editor did not start\\n" + log_text()[-7000:])
+if not wait_for("KIXGL_DEVGAMES_PASS", 8) or not wait_for("KIXGL_DEVGAMES_RENDER_PASS", 8):
+    raise SystemExit("QEMU DevGames test: sample scene did not parse and render\\n" + log_text()[-7000:])
+if not wait_for("KIXGL_DEVGAMES_AUDIO_PASS", 8):
+    raise SystemExit("QEMU DevGames test: KGL did not use the shared audio service\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXGL_DEVGAMES_DONE", 8):
+    raise SystemExit("QEMU DevGames test: application did not close cleanly\\n" + log_text()[-7000:])
+
 
 type_command("html HTMLEXP.HTM")
 if not wait_for("HTML Viewer opened.", 6):
