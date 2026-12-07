@@ -3,38 +3,48 @@
 #define W 320u
 #define H 240u
 typedef struct Parser{const char* p;int error;}Parser;
+#define KIX_INT_MAX 2147483647
+#define KIX_INT_MIN (-2147483647-1)
 static unsigned char* frame;
 static char expression[48];
 static char output[32];
 static unsigned int length=0;
 static int dirty=1;
-static long long expr(Parser* p);
+static int expr(Parser* p);
 static void spaces(Parser* p){while(*p->p==' ')++p->p;}
-static long long factor(Parser* p){
+static int factor(Parser* p){
  spaces(p);int sign=1;if(*p->p=='+'||*p->p=='-'){if(*p->p++=='-')sign=-1;spaces(p);}
- if(*p->p=='('){++p->p;long long v=expr(p);spaces(p);if(*p->p!=')')p->error=1;else ++p->p;return sign*v;}
+ if(*p->p=='('){++p->p;int v=expr(p);spaces(p);if(*p->p!=')')p->error=1;else ++p->p;return sign*v;}
  if(*p->p<'0'||*p->p>'9'){p->error=1;return 0;}
- long long v=0;while(*p->p>='0'&&*p->p<='9'){v=v*10+(*p->p++-'0');if(v>2147483648LL){p->error=1;return 0;}}
- return sign*v;
+ int v=0;while(*p->p>='0'&&*p->p<='9'){int digit=*p->p++-'0';if(v>(KIX_INT_MAX-digit)/10){p->error=1;return 0;}v=v*10+digit;}
+ return sign<0?-v:v;
 }
-static long long term(Parser* p){
- long long v=factor(p);for(;;){spaces(p);char op=*p->p;if(op!='*'&&op!='/'&&op!='%')break;++p->p;
-  long long rhs=factor(p);if(op=='*')v*=rhs;else if(!rhs)p->error=1;else if(op=='/')v/=rhs;else v%=rhs;
-  if(v>2147483647LL||v<(-2147483647LL-1LL))p->error=1;
+static int multiply_checked(int a,int b,int* error){
+ if(!a||!b)return 0;
+ if(a>0){if(b>0&&a>KIX_INT_MAX/b){*error=1;return 0;}if(b<0&&b<KIX_INT_MIN/a){*error=1;return 0;}}
+ else{if(b>0&&a<KIX_INT_MIN/b){*error=1;return 0;}if(b<0&&a<KIX_INT_MAX/b){*error=1;return 0;}}
+ return a*b;
+}
+static int term(Parser* p){
+ int v=factor(p);for(;;){spaces(p);char op=*p->p;if(op!='*'&&op!='/'&&op!='%')break;++p->p;int rhs=factor(p);
+  if(op=='*')v=multiply_checked(v,rhs,&p->error);
+  else if(!rhs)p->error=1;
+  else if(v==KIX_INT_MIN&&rhs==-1){if(op=='/')p->error=1;else v=0;}
+  else if(op=='/')v/=rhs;else v%=rhs;
  }return v;
 }
-static long long expr(Parser* p){
- long long v=term(p);for(;;){spaces(p);char op=*p->p;if(op!='+'&&op!='-')break;++p->p;
-  long long rhs=term(p);if(op=='+')v+=rhs;else v-=rhs;
-  if(v>2147483647LL||v<(-2147483647LL-1LL))p->error=1;
+static int expr(Parser* p){
+ int v=term(p);for(;;){spaces(p);char op=*p->p;if(op!='+'&&op!='-')break;++p->p;int rhs=term(p);
+  if(op=='+'){if((rhs>0&&v>KIX_INT_MAX-rhs)||(rhs<0&&v<KIX_INT_MIN-rhs))p->error=1;else v+=rhs;}
+  else{if((rhs<0&&v>KIX_INT_MAX+rhs)||(rhs>0&&v<KIX_INT_MIN+rhs))p->error=1;else v-=rhs;}
  }return v;
 }
 static void set_result(void){
- Parser p={expression,0};long long value=expr(&p);spaces(&p);
+ Parser p={expression,0};int value=expr(&p);spaces(&p);
  if(!expression[0]||p.error||*p.p){const char* e="ERROR";unsigned int i=0;while(e[i]&&i<sizeof(output)-1u){output[i]=e[i];++i;}output[i]=0;}
  else{
-  char rev[16];unsigned int n=0;unsigned long long v;
-  if(value<0){output[0]='-';v=(unsigned long long)(-value);}else{output[0]=0;v=(unsigned long long)value;}
+  char rev[16];unsigned int n=0;unsigned int v;
+  if(value<0){output[0]='-';v=(unsigned int)(-value);}else{output[0]=0;v=(unsigned int)value;}
   do{rev[n++]=(char)('0'+v%10u);v/=10u;}while(v&&n<sizeof(rev));
   unsigned int at=value<0?1u:0u;while(n)output[at++]=rev[--n];output[at]=0;
  }
