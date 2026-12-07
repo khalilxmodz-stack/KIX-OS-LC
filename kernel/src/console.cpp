@@ -236,6 +236,33 @@ void draw_background(){
     if((x%64u)==0u||(y%48u)==0u){r=32u;g=46u;b=91u;}
     if(((x/24u+y/13u)%17u)<2u){r=25u;g=29u;b=76u;}
     if((y+framebuffer_height/3u-(x/5u))%97u<2u){r=40u;g=140u;b=176u;}
+   }else if(background_theme==5u){
+    r=(u8)(2u+vertical/18u);g=(u8)(28u+vertical/3u);b=(u8)(55u+vertical/2u);
+    const u32 wave=(y+(x/3u)+(x/17u)*5u)%53u;
+    if(wave<3u){r=20u;g=104u;b=143u;}
+   }else if(background_theme==6u){
+    r=(u8)(8u+vertical/12u);g=(u8)(14u+vertical/5u);b=(u8)(34u+vertical/5u);
+    const u32 aurora=(x*3u+y*5u+(x/11u)*7u)%127u;
+    if(aurora<10u){r=36u;g=112u;b=112u;}
+    else if(aurora<19u){r=28u;g=70u;b=103u;}
+   }else if(background_theme==7u){
+    r=(u8)(54u+vertical/2u);g=(u8)(28u+vertical/3u);b=(u8)(24u+vertical/7u);
+    const u32 dune=framebuffer_height*2u/3u+((x*13u+(x/23u)*19u)%(framebuffer_height/6u+1u));
+    if(y>dune){r=126u;g=70u;b=40u;}
+    if(y>dune+12u){r=163u;g=96u;b=52u;}
+   }else if(background_theme==8u){
+    r=(u8)(18u+vertical/10u);g=(u8)(23u+vertical/10u);b=(u8)(34u+vertical/8u);
+    if(((x/18u+y/18u)&1u)==0u){r=24u;g=31u;b=44u;}
+    if((x%18u)==0u||(y%18u)==0u){r=47u;g=58u;b=75u;}
+   }else if(background_theme==9u){
+    r=(u8)(1u+vertical/20u);g=(u8)(15u+vertical/2u);b=(u8)(6u+vertical/20u);
+    if(((x*17u+y*31u+(x/9u)*7u)%97u)<5u){r=38u;g=224u;b=90u;}
+   }else if(background_theme==10u){
+    r=(u8)(33u+vertical/3u);g=(u8)(5u+vertical/12u);b=(u8)(7u+vertical/20u);
+    if(((x*7u+y*11u)%113u)<3u){r=226u;g=91u;b=35u;}
+   }else if(background_theme==11u){
+    r=(u8)(12u+vertical/15u);g=(u8)(31u+vertical/8u);b=(u8)(62u+vertical/3u);
+    if((x%46u)<2u||(y%46u)<2u){r=53u;g=91u;b=133u;}
    }
    put_pixel(x,y,pack_rgb(r,g,b));
   }
@@ -677,7 +704,7 @@ void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
 u32 console_gui_wallpaper_theme(){return background_theme;}
 bool console_gui_wallpaper_has_image(){return wallpaper_image_active;}
 void console_gui_set_wallpaper_theme(u32 theme){
- background_theme=theme<5u?theme:0u;
+ background_theme=theme<12u?theme:0u;
  wallpaper_image_active=false;wallpaper_width=wallpaper_height=0u;
  if(framebuffer_active)console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
 }

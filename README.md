@@ -504,3 +504,18 @@ Made by **khalilxmodz™**
 - Local account commands: user NAME, passwd, lock, auth status and auth boot on/off. Password verifiers use salted PBKDF2-HMAC-SHA256; account settings are stored in the FAT32 root as KIXAUTH.CFG. This is local password checking, not disk encryption or a secure boot chain.
 - HTML pages can be created with touch PAGE.HTML, edited with nano PAGE.HTML, and opened from File Manager or with html PAGE.HTML. FAT32's short-name layer maps .HTML to the on-disk .HTM extension. The lightweight renderer supports basic headings, paragraphs, lists, line breaks and common text entities; it does not execute JavaScript, CSS, remote content or scripts. The document limit is 4095 bytes.
 - gltri launches a Ring 3 3D triangle/prism demo. include/kixgl.h exposes a small OpenGL-style immediate-mode subset (glBegin, glVertex3f, glColor3ub, glRotatef, glClear and glFlush) backed by a CPU rasterizer with perspective projection and a depth buffer. This is a learning-friendly software implementation, not the Khronos OpenGL API, a GPU driver or hardware acceleration. The existing cube3d demo remains available.
+
+
+## Experimental applications and current features (December 2026)
+
+### BASIC execution
+
+Both `basic DEMO.BAS` and `run DEMO.BAS` start the numbered BASIC interpreter. `run FILE.KX` continues to launch a Ring 3 executable. The build image includes `DEMO.BAS`; the QEMU smoke test exercises arithmetic, FOR/NEXT, IF/THEN and printed output.
+
+### HTML Viewer — experimental only
+
+**The HTML Viewer is an experiment, not a web browser.** It reads a local FAT32 file (maximum 4095 bytes) and displays a limited static representation of headings, paragraphs, lists, line breaks, horizontal rules and a few text entities. It does not execute JavaScript, CSS, scripts, styles, images, forms, hyperlinks, DOM events or remote/network content. `HTMLEXP.HTML` is a test fixture, not a supported website format.
+
+### Desktop backgrounds
+
+The wallpaper picker now contains 12 procedural themes — Classic Blue, Starfield, Sunset Mountains, Forest, Cyber Grid, Deep Ocean, Aurora, Desert Dunes, Graphite, Matrix Green, Ember Glow and Arctic Ice — plus the four bundled KIX PNG wallpapers. Rendering is integer-based and CPU-only; no network downloads or extra graphics dependencies are required.

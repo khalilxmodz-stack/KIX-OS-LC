@@ -45,7 +45,7 @@ void print_help(){
  console_write_line("  games             Open Pac-Man and Tetris (GUI)");
  console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
- console_write_line("  run NAME.KX       Run a program in Ring 3");
+ console_write_line("  run NAME.KX       Run a Ring 3 program; .BAS files use KIX BASIC");
  console_write_line("  cube3d            Start the interactive 3D Lab");
  console_write_line("  gltri             Start the KIXGL software 3D triangle demo");
  console_write_line("  html FILE.HTML    Open a local HTML page (basic tags, no scripts)");
@@ -193,7 +193,15 @@ void shell_execute(char* line){
  }
  else if(text_equals(line,"windows"))window_list();
  else if(text_equals(line,"close")){if(!window_close_top())console_write_line("Window Manager: no open windows.");}
- else if(text_equals(line,"run")){if(!*args)console_write_line("run: filename required (example: HELLO.KX).");else program_run(args);}
+ else if(text_equals(line,"run")){
+  if(!*args)console_write_line("run: filename required (example: HELLO.KX or DEMO.BAS).");
+  else{
+   u32 n=0;while(args[n])++n;
+   if(n>=4u&&args[n-4u]=='.'&&ascii_lower(args[n-3u])=='b'&&
+      ascii_lower(args[n-2u])=='a'&&ascii_lower(args[n-1u])=='s')basic_run(args);
+   else program_run(args);
+  }
+ }
  else if(text_equals(line,"cube3d")||text_equals(line,"3d"))program_run("CUBE3D.KX");
  else if(text_equals(line,"gltri")||text_equals(line,"triangle3d"))program_run("GLTRI.KX");
  else if(text_equals(line,"html")){if(!filesystem_ready())console_write_line("html: mount a FAT32 volume first.");else if(window_open_app(WINDOW_APP_HTML_VIEWER,args))console_write_line("HTML Viewer opened. Up/Down scroll; R reloads; Escape returns to the shell.");}

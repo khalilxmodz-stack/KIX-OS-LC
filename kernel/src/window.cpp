@@ -518,22 +518,25 @@ WindowApplication launcher_application(u32 selected) {
     }
 }
 
-const u32 WALLPAPER_PRESET_COUNT = 5u;
+const u32 WALLPAPER_PRESET_COUNT = 12u;
 const u32 WALLPAPER_IMAGE_COUNT = 4u;
 const u32 WALLPAPER_CHOICE_COUNT = WALLPAPER_PRESET_COUNT + WALLPAPER_IMAGE_COUNT;
 
 void draw_wallpaper_settings(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     static const char* names[WALLPAPER_CHOICE_COUNT] = {
         "Classic Blue", "Starfield", "Sunset Mountains", "Forest", "Cyber Grid",
-        "KIX Nebula", "KIX Mountain Dawn", "KIX Forest Valley", "KIX Circuit"
+        "Deep Ocean", "Aurora", "Desert Dunes", "Graphite", "Matrix Green",
+        "Ember Glow", "Arctic Ice", "KIX Nebula", "KIX Mountain Dawn",
+        "KIX Forest Valley", "KIX Circuit"
     };
     static const u32 colors[WALLPAPER_CHOICE_COUNT] = {
         0x0B315Au, 0x080F2Du, 0xA64D55u, 0x124A37u, 0x35145Au,
-        0x38236Fu, 0xD16D4Du, 0x17533Bu, 0x145B78u
+        0x063C5Au, 0x174D55u, 0x9A5936u, 0x293448u, 0x075020u,
+        0x7B251Cu, 0x386A92u, 0x38236Fu, 0xD16D4Fu, 0x17533Bu, 0x145B78u
     };
     draw_text(x, y, "DESKTOP BACKGROUND", 0x77D4FFu);
     draw_text(x, y + 19u, console_gui_wallpaper_has_image() ?
-        "Custom PNG wallpaper is active." : "Five themes + four bundled image wallpapers", 0xA9C6DAu);
+        "Custom PNG wallpaper is active." : "12 procedural themes + 4 bundled PNGs", 0xA9C6DAu);
     u32 visible = height > 88u ? (height - 84u) / 30u : 1u;
     if (visible > WALLPAPER_CHOICE_COUNT) visible = WALLPAPER_CHOICE_COUNT;
     for (u32 row = 0; row < visible; ++row) {
@@ -1337,7 +1340,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                     const u32 content_top = top.y + 41u;
                     const u32 content_left = top.x + 14u;
                     if (mouse_x >= content_left && mouse_x < top.x + top.width - 8u &&
-                        mouse_y >= content_top + 48u && mouse_y < content_top + 48u + 9u * 30u) {
+                        mouse_y >= content_top + 48u && mouse_y < content_top + 48u + WALLPAPER_CHOICE_COUNT * 30u) {
                         const u32 row = (mouse_y - (content_top + 48u)) / 30u;
                         const u32 selected = windows[window_count - 1u].offset + row;
                         if (selected < WALLPAPER_CHOICE_COUNT) {
@@ -1591,6 +1594,7 @@ bool window_handle_key(int key) {
         if (key == KEY_UP && window.selected) --window.selected;
         else if (key == KEY_DOWN && window.selected + 1u < WALLPAPER_CHOICE_COUNT) ++window.selected;
         else if (key >= '1' && key <= '9') window.selected = (u32)(key - '1');
+        else if (key == '0') window.selected = 9u;
         const u32 content_height = window.height > 54u ? window.height - 54u : 0u;
         const u32 visible = content_height > 88u ? (content_height - 84u) / 30u : 1u;
         if (window.selected < window.offset) window.offset = window.selected;

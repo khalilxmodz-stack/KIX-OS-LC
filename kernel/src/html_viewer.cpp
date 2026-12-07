@@ -83,7 +83,8 @@ bool html_viewer_open(const char* path){
   copy_text(html_data,sizeof(html_data),"<h1>KIX HTML Viewer</h1><p>Create a page with touch PAGE.HTML, edit it using nano PAGE.HTML, then open it with html PAGE.HTML.</p><p>This lightweight viewer supports basic headings, paragraphs, lists and line breaks. Scripts and CSS are not executed.</p>");
   copy_text(html_name,sizeof(html_name),"NEW.HTML");html_loaded=true;return true;
  }
- u32 bytes=0;if(!filesystem_read_file(path,html_data,sizeof(html_data),&bytes))return false;
+ u32 bytes=0;if(!filesystem_read_file(path,html_data,sizeof(html_data)-1u,&bytes))return false;
+ if(bytes>=sizeof(html_data))return false;
  html_data[bytes]=0;copy_text(html_name,sizeof(html_name),path);html_loaded=true;return true;
 }
 void html_viewer_close(){html_loaded=false;html_data[0]=0;html_name[0]=0;}
