@@ -1,5 +1,6 @@
 #include "process.hpp"
 #include "console.hpp"
+#include "keyboard.hpp"
 #include "filesystem.hpp"
 #include "memory.hpp"
 #include "paging.hpp"
@@ -516,9 +517,14 @@ TrapFrame* process_syscall(TrapFrame* frame){
    }
    frame->eax=0u;return frame;
   }
-  case 16u:
+  case 16u:{
    if(frame->ebx!=p.handle){frame->eax=0xFFFFFFFFu;return frame;}
+   if(window_user_is_focused(p.handle)){
+    const int key=keyboard_poll_key();
+    if(key>=0)(void)window_user_push_key(p.handle,key);
+   }
    frame->eax=(u32)window_user_poll_key(p.handle);return frame;
+  }
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
 }
