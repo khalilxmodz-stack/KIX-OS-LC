@@ -28,5 +28,7 @@ void window_list();
 u32 window_user_create(u32 owner, const char* title);
 bool window_user_blit(u32 owner, const u8* rgb24);
 bool window_user_close(u32 owner);
+bool window_user_push_key(u32 owner, int key);
+int window_user_poll_key(u32 owner);
 
 #endif
