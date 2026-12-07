@@ -360,7 +360,7 @@ void process_manager_init(){
 u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_size,u32 entry_offset,u32 writable_offset){
  if(!image||!image_size||memory_size<image_size||memory_size>MAX_IMAGE_PAGES*PAGE_SIZE||entry_offset>=image_size)return 0;
  if(writable_offset==0xFFFFFFFFu)writable_offset=memory_size;
- if(writable_offset>memory_size||(writable_offset&(PAGE_SIZE-1u)))return 0;
+ else if(writable_offset>memory_size||(writable_offset&(PAGE_SIZE-1u)))return 0;
  u32 slot=MAX_PROCESSES;
  for(u32 i=0;i<MAX_PROCESSES;++i)
   if(!processes[i].used&&slot_generations[i]<MAX_PROCESS_GENERATION){slot=i;break;}
