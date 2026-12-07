@@ -27,7 +27,7 @@ static void chunk(unsigned int* at,const char* type,const unsigned char* data,un
 }
 static int save_png(const KixProgramAPI* api){
  for(unsigned int y=0;y<CH;++y){unsigned int out=y*(CW*3u+1u);raw[out++]=0u;for(unsigned int x=0;x<CW*3u;++x)raw[out++]=canvas[y*CW*3u+x];}
- unsigned int z=0;png[z++]=0x78u;png[z++]=0x01u;
+ unsigned int z=0;zdata[z++]=0x78u;png[z++]=0x01u;
  unsigned int pos=0;
  while(pos<RAW_BYTES){unsigned int n=RAW_BYTES-pos;if(n>65535u)n=65535u;
   png[z++]=(pos+n==RAW_BYTES)?1u:0u;png[z++]=(unsigned char)n;png[z++]=(unsigned char)(n>>8);
@@ -35,10 +35,10 @@ static int save_png(const KixProgramAPI* api){
   for(unsigned int i=0;i<n;++i)png[z++]=raw[pos+i];pos+=n;
  }
  unsigned int a=1u,b=0u;for(unsigned int i=0;i<RAW_BYTES;++i){a=(a+raw[i])%65521u;b=(b+a)%65521u;}
- be32(png+z,(b<<16)|a);z+=4u;
+ be32(zdata+z,(b<<16)|a);z+=4u;
  unsigned int out=0;const unsigned char sig[8]={137,80,78,71,13,10,26,10};for(unsigned int i=0;i<8u;++i)png[out++]=sig[i];
  unsigned char ihdr[13];be32(ihdr,CW);be32(ihdr+4u,CH);ihdr[8]=8u;ihdr[9]=2u;ihdr[10]=ihdr[11]=ihdr[12]=0u;
- chunk(&out,"IHDR",ihdr,13u);chunk(&out,"IDAT",png,z);chunk(&out,"IEND",0,0u);
+ chunk(&out,"IHDR",ihdr,13u);chunk(&out,"IDAT",zdata,z);chunk(&out,"IEND",0,0u);
  return api->file_write("PAINT.PNG",png,out)==0;
 }
 static void snapshot(void){for(unsigned int i=0;i<sizeof(canvas);++i)undo_canvas[i]=canvas[i];undo_valid=1;}
