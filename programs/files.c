@@ -10,6 +10,21 @@ static unsigned int previous_buttons=0;
 static int dirty=1,viewing=0;
 static char preview[2048];
 static char status[40]="READY";
+static void refresh(const KixProgramAPI* api);
+static void set_status(const char* value){unsigned int i=0;while(value[i]&&i+1u<sizeof(status)){status[i]=value[i];++i;}status[i]=0;}
+static int same_name(const char* a,const char* b){while(*a&&*b){char x=*a++,y=*b++;if(x>='a'&&x<='z')x=(char)(x-'a'+'A');if(y>='a'&&y<='z')y=(char)(y-'a'+'A');if(x!=y)return 0;}return *a==0&&*b==0;}
+static void copy_selected(const KixProgramAPI* api,int move_source){
+ if(selected>=entry_count||entries[selected].is_directory||!api->file_copy){set_status("SELECT A FILE");dirty=1;return;}
+ char destination[13]={0};const char* prefix=move_source?"MOVE":"COPY";const char* name=entries[selected].name;unsigned int dot=13u;int success=0;
+ for(unsigned int i=0;name[i]&&i<13u;++i)if(name[i]=='.')dot=i;
+ for(unsigned int attempt=1;attempt<=999u;++attempt){destination[0]=prefix[0];destination[1]=prefix[1];destination[2]=prefix[2];destination[3]=prefix[3];
+  destination[4]=(char)('0'+attempt/100u);destination[5]=(char)('0'+(attempt/10u)%10u);destination[6]=(char)('0'+attempt%10u);
+  unsigned int n=7u;if(dot<13u){destination[n++]='.';for(unsigned int j=dot+1u;name[j]&&n<12u;++j)destination[n++]=name[j];}destination[n]=0;
+  if(api->file_copy(name,destination,move_source)==0){success=1;break;}
+ }
+ refresh(api);set_status(success?(move_source?"MOVED TO NEW FILE":"COPIED TO NEW FILE"):(move_source?"MOVE FAILED":"COPY FAILED"));
+ if(success)for(unsigned int i=0;i<entry_count;++i)if(same_name(entries[i].name,destination)){selected=i;break;}dirty=1;
+}
 static void refresh(const KixProgramAPI* api){
  entry_count=0;selected=0;
  if(!api->file_list||api->file_list(entries,MAX_ENTRIES,&entry_count)!=0){entry_count=0;status[0]='D';status[1]='I';status[2]='S';status[3]='K';status[4]=0;}
@@ -36,6 +51,8 @@ static void action(const KixProgramAPI* api,int key){
   if(api->dir_change("..")==0)refresh(api);
  }
  else if(key=='r'||key=='R')refresh(api);
+ else if(key=='c'||key=='C')copy_selected(api,0);
+ else if(key=='v'||key=='V')copy_selected(api,1);
  else if(key=='n'||key=='N'){
   if(api->file_touch("NEWFILE.TXT")==0){api->puts("KIXFILES_CREATE_PASS\\n");status[0]='C';status[1]='R';status[2]='E';status[3]='A';status[4]='T';status[5]='E';status[6]='D';status[7]=0;}else{status[0]='F';status[1]='A';status[2]='I';status[3]='L';status[4]=0;}refresh(api);
  }
@@ -61,14 +78,14 @@ static void draw(void){
  }else{
   kixui_text(frame,W,H,8,27,"FAT32 DIRECTORY  ENTER OPEN  BACKSPACE UP",129,211,235);
   kixui_text(frame,W,H,8,37,"TYPE NAME",127,173,197);
-  for(unsigned int i=0;i<entry_count&&i<15u;++i){
-   int y=48+(int)i*11;
+  unsigned int first=selected>=15u?selected-14u:0u;
+  for(unsigned int row=0;row<15u&&first+row<entry_count;++row){unsigned int i=first+row;int y=48+(int)row*11;
    if(i==selected)kixui_rect(frame,W,H,5,y-2,310,10,25,57,82);
    kixui_text(frame,W,H,9,y,entries[i].is_directory?"DIR":"FILE",entries[i].is_directory?134:153,entries[i].is_directory?225:203,entries[i].is_directory?164:225);
    kixui_text(frame,W,H,39,y,entries[i].name,229,240,248);
    if(!entries[i].is_directory)kixui_number(frame,W,H,265,y,entries[i].size,145,185,209);
   }
-  kixui_text(frame,W,H,8,220,"R REFRESH N NEW FILE M MKDIR D DELETE",151,198,221);
+  kixui_text(frame,W,H,8,220,"R REFRESH N NEW M MKDIR C COPY V MOVE D DEL",151,198,221);
  }
  kixui_text(frame,W,H,8,232,status,120,224,167);
 }
@@ -82,8 +99,8 @@ void _start(const KixProgramAPI* api){
   if(done)break;
   if(api->gui_poll_mouse(win,&x,&y,&b)==0&&(b&1u)&&!(previous_buttons&1u)){
    if(viewing){if(y<38u){viewing=0;dirty=1;}}
-   else if(y>=48u&&y<213u){unsigned int row=(y-48u)/11u;if(row<entry_count){if(selected==row)open_selected(api);else selected=row;dirty=1;}}
-   else if(y>=218u){if(x<70u)refresh(api);else if(x<145u)action(api,'n');else if(x<218u)action(api,'m');else action(api,'d');}
+   else if(y>=48u&&y<213u){unsigned int first=selected>=15u?selected-14u:0u;unsigned int row=first+(y-48u)/11u;if(row<entry_count){if(selected==row)open_selected(api);else selected=row;dirty=1;}}
+   else if(y>=218u){if(x<55u)refresh(api);else if(x<105u)action(api,'n');else if(x<155u)action(api,'m');else if(x<215u)action(api,'c');else if(x<265u)action(api,'v');else action(api,'d');}
   }
   previous_buttons=b;
   if(dirty||first){draw();if(api->gui_blit(win,frame,W,H)!=0)break;dirty=0;first=0;api->puts("KIXFILES_FRAME_PASS\n");}

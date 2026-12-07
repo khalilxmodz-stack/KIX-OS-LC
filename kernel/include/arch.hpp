@@ -13,4 +13,6 @@ void arch_disable_interrupts();
 void arch_set_kernel_stack(u32 stack_top);
 u32 arch_read_cr2();
 void arch_ui_sound(u32 kind);
+bool arch_speaker_tone(u32 owner,u32 frequency,u32 duration_ticks);
+void arch_speaker_stop(u32 owner);
 #endif

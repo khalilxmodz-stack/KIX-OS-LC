@@ -94,7 +94,7 @@ void build_user_api(Process& p){
  emit_stub3(page,0x2C0u,19u);emit_stub(page,0x1E0u,20u);emit_stub(page,0x200u,21u);emit_stub(page,0x220u,22u);emit_stub(page,0x2E0u,23u);emit_stub(page,0x2F0u,24u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
- KixProgramAPI* api=(KixProgramAPI*)(page+0x300u);
+ KixProgramAPI* api=(KixProgramAPI*)(page+0x400u);
  api->putc=reinterpret_cast<void(*)(char)>(USER_API_PAGE+0x000u);
  api->puts=reinterpret_cast<void(*)(const char*)>(USER_API_PAGE+0x020u);
  api->alloc=reinterpret_cast<void*(*)(unsigned int)>(USER_API_PAGE+0x040u);
@@ -118,6 +118,9 @@ void build_user_api(Process& p){
  api->file_touch=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x220u);
  api->file_remove=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x2E0u);
  api->get_ticks=reinterpret_cast<unsigned int(*)(void)>(USER_API_PAGE+0x2F0u);
+ emit_stub3(page,0x300u,25u);emit_stub2(page,0x320u,26u);
+ api->file_copy=reinterpret_cast<int(*)(const char*,const char*,int)>(USER_API_PAGE+0x300u);
+ api->speaker_tone=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x320u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -166,6 +169,7 @@ bool destroy_process(Process& p){
  const u32 owner=p.owner;
  // Resource Manager unwinds these objects LIFO: user heaps first, then the
  // kernel stack, then the address space that owns the page tables.
+ if(owner)arch_speaker_stop(owner);
  if(owner&&!resource_release_owner(owner))return false;
  if(p.space.directory){
   if(paging_active_directory()==p.space.directory)paging_switch(paging_kernel_directory());
@@ -458,7 +462,7 @@ TrapFrame* process_syscall(TrapFrame* frame){
  }
  sanitize_user_frame(frame);
  switch(frame->eax){
-  case 1u:p.frame=frame;p.exit_code=frame->ebx;p.state=PROCESS_DEAD;return process_schedule_from_interrupt(frame);
+  case 1u:arch_speaker_stop(p.owner);p.frame=frame;p.exit_code=frame->ebx;p.state=PROCESS_DEAD;return process_schedule_from_interrupt(frame);
   case 2u:
    if(frame->ebx>255u){frame->eax=0xFFFFFFFFu;return frame;}
    console_put_char((char)frame->ebx);frame->eax=0;return frame;
@@ -609,6 +613,27 @@ TrapFrame* process_syscall(TrapFrame* frame){
    frame->eax=ok?0u:0xFFFFFFFFu;return frame;
   }
   case 24u:frame->eax=service_uptime_ticks();return frame;
+  case 25u:{
+   char source[13]={0},destination[13]={0};u32 sl=0,dl=0;const u32 move_source=frame->edx;
+   if(move_source>1u||!frame->ebx||!frame->ecx||!filesystem_ready()){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<13u;++i){char v=0;if(frame->ebx>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&v,frame->ebx+i,1u))break;source[i]=v;if(!v){sl=i;break;}}
+   for(u32 i=0;i<13u;++i){char v=0;if(frame->ecx>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&v,frame->ecx+i,1u))break;destination[i]=v;if(!v){dl=i;break;}}
+   const auto valid_name=[](const char* n,u32 length)->bool{
+    if(!length||length>12u||n[0]=='.'||n[length-1u]=='.')return false;u32 dot=13u;
+    for(u32 i=0;i<length;++i){const char c=n[i];if(c=='.'){if(dot!=13u)return false;dot=i;continue;}
+     if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-'))return false;}
+    const u32 base=dot==13u?length:dot,ext=dot==13u?0u:length-dot-1u;return base>=1u&&base<=8u&&ext<=3u;
+   };
+   if(!sl||!dl||!valid_name(source,sl)||!valid_name(destination,dl)){frame->eax=0xFFFFFFFFu;return frame;}
+   bool same=sl==dl;for(u32 i=0;i<sl&&same;++i){char a=source[i],b=destination[i];if(a>='a'&&a<='z')a=(char)(a-'a'+'A');if(b>='a'&&b<='z')b=(char)(b-'a'+'A');if(a!=b)same=false;}
+   u32 size=0,actual=0;if(same||!filesystem_file_size(source,&size)||size>USER_FILE_WRITE_MAX||filesystem_file_exists(destination)){frame->eax=0xFFFFFFFFu;return frame;}
+   if(size){if(!filesystem_read_file(source,(char*)user_file_staging,size,&actual)||actual!=size){frame->eax=0xFFFFFFFFu;return frame;}
+    if(!filesystem_write_file(destination,(const char*)user_file_staging,size)){(void)filesystem_remove(destination);frame->eax=0xFFFFFFFFu;return frame;}
+   }else if(!filesystem_touch(destination)){frame->eax=0xFFFFFFFFu;return frame;}
+   if(move_source&&!filesystem_remove(source)){(void)filesystem_remove(destination);frame->eax=0xFFFFFFFFu;return frame;}
+   frame->eax=0u;return frame;
+  }
+  case 26u:{if(!frame->ebx&&!frame->ecx){arch_speaker_stop(p.owner);frame->eax=0u;return frame;}frame->eax=arch_speaker_tone(p.owner,frame->ebx,frame->ecx)?0u:0xFFFFFFFFu;return frame;}
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
 }
@@ -621,7 +646,7 @@ TrapFrame* process_fault(TrapFrame* frame){
   if(p.used){p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;}
   return schedule_or_halt();
  }
- p.frame=frame;p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;
+ arch_speaker_stop(p.owner);p.frame=frame;p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;
  return schedule_or_halt();
 }
 bool process_kill(u32 pid){Process* p=find_pid(pid);if(!p||p->state==PROCESS_RUNNING)return false;return destroy_process(*p);}

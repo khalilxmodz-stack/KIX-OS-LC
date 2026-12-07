@@ -315,6 +315,31 @@ type_command("rm NEWFILE.TXT")
 if not wait_for("Removed.", 6):
     raise SystemExit("QEMU File Manager test: cleanup of test file failed\n" + log_text()[-7000:])
 
+type_command("run fileop.kx")
+if not wait_for("KIXFILEOPS_PASS", 8) or "KIXFILEOPS_FAIL" in log_text():
+    raise SystemExit("QEMU Ring 3 file syscall test: safe copy/move or cleanup failed\\n" + log_text()[-7000:])
+
+type_command("dosbox")
+if not wait_for("KIXDOSBOX_RING3_READY", 8):
+    raise SystemExit("QEMU DOSBox Lite test: Ring 3 emulator did not start\\n" + log_text()[-7000:])
+send_key("ret")
+if not wait_for("KIXDOSBOX_COM_PASS", 8):
+    raise SystemExit("QEMU DOSBox Lite test: 8086 COM loader or DOS INT 21h print/exit failed\\n" + log_text()[-7000:])
+send_key("esc")
+send_key("esc")
+if not wait_for("KIXDOSBOX_DONE", 6):
+    raise SystemExit("QEMU DOSBox Lite test: emulator did not close cleanly\\n" + log_text()[-7000:])
+
+type_command("sound")
+if not wait_for("KIXSOUND_RING3_READY", 8):
+    raise SystemExit("QEMU Sound Player test: Ring 3 app did not start\\n" + log_text()[-7000:])
+send_key("t")
+if not wait_for("KIXSOUND_TONE_PASS", 6):
+    raise SystemExit("QEMU Sound Player test: bounded PC-speaker syscall failed\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXSOUND_DONE", 6):
+    raise SystemExit("QEMU Sound Player test: app did not stop sound and close\\n" + log_text()[-7000:])
+
 type_command("paint")
 if not wait_for("KIXPAINT_RING3_READY", 6) or not wait_for("KIXPAINT_FRAME_PASS", 6):
     raise SystemExit("QEMU Paint test: Ring 3 editor did not initialize and draw\n" + log_text()[-7000:])

@@ -34,6 +34,10 @@ typedef struct KixProgramAPI {
     int (*file_touch)(const char* path);
     int (*file_remove)(const char* path);
     unsigned int (*get_ticks)(void);
+    /* Root FAT32 8.3 copy/move; destination must not exist. */
+    int (*file_copy)(const char* source,const char* destination,int move_source);
+    /* PC speaker: 80-4000 Hz, 1-300 timer ticks; (0,0) stops. */
+    int (*speaker_tone)(unsigned int frequency,unsigned int ticks);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u

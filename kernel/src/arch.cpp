@@ -24,8 +24,8 @@ DECL_ISR(30) DECL_ISR(31)
 extern "C" void irq0();extern "C" void isr128();extern "C" void isr129();
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
  inline u8 inb(u16 port){u8 value;asm volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
- volatile u32 speaker_stop_tick=0,last_sound_tick=0;
- void speaker_tick(){if(speaker_stop_tick&&service_uptime_ticks()>=speaker_stop_tick){outb(0x61,(u8)(inb(0x61)&(u8)~3u));speaker_stop_tick=0;}}
+ volatile u32 speaker_stop_tick=0,last_sound_tick=0,speaker_owner=0;
+ void speaker_tick(){if(speaker_stop_tick&&service_uptime_ticks()>=speaker_stop_tick){outb(0x61,(u8)(inb(0x61)&(u8)~3u));speaker_stop_tick=0;speaker_owner=0;}}
 void set_gate(u32 n,void(*handler)(),u8 attr){
  u32 a=(u32)handler;idt[n].offset_low=(u16)a;idt[n].selector=0x08;idt[n].zero=0;
  idt[n].attributes=attr;idt[n].offset_high=(u16)(a>>16);
@@ -87,7 +87,14 @@ void arch_init(){
  TablePointer idtr={(u16)(sizeof(idt)-1u),(u32)idt};asm volatile("lidt %0"::"m"(idtr):"memory");
  remap_pic();init_pit();
 }
-void arch_ui_sound(u32 kind){const u32 now=service_uptime_ticks();if(last_sound_tick&&now-last_sound_tick<2u)return;last_sound_tick=now;const u32 hz=kind==2u?660u:1040u,divisor=1193182u/hz;outb(0x43,0xB6u);outb(0x42,(u8)divisor);outb(0x42,(u8)(divisor>>8));outb(0x61,(u8)(inb(0x61)|3u));speaker_stop_tick=now+2u;}
+void arch_ui_sound(u32 kind){const u32 now=service_uptime_ticks();if(speaker_owner||(last_sound_tick&&now-last_sound_tick<2u))return;last_sound_tick=now;const u32 hz=kind==2u?660u:1040u,divisor=1193182u/hz;outb(0x43,0xB6u);outb(0x42,(u8)divisor);outb(0x42,(u8)(divisor>>8));outb(0x61,(u8)(inb(0x61)|3u));speaker_stop_tick=now+2u;}
+bool arch_speaker_tone(u32 owner,u32 frequency,u32 duration_ticks){
+ if(!owner||frequency<80u||frequency>4000u||!duration_ticks||duration_ticks>300u)return false;
+ if(speaker_owner&&speaker_owner!=owner)return false;const u32 divisor=1193182u/frequency;if(!divisor)return false;
+ outb(0x43,0xB6u);outb(0x42,(u8)divisor);outb(0x42,(u8)(divisor>>8));outb(0x61,(u8)(inb(0x61)|3u));
+ speaker_owner=owner;speaker_stop_tick=service_uptime_ticks()+duration_ticks;return true;
+}
+void arch_speaker_stop(u32 owner){if(!owner||speaker_owner!=owner)return;outb(0x61,(u8)(inb(0x61)&(u8)~3u));speaker_owner=0;speaker_stop_tick=0;}
 void arch_enable_interrupts(){asm volatile("sti":::"memory");}
 void arch_disable_interrupts(){asm volatile("cli":::"memory");}
 void arch_set_kernel_stack(u32 top){tss.esp0=top;}

@@ -13,6 +13,7 @@
 - FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, USB HID keyboard/mouse and Nano-style editing.
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
+- Bounded Ring 3 file copy/move and PC-speaker tone services; DOSBox Lite 8086 .COM runner and KIX Sound Player.
 - Ring 3 Mesh Studio, KIXGL 3D Lab, software triangle demo and KixBoy/Game Boy emulator.
 - Paint Studio, PNG Viewer, Assembly Studio, KIX BASIC, HTML Viewer (experimental), Pac-Man and Tetris GUI applications.
 - Local account name/password support and selectable desktop wallpapers.
@@ -65,6 +66,31 @@ The legacy desktop launcher and remaining built-in windows — including Task Ma
 
 Third-party and experimental KX32 programs are loaded into their own address spaces. A program fault should terminate that process rather than execute the program in Ring 0. The kernel still owns the framebuffer and validates each GUI frame, keyboard event, mouse query and file operation at the syscall boundary.
 
+## Ring 3 file and audio services
+
+Ring 3 applications have bounded file copy/move and PC-speaker services. File copy/move accepts root-directory FAT32 8.3 filenames, copies files up to 64 KiB, refuses an existing destination, and removes the source only after a successful destination write. Directory traversal and direct hardware I/O are not exposed to applications. The PC-speaker service accepts only 80–4000 Hz tones for 1–300 timer ticks; the kernel stops a tone on timeout, explicit stop, process exit or user-process fault.
+
+File Manager supports scrolling plus C (copy) and V (move). It creates a non-overwriting sibling name such as COPY001.TXT or MOVE001.TXT. It currently copies files, not whole directories. Paint adds a circle tool and adjustable brush width. Its PNG exporter streams rows directly from the canvas rather than keeping a second full raw-image buffer; flood fill marks pixels when queued, removing its separate visited map. These changes reduce Paint's static working data by roughly 42 KiB and make the 2× canvas presentation use direct framebuffer writes.
+
+Mesh Studio now sleeps while idle, redraws after input or scene changes, and caps continuous preview/rotation updates at about 30 frames per second. This avoids repainting the software-rendered scene on every idle poll.
+
+## DOSBox Lite and Sound Player
+
+The `dosbox` command opens a small Ring 3 8086 `.COM` runner. Its initial compatibility layer supports register/immediate moves, common register/memory operations, arithmetic/compare, short conditional branches, stack operations, near calls/returns, and DOS/BIOS text output. DOS services currently include INT 21h functions 02h, 09h, 30h and 4Ch, plus INT 10h teletype output. An instruction budget stops runaway programs safely.
+
+This is a KIX OS compatibility subset, **not the upstream DOSBox project**: it does not yet support DOS `.EXE` loading, a full PC BIOS, graphics modes, keyboard-driven DOS programs, sound-card emulation, or complete DOS APIs. Use small text-mode `.COM` programs; `HELLO.COM` is included as a smoke-test example.
+
+The `sound` command opens a Ring 3 PC-speaker tone player. Press P for `SONG.KMS` (or a built-in demo), T for a test tone, and S to stop. `SONG.KMS` contains one frequency and duration per line, for example:
+
+~~~text
+440 8
+494 8
+523 12
+0 4
+~~~
+
+A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker output, not PCM/WAV/MP3 playback; the app cannot access sound hardware ports directly.
+
 ## Useful terminal commands
 
 | Command | Purpose |
@@ -74,6 +100,7 @@ Third-party and experimental KX32 programs are loaded into their own address spa
 | nano FILE | Edit a text file |
 | apps, taskmgr, calc, monitor, files | Open desktop applications |
 | paint, png FILE.PNG, asm FILE.ASM, wallpaper | Creative and desktop tools |
+| dosbox, sound | DOS .COM compatibility runner and PC-speaker player |
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
@@ -84,7 +111,7 @@ Third-party and experimental KX32 programs are loaded into their own address spa
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, GUI programs, Mesh Studio, KIXGL and storage.
+The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, file copy/move, DOSBox Lite .COM execution, PC-speaker syscalls, Paint, Mesh Studio, KIXGL and storage.
 
 On Ubuntu 24.04, install the build tools:
 

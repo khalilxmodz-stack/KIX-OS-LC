@@ -41,7 +41,9 @@ void print_help(){
  console_write_line("  asm [FILE.ASM]    Open x86 Assembly Studio");
  console_write_line("  wallpaper         Choose a desktop background");
  console_write_line("  apps              Open the application launcher");
- console_write_line("  paint             Open Paint Studio");
+ console_write_line("  paint             Open Paint Studio (Ring 3)");
+ console_write_line("  dosbox            Run DOSBox Lite (8086 .COM compatibility)");
+ console_write_line("  sound             Open the PC-speaker Sound Player");
  console_write_line("  games             Open Pac-Man and Tetris (GUI)");
  console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
@@ -153,7 +155,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.26-dev (Ring 3 desktop apps, KIXGL polygon support and UI audio)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.27-dev (Ring 3 file services, DOSBox Lite and PC-speaker audio)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -175,6 +177,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"asm"))window_open_app(WINDOW_APP_ASSEMBLY_STUDIO,*args?args:"UNTITLED.ASM");
  else if(text_equals(line,"wallpaper"))window_open_app(WINDOW_APP_WALLPAPER_SETTINGS,"");
  else if(text_equals(line,"paint"))program_run("PAINT.KX");
+ else if(text_equals(line,"dosbox")||text_equals(line,"dos"))program_run("DOSBOX.KX");
+ else if(text_equals(line,"sound")||text_equals(line,"audio"))program_run("SOUND.KX");
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);

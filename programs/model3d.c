@@ -15,7 +15,7 @@ typedef struct ModelState {
  int preview,camera_x,camera_y,camera_z,camera_yaw,camera_pitch,move_speed,camera_moves;
  int mouse_x,mouse_y,mouse_buttons,last_mouse_x,last_mouse_y,drag_vertex,drag_light;
  int paint_mode,paint_color,light_mode,light_enabled,light_type,light_x,light_y,light_z;
- int light_intensity,light_radius,ambient,fps,frames_in_window,last_fps_tick;
+ int light_intensity,light_radius,ambient,fps,frames_in_window,last_fps_tick,dirty;
 }ModelState;
 static const unsigned char font[36][5]={
  {2,5,7,5,5},{6,5,6,5,6},{3,4,4,4,3},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},
@@ -214,6 +214,7 @@ static void handle_key(const KixProgramAPI* api,ModelState* s,int key,int* done)
 }
 static int poll_mouse(const KixProgramAPI* api,ModelState* s){
  unsigned int x=0xFFFFFFFFu,y=0xFFFFFFFFu,buttons=0,previous=(unsigned int)s->mouse_buttons;
+ const int old_x=s->mouse_x,old_y=s->mouse_y,old_buttons=s->mouse_buttons;
  if(api->gui_poll_mouse(s->gl.window,&x,&y,&buttons)!=0)return 0;
  int valid=x<VIEW_W&&y<VIEW_H;s->mouse_x=valid?(int)x:-1;s->mouse_y=valid?(int)y:-1;
  if(valid&&(buttons&2u)&&(previous&2u)&&s->last_mouse_x>=0&&s->last_mouse_y>=0){
@@ -239,20 +240,26 @@ static int poll_mouse(const KixProgramAPI* api,ModelState* s){
    else{int* v=s->mesh.vertex[s->mesh.selected];if(s->mesh.axis==0)v[0]=clampi(v[0]+dx*2,-150,150);else if(s->mesh.axis==1)v[1]=clampi(v[1]-dy*2,-150,150);else v[2]=clampi(v[2]+dx*2,-150,150);}
   }
  }else{s->drag_vertex=0;s->drag_light=0;}
- s->mouse_buttons=(int)buttons;s->last_mouse_x=s->mouse_x;s->last_mouse_y=s->mouse_y;return 1;
+ s->mouse_buttons=(int)buttons;s->last_mouse_x=s->mouse_x;s->last_mouse_y=s->mouse_y;
+ return old_buttons!=(int)buttons||((buttons&3u)&&(old_x!=s->mouse_x||old_y!=s->mouse_y));
 }
 void _start(const KixProgramAPI* api){
  ModelState* s;int done=0,first=1;
  if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->gui_poll_mouse||!api->file_write||!api->sleep)return;
  s=(ModelState*)api->alloc((unsigned int)sizeof(ModelState));if(!s){api->puts("KIXMESH: state allocation failed.\n");return;}
  unsigned char* raw=(unsigned char*)s;for(unsigned int i=0;i<sizeof(*s);++i)raw[i]=0;
- create_mesh(s,0);s->zoom=250;s->show_wire=1;s->show_grid=1;s->show_axes=1;s->move_speed=5;
+ create_mesh(s,0);s->zoom=250;s->show_wire=1;s->show_grid=1;s->show_axes=1;s->move_speed=5;s->dirty=1;
  s->light_enabled=1;s->light_type=1;s->light_x=70;s->light_y=80;s->light_z=110;s->light_intensity=235;s->light_radius=300;s->ambient=45;
  if(!kixglInit(&s->gl,api,"KIX Mesh Studio - KIXGL 3D Editor")){api->puts("KIXMESH: KIXGL framebuffer allocation failed.\n");api->free(s);return;}
  api->puts("KIXMESH_KIXGL_LIGHTING_PASS\n");api->puts("KIXMESH: KIXGL 320x240 polygon renderer, 30 FPS target; L edits light, T switches type, K toggles light.\n");
  {unsigned int mx=0,my=0,buttons=0;if(api->gui_poll_mouse(s->gl.window,&mx,&my,&buttons)==0)api->puts("KIXMESH_MOUSE_API_PASS\n");}
- while(!done){int key;while((key=api->gui_poll_key(s->gl.window))!=-1)handle_key(api,s,key,&done);if(done)break;(void)poll_mouse(api,s);render(s);
-  if(first){api->puts("KIXMESH_FRAME_PASS\n");first=0;}if(s->auto_rotate&&!s->preview){s->angle_y=(s->angle_y+1)&63;s->angle_x=(s->angle_x+1)&63;}
+ unsigned int last_frame_tick=api->get_ticks?api->get_ticks():0u,last_rotate_tick=last_frame_tick;
+ while(!done){int key,changed=0;while((key=api->gui_poll_key(s->gl.window))!=-1){handle_key(api,s,key,&done);changed=1;}if(done)break;if(poll_mouse(api,s))changed=1;
+  unsigned int now=api->get_ticks?api->get_ticks():last_frame_tick+3u;
+  if(s->auto_rotate&&!s->preview&&(unsigned int)(now-last_rotate_tick)>=3u){s->angle_y=(s->angle_y+1)&63;s->angle_x=(s->angle_x+1)&63;last_rotate_tick=now;changed=1;}
+  if(changed)s->dirty=1;
+  if(s->dirty&&(first||(unsigned int)(now-last_frame_tick)>=3u)){render(s);s->dirty=0;last_frame_tick=now;if(first){api->puts("KIXMESH_FRAME_PASS\n");first=0;}}
+  api->sleep(1u);
  }
  kixglShutdown(&s->gl);api->puts("KIXMESH_DONE\n");api->free(s);
 }
