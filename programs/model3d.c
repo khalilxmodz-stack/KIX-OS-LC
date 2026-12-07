@@ -204,22 +204,22 @@ static unsigned int append_number(char* out,unsigned int n,int value) {
 }
 static void save_model(const KixProgramAPI* api) {
     char* data=(char*)api->alloc(4096u);unsigned int n=0,i;
-    if(!data){api->puts("KIXMESH: cannot allocate export buffer.\\n");return;}
-    n=append_text(data,n,"KIXMESH 1\\nVERTICES ");
-    n=append_number(data,n,(int)mesh.vertex_count);data[n++]='\\n';
+    if(!data){api->puts("KIXMESH: cannot allocate export buffer.\n");return;}
+    n=append_text(data,n,"KIXMESH 1\nVERTICES ");
+    n=append_number(data,n,(int)mesh.vertex_count);data[n++]='\n';
     for(i=0;i<mesh.vertex_count;++i) {
         n=append_number(data,n,mesh.vertex[i][0]);data[n++]=' ';
         n=append_number(data,n,mesh.vertex[i][1]);data[n++]=' ';
-        n=append_number(data,n,mesh.vertex[i][2]);data[n++]='\\n';
+        n=append_number(data,n,mesh.vertex[i][2]);data[n++]='\n';
     }
-    n=append_text(data,n,"EDGES ");n=append_number(data,n,(int)mesh.edge_count);data[n++]='\\n';
+    n=append_text(data,n,"EDGES ");n=append_number(data,n,(int)mesh.edge_count);data[n++]='\n';
     for(i=0;i<mesh.edge_count;++i) {
         n=append_number(data,n,(int)mesh.edge[i][0]);data[n++]=' ';
-        n=append_number(data,n,(int)mesh.edge[i][1]);data[n++]='\\n';
+        n=append_number(data,n,(int)mesh.edge[i][1]);data[n++]='\n';
     }
     if(n>8192u||api->file_write("MODEL.KXM",(const unsigned char*)data,n)!=0)
-        api->puts("KIXMESH: export failed; root .KXM files only.\\n");
-    else api->puts("KIXMESH_SAVE_PASS\\n");
+        api->puts("KIXMESH: export failed; root .KXM files only.\n");
+    else api->puts("KIXMESH_SAVE_PASS\n");
     api->free(data);
 }
 static void handle_key(const KixProgramAPI* api,int key,int* done) {
@@ -253,22 +253,22 @@ void _start(const KixProgramAPI* api) {
     if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||
        !api->gui_poll_key||!api->gui_close||!api->sleep||!api->file_write)return;
     pixels=(unsigned char*)api->alloc(RGB_BYTES);
-    if(!pixels){api->puts("KIXMESH: framebuffer allocation failed.\\n");return;}
+    if(!pixels){api->puts("KIXMESH: framebuffer allocation failed.\n");return;}
     create_mesh(0u);reset_view();
     window=api->gui_open("KIX MESH STUDIO - 3D MODEL EDITOR");
-    if(!window){api->puts("KIXMESH: graphics window unavailable.\\n");api->free(pixels);return;}
-    api->puts("KIXMESH: 3D mesh editor ready. S saves MODEL.KXM; Escape exits.\\n");
+    if(!window){api->puts("KIXMESH: graphics window unavailable.\n");api->free(pixels);return;}
+    api->puts("KIXMESH: 3D mesh editor ready. S saves MODEL.KXM; Escape exits.\n");
     while(!done) {
         int key;
         while((key=api->gui_poll_key(window))!=-1)handle_key(api,key,&done);
         if(done)break;
         render(pixels);
         if(api->gui_blit(window,pixels,VIEW_W,VIEW_H)!=0)break;
-        if(first){api->puts("KIXMESH_FRAME_PASS\\n");first=0;}
+        if(first){api->puts("KIXMESH_FRAME_PASS\n");first=0;}
         if(auto_rotate){angle_y=(angle_y+1)&63;angle_x=(angle_x+1)&63;}
         api->sleep(1u);
     }
     (void)api->gui_close(window);
-    api->puts("KIXMESH_DONE\\n");
+    api->puts("KIXMESH_DONE\n");
     api->free(pixels);
 }
