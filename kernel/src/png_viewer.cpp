@@ -719,8 +719,12 @@ bool png_viewer_key(int key) {
         if (zoom_percent > 25u) zoom_percent -= 25u;
         set_status("Zoom decreased.");
     } else if (key == 'w' || key == 'W') {
-        if (png_viewer_apply_wallpaper()) set_status("Applied as desktop wallpaper.");
-        else set_status("Wallpaper could not be applied.");
+        if (png_viewer_apply_wallpaper()) {
+            set_status("Applied as desktop wallpaper.");
+            console_write_line("KIXPNG_WALLPAPER_APPLY_PASS");
+        } else {
+            set_status("Wallpaper could not be applied.");
+        }
     } else if (key == 'e' || key == 'E') {
         if (window_open_app(WINDOW_APP_PAINT, "") &&
             paint_app_import_rgb24(rgb_data, image_width, image_height)) {
