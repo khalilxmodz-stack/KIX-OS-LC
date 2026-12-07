@@ -8,6 +8,7 @@
 #include "service.hpp"
 #include "paint.hpp"
 #include "png_viewer.hpp"
+#include "html_viewer.hpp"
 
 namespace {
 const u32 WINDOW_LIMIT = 8u;
@@ -24,10 +25,11 @@ const u32 APP_PNG = WINDOW_APP_PNG_VIEWER;
 const u32 APP_ASM = WINDOW_APP_ASSEMBLY_STUDIO;
 const u32 APP_WALLPAPER = WINDOW_APP_WALLPAPER_SETTINGS;
 const u32 APP_USER = WINDOW_APP_USER_PROCESS;
+const u32 APP_HTML = WINDOW_APP_HTML_VIEWER;
 const u32 USER_SURFACE_WIDTH = 160u;
 const u32 USER_SURFACE_HEIGHT = 144u;
 const u32 USER_SURFACE_BYTES = USER_SURFACE_WIDTH * USER_SURFACE_HEIGHT * 3u;
-const u32 APP_LAUNCHER_COUNT = 9u;
+const u32 APP_LAUNCHER_COUNT = 10u;
 
 struct Window {
     bool used;
@@ -56,6 +58,11 @@ bool user_surface_used[WINDOW_LIMIT];
 u32 window_count = 0;
 i32 focused_window = -1;
 i32 dragging_window = -1;
+i32 resizing_window = -1;
+i32 resize_origin_x = 0;
+i32 resize_origin_y = 0;
+u32 resize_start_width = 0;
+u32 resize_start_height = 0;
 i32 drag_offset_x = 0;
 i32 drag_offset_y = 0;
 u8 previous_buttons = 0;
@@ -398,6 +405,7 @@ bool close_window(u32 index) {
     if (windows[index].application == APP_NANO || windows[index].application == APP_ASM) editor_gui_close();
     if (windows[index].application == APP_PAINT) paint_app_close();
     if (windows[index].application == APP_PNG) png_viewer_close();
+    if (windows[index].application == APP_HTML) html_viewer_close();
     if (windows[index].application == APP_USER && windows[index].user_owner &&
         windows[index].user_surface_slot < WINDOW_LIMIT)
         user_surface_used[windows[index].user_surface_slot] = false;
@@ -413,6 +421,8 @@ bool close_window(u32 index) {
     }
     if (dragging_window == (i32)index) dragging_window = -1;
     else if (dragging_window > (i32)index) --dragging_window;
+    if (resizing_window == (i32)index) resizing_window = -1;
+    else if (resizing_window > (i32)index) --resizing_window;
     console_gui_redraw_region(old_x, old_y, old_width, old_height);
     return true;
 }
@@ -434,14 +444,21 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
     static const char* names[APP_LAUNCHER_COUNT] = {
         "Task Manager", "Calculator", "System Monitor", "File Manager",
         "Nano Editor", "Paint Studio", "PNG Image Viewer",
-        "Assembly Studio", "Wallpaper Settings"
+        "Assembly Studio", "Wallpaper Settings", "HTML Viewer"
     };
     static const char* details[APP_LAUNCHER_COUNT] = {
         "Processes and task control", "Integer and expression calculator",
         "Memory, heap and uptime metrics", "Browse, create and manage files",
         "Edit text documents", "Draw and save BMP artwork",
         "Open and set PNG backgrounds", "Write x86 Assembly source code",
-        "Choose a built-in or PNG background"
+        "Choose a built-in or PNG background", "Render a local HTML page"
+    };
+    static const u32 icon_colors[APP_LAUNCHER_COUNT] = {
+        0x287DADu,0x2E9A78u,0x426CA8u,0xB17A34u,0x557CBAu,
+        0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u
+    };
+    static const char* icon_labels[APP_LAUNCHER_COUNT] = {
+        "TM","CAL","SYS","DIR","TXT","ART","PNG","ASM","BG","HTM"
     };
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
     draw_text(x, y + 20u, "Select an application  /  Enter to launch", 0xA9C6DAu);
@@ -455,8 +472,10 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
             console_gui_fill_rect(x - 4u, row_y - 4u, width - 8u, 28u, 0x173A57u);
             console_gui_fill_rect(x - 4u, row_y - 4u, 3u, 28u, 0x58D8FFu);
         }
-        draw_text(x + 8u, row_y, names[index], 0xE7F4FFu);
-        draw_text(x + 190u, row_y, details[index], 0x8CB8D4u);
+        console_gui_fill_rect(x + 2u, row_y - 2u, 26u, 24u, icon_colors[index]);
+        draw_text(x + 4u, row_y + 5u, icon_labels[index], 0xFFFFFFu);
+        draw_text(x + 38u, row_y, names[index], 0xE7F4FFu);
+        draw_text(x + 208u, row_y, details[index], 0x8CB8D4u);
     }
     draw_text(x, y + height - 24u, "Up/Down Select  Enter Launch  1-9 Quick Launch", 0x8CB8D4u);
 }
@@ -471,7 +490,8 @@ WindowApplication launcher_application(u32 selected) {
         case 5: return WINDOW_APP_PAINT;
         case 6: return WINDOW_APP_PNG_VIEWER;
         case 7: return WINDOW_APP_ASSEMBLY_STUDIO;
-        default: return WINDOW_APP_WALLPAPER_SETTINGS;
+        case 8: return WINDOW_APP_WALLPAPER_SETTINGS;
+        default: return WINDOW_APP_HTML_VIEWER;
     }
 }
 
@@ -557,6 +577,23 @@ bool filename_is_png(const char* name) {
     return ascii_upper(name[length - 3u]) == 'P' &&
         ascii_upper(name[length - 2u]) == 'N' &&
         ascii_upper(name[length - 1u]) == 'G';
+}
+
+bool filename_is_html(const char* name) {
+    if (!name) return false;
+    u32 length = 0;
+    while (name[length]) ++length;
+    if (length >= 4u && name[length - 4u] == '.') {
+        const char a = ascii_upper(name[length - 3u]);
+        const char b = ascii_upper(name[length - 2u]);
+        const char c = ascii_upper(name[length - 1u]);
+        if (a == 'H' && b == 'T' && c == 'M') return true;
+    }
+    return length >= 5u && name[length - 5u] == '.' &&
+        ascii_upper(name[length - 4u]) == 'H' &&
+        ascii_upper(name[length - 3u]) == 'T' &&
+        ascii_upper(name[length - 2u]) == 'M' &&
+        ascii_upper(name[length - 1u]) == 'L';
 }
 
 void draw_task_manager(const Window& window, u32 x, u32 y, u32 width, u32 height) {
@@ -725,6 +762,8 @@ void draw_window(const Window& window, bool focused) {
         editor_gui_draw(content_x, content_y, content_width, content_height);
     } else if (window.application == APP_WALLPAPER) {
         draw_wallpaper_settings(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_HTML) {
+        html_viewer_draw(content_x, content_y, content_width, content_height, window.offset);
     } else if (window.application == APP_USER) {
         console_gui_fill_rect(content_x, content_y, content_width, content_height, 0x050D18u);
         if (window.user_owner && window.user_surface_slot < WINDOW_LIMIT && user_surface_used[window.user_surface_slot]) {
@@ -743,6 +782,9 @@ void draw_window(const Window& window, bool focused) {
             draw_text(content_x + 8u, content_y + 8u, "Ring 3 surface is not initialized.", 0xA9C6DAu);
         }
     }
+    console_gui_fill_rect(x + width - 15u, y + height - 4u, 10u, 2u, 0x70BFE8u);
+    console_gui_fill_rect(x + width - 9u, y + height - 10u, 2u, 8u, 0x70BFE8u);
+    console_gui_fill_rect(x + width - 5u, y + height - 6u, 2u, 4u, 0x70BFE8u);
 }
 
 void redraw_rect_union(u32 x1, u32 y1, u32 width1, u32 height1,
@@ -798,6 +840,7 @@ void window_manager_init() {
     window_count = 0;
     focused_window = -1;
     dragging_window = -1;
+    resizing_window = -1;
     previous_buttons = 0;
 }
 
@@ -807,7 +850,8 @@ bool window_open_app(WindowApplication application, const char* argument) {
         return false;
     }
     if ((application == WINDOW_APP_FILE_MANAGER || application == WINDOW_APP_PAINT ||
-         application == WINDOW_APP_PNG_VIEWER || application == WINDOW_APP_ASSEMBLY_STUDIO) &&
+         application == WINDOW_APP_PNG_VIEWER || application == WINDOW_APP_ASSEMBLY_STUDIO ||
+         application == APP_HTML) &&
         !filesystem_ready()) {
         console_write_line("This application needs a mounted FAT32 volume.");
         return false;
@@ -815,7 +859,7 @@ bool window_open_app(WindowApplication application, const char* argument) {
 
     const bool requested_editor = application == APP_NANO || application == APP_ASM;
     if (requested_editor || application == APP_PAINT || application == APP_PNG ||
-        application == APP_LAUNCHER || application == APP_WALLPAPER) {
+        application == APP_HTML || application == APP_LAUNCHER || application == APP_WALLPAPER) {
         for (u32 i = 0; i < window_count; ++i) {
             const u32 existing = windows[i].application;
             const bool existing_editor = existing == APP_NANO || existing == APP_ASM;
@@ -840,6 +884,12 @@ bool window_open_app(WindowApplication application, const char* argument) {
             if (!requested_editor && existing == (u32)application) {
                 const Window previous_top = windows[window_count - 1u];
                 if (application == APP_PNG) (void)png_viewer_open(argument);
+                if (application == APP_HTML && !html_viewer_open(argument)) return false;
+                if (application == APP_HTML) {
+                    copy_text(windows[i].title, sizeof(windows[i].title), "HTML Viewer - ");
+                    append_text(windows[i].title, sizeof(windows[i].title), html_viewer_filename());
+                    windows[i].offset = 0;
+                }
                 raise_window(i);
                 const Window& top = windows[window_count - 1u];
                 redraw_rect_union(previous_top.x, previous_top.y, previous_top.width, previous_top.height,
@@ -885,6 +935,10 @@ bool window_open_app(WindowApplication application, const char* argument) {
         console_write_line("PNG Viewer could not open the requested image.");
         return false;
     }
+    if (application == APP_HTML && !html_viewer_open(argument)) {
+        console_write_line("HTML Viewer: file could not be read (limit 4095 bytes).");
+        return false;
+    }
 
     Window& window = windows[window_count];
     window = {};
@@ -894,17 +948,19 @@ bool window_open_app(WindowApplication application, const char* argument) {
     const u32 screen_height = console_gui_screen_height();
     const bool spacious = application == APP_LAUNCHER ||
         application == APP_PAINT || application == APP_PNG || application == APP_ASM ||
-        application == APP_WALLPAPER || application == APP_USER;
+        application == APP_WALLPAPER || application == APP_USER || application == APP_HTML;
     window.width = (screen_width * (spacious ? 82u : 68u)) / 100u;
     window.height = (screen_height * (spacious ? 80u : 66u)) / 100u;
     if (window.width > 860u) window.width = 860u;
     if (window.height > 680u) window.height = 680u;
     if (window.width > screen_width) window.width = screen_width;
     if (window.height > screen_height) window.height = screen_height;
+    const u32 desktop_height = screen_height > 34u ? screen_height - 34u : screen_height;
+    if (window.height > desktop_height) window.height = desktop_height;
     if (window.width < 250u) window.width = screen_width > 24u ? screen_width - 24u : screen_width;
-    if (window.height < 190u) window.height = screen_height > 32u ? screen_height - 32u : screen_height;
+    if (window.height < 190u) window.height = desktop_height > 32u ? desktop_height - 32u : desktop_height;
     const u32 span_x = screen_width > window.width ? screen_width - window.width : 0u;
-    const u32 span_y = screen_height > window.height ? screen_height - window.height : 0u;
+    const u32 span_y = desktop_height > window.height ? desktop_height - window.height : 0u;
     window.x = span_x ? (span_x / 2u + ((window_count * 23u) % (span_x / 2u + 1u))) : 0u;
     window.y = span_y ? (span_y / 2u + ((window_count * 19u) % (span_y / 2u + 1u))) : 0u;
 
@@ -942,6 +998,9 @@ bool window_open_app(WindowApplication application, const char* argument) {
         append_text(window.title, sizeof(window.title), argument && *argument ? argument : "UNTITLED.ASM");
     } else if (application == APP_WALLPAPER) {
         copy_text(window.title, sizeof(window.title), "Wallpaper Settings");
+    } else if (application == APP_HTML) {
+        copy_text(window.title, sizeof(window.title), "HTML Viewer - ");
+        append_text(window.title, sizeof(window.title), html_viewer_filename());
     } else if (application == APP_USER) {
         copy_text(window.title, sizeof(window.title), argument && *argument ? argument : "Ring 3 Application");
     }
@@ -960,6 +1019,7 @@ void window_render_all() {
     for (u32 i = 0; i < window_count; ++i) {
         draw_window(windows[i], focused_window == (i32)i);
     }
+    console_gui_draw_taskbar();
     console_gui_end_window_update();
 }
 
@@ -1001,7 +1061,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
     (void)dy;
     const bool pressed = (buttons & 1u) != 0;
     const bool just_pressed = pressed && (previous_buttons & 1u) == 0;
-    const bool was_dragging = dragging_window >= 0;
+    const bool was_dragging = dragging_window >= 0 || resizing_window >= 0;
 
     if (just_pressed) {
         for (i32 i = (i32)window_count - 1; i >= 0; --i) {
@@ -1017,7 +1077,14 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                 redraw_rect_union(previous_top.x, previous_top.y,
                     previous_top.width, previous_top.height,
                     top.x, top.y, top.width, top.height);
-                if (mouse_y < top.y + 28u) {
+                if (mouse_x >= top.x + top.width - 18u &&
+                    mouse_y >= top.y + top.height - 18u) {
+                    resizing_window = (i32)window_count - 1;
+                    resize_origin_x = (i32)mouse_x;
+                    resize_origin_y = (i32)mouse_y;
+                    resize_start_width = top.width;
+                    resize_start_height = top.height;
+                } else if (mouse_y < top.y + 28u) {
                     dragging_window = (i32)window_count - 1;
                     drag_offset_x = (i32)mouse_x - (i32)top.x;
                     drag_offset_y = (i32)mouse_y - (i32)top.y;
@@ -1043,6 +1110,30 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
         }
     }
 
+    if (resizing_window >= 0 && pressed) {
+        Window& window = windows[(u32)resizing_window];
+        const u32 old_width = window.width;
+        const u32 old_height = window.height;
+        const i32 delta_x = (i32)mouse_x - resize_origin_x;
+        const i32 delta_y = (i32)mouse_y - resize_origin_y;
+        const i32 max_width = (i32)console_gui_screen_width() - (i32)window.x;
+        const i32 desktop_height = (i32)console_gui_screen_height() - 34;
+        const i32 max_height = desktop_height - (i32)window.y;
+        i32 next_width = (i32)resize_start_width + delta_x;
+        i32 next_height = (i32)resize_start_height + delta_y;
+        if (next_width < 250) next_width = 250;
+        if (next_height < 180) next_height = 180;
+        if (next_width > max_width) next_width = max_width;
+        if (next_height > max_height) next_height = max_height;
+        window.width = (u32)next_width;
+        window.height = (u32)next_height;
+        if (window.width != old_width || window.height != old_height)
+            redraw_rect_union(window.x, window.y, old_width, old_height,
+                window.x, window.y, window.width, window.height);
+        previous_buttons = buttons;
+        return true;
+    }
+
     if (dragging_window >= 0 && pressed) {
         Window& window = windows[(u32)dragging_window];
         const u32 old_x = window.x;
@@ -1052,7 +1143,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
         i32 next_x = (i32)mouse_x - drag_offset_x;
         i32 next_y = (i32)mouse_y - drag_offset_y;
         const i32 max_x = (i32)console_gui_screen_width() - (i32)window.width;
-        const i32 max_y = (i32)console_gui_screen_height() - (i32)window.height;
+        const i32 max_y = (i32)console_gui_screen_height() - 34 - (i32)window.height;
         if (next_x < 0) next_x = 0;
         if (next_y < 0) next_y = 0;
         if (next_x > max_x) next_x = max_x > 0 ? max_x : 0;
@@ -1067,9 +1158,8 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
         return true;
     }
 
-    if (!pressed && dragging_window >= 0) {
-        dragging_window = -1;
-    }
+    if (!pressed && dragging_window >= 0) dragging_window = -1;
+    if (!pressed && resizing_window >= 0) resizing_window = -1;
     previous_buttons = buttons;
 
     if (was_dragging) return true;
@@ -1208,6 +1298,8 @@ bool window_handle_key(int key) {
                 (void)window_open_app(WINDOW_APP_PNG_VIEWER, selected.name);
             } else if (filename_is_assembly(selected.name)) {
                 (void)window_open_app(WINDOW_APP_ASSEMBLY_STUDIO, selected.name);
+            } else if (filename_is_html(selected.name)) {
+                (void)window_open_app(WINDOW_APP_HTML_VIEWER, selected.name);
             } else {
                 (void)window_open_app(WINDOW_APP_NANO, selected.name);
             }
@@ -1233,6 +1325,13 @@ bool window_handle_key(int key) {
         else redraw_nano_update(window);
     } else if (window.application == APP_USER) {
         (void)window_user_push_key(window.user_owner, key);
+    } else if (window.application == APP_HTML) {
+        const u32 max_scroll = html_viewer_line_count(window.width - 28u);
+        if (key == KEY_UP && window.offset) --window.offset;
+        else if (key == KEY_DOWN && window.offset + 1u < max_scroll) ++window.offset;
+        else if (key == KEY_PAGE_UP) window.offset = window.offset > 8u ? window.offset - 8u : 0u;
+        else if (key == KEY_PAGE_DOWN) window.offset = window.offset + 8u < max_scroll ? window.offset + 8u : max_scroll;
+        else if (key == 'r' || key == 'R') { (void)html_viewer_open(html_viewer_filename()); window.offset = 0u; }
     } else if (window.application == APP_WALLPAPER) {
         if (key == KEY_UP && window.selected) --window.selected;
         else if (key == KEY_DOWN && window.selected + 1u < WALLPAPER_CHOICE_COUNT) ++window.selected;
@@ -1260,6 +1359,13 @@ bool window_close_top() {
         return close_window((u32)focused_window);
     }
     return close_window(window_count - 1u);
+}
+
+void window_clear_focus() {
+    if (focused_window >= 0 && (u32)focused_window < window_count) {
+        focused_window = -1;
+        window_render_all();
+    }
 }
 
 void window_list() {

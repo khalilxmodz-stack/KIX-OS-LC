@@ -30,6 +30,8 @@ u32 panel_x=0,panel_y=0,panel_width=0,panel_height=0,body_x=0,body_y=0,body_widt
 u32 mouse_x=0,mouse_y=0,drag_offset_x=0,drag_offset_y=0;
 u8 previous_mouse_buttons=0;
 bool terminal_dragging=false;
+bool terminal_visible=true;
+const u32 TASKBAR_HEIGHT=34u;
 bool gui_clip_active=false;
 u32 gui_clip_left=0,gui_clip_top=0,gui_clip_right=0,gui_clip_bottom=0;
 u32 background_theme=0u;
@@ -240,6 +242,7 @@ void draw_background(){
 }
 void draw_terminal_frame(){
  draw_background();
+ if(!terminal_visible)return;
  const u32 white=pack_rgb(222u,241u,255u),cyan=pack_rgb(80u,190u,255u),muted=pack_rgb(126u,177u,214u);
  blend_rect(panel_x-4u,panel_y-4u,panel_width+8u,panel_height+8u,0u,0u,8u,105u);
  blend_rect(panel_x,panel_y,panel_width,panel_height,10u,32u,59u,214u);
@@ -249,14 +252,18 @@ void draw_terminal_frame(){
  blend_rect(panel_x,panel_y,2u,panel_height,38u,137u,220u,165u);
  blend_rect(panel_x+panel_width-2u,panel_y,2u,panel_height,38u,137u,220u,165u);
  draw_text(panel_x+20u,panel_y+13u,"KIX OS  /  TERMINAL",white);
+ const u32 close_x=panel_x+panel_width-25u;
+ fill_rect(close_x,panel_y+7u,18u,18u,pack_rgb(166u,61u,79u));
+ draw_text(close_x+5u,panel_y+10u,"X",white);
  const char* status="RING 0  |  X86";
  const u32 status_width=14u*8u;
- if(panel_width>status_width+24u)draw_text(panel_x+panel_width-status_width-18u,panel_y+13u,status,muted);
+ if(panel_width>status_width+50u)draw_text(panel_x+panel_width-status_width-36u,panel_y+13u,status,muted);
  draw_text(panel_x+20u,panel_y+panel_height-22u,"KIX SYSTEM CONSOLE",muted);
  draw_text(panel_x+panel_width-126u,panel_y+panel_height-22u,"READY",cyan);
 }
 void render_cell(u32 column,u32 row){
  if(column>=terminal_columns||row>=terminal_rows)return;
+ if(framebuffer_active&&!terminal_visible)return;
  const Cell& cell=cells[row*MAX_COLUMNS+column];
  if(framebuffer_active){
   const u32 x=body_x+column*8u,y=body_y+row*12u;
@@ -273,7 +280,7 @@ void render_body(){
  render_cursor();
 }
 void render_body_region(u32 left,u32 top,u32 right,u32 bottom){
- if(!framebuffer_active||right<=body_x||bottom<=body_y||
+ if(!framebuffer_active||!terminal_visible||right<=body_x||bottom<=body_y||
     left>=body_x+terminal_columns*8u||top>=body_y+terminal_rows*12u)return;
  u32 first_column=left>body_x?(left-body_x)/8u:0u;
  u32 first_row=top>body_y?(top-body_y)/12u:0u;
@@ -286,7 +293,7 @@ void render_body_region(u32 left,u32 top,u32 right,u32 bottom){
  render_cursor();
 }
 void render_cursor(){
- if(!framebuffer_active||cursor_x>=terminal_columns||cursor_y>=terminal_rows)return;
+ if(!framebuffer_active||!terminal_visible||cursor_x>=terminal_columns||cursor_y>=terminal_rows)return;
  const u32 x=body_x+cursor_x*8u,y=body_y+cursor_y*12u+10u;
  if(window_region_covered(x,y,8u,2u))return;
  blend_rect(x,y,8u,2u,70u,210u,255u,235u);
@@ -376,7 +383,7 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  if(!terminal_columns||!terminal_rows){framebuffer_active=false;framebuffer=0;return false;}
  cursor_x=cursor_y=0;
  for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
- draw_terminal_frame();render_body();flush_full();
+ draw_terminal_frame();render_body();console_gui_draw_taskbar();flush_full();
  console_write("GUI: VBE RGB");console_write_number(bpp);console_write_line("-bit framebuffer active; translucent terminal ready.");
  return true;
 }
@@ -467,30 +474,67 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
  if(next_y>=(i32)framebuffer_height)next_y=(i32)framebuffer_height-1;
  mouse_x=(u32)next_x;mouse_y=(u32)next_y;
  const bool window_consumed=window_mouse_update(mouse_x,mouse_y,dx,dy,buttons);
- if(window_consumed){
+ if(window_consumed){previous_mouse_buttons=buttons;mouse_pointer_draw();return;}
+ const bool pressed=(buttons&1u)!=0;
+ const bool just_pressed=pressed&&((previous_mouse_buttons&1u)==0);
+ const u32 taskbar_top=framebuffer_height>TASKBAR_HEIGHT?framebuffer_height-TASKBAR_HEIGHT:0u;
+ if(just_pressed&&mouse_y>=taskbar_top){
   previous_mouse_buttons=buttons;
+  if(mouse_x<82u){
+   (void)window_open_app(WINDOW_APP_LAUNCHER,"");
+  }else if(mouse_x<210u){
+   terminal_visible=true;
+   window_clear_focus();
+  }
+  console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
   mouse_pointer_draw();
   return;
  }
- const bool pressed=(buttons&1u)!=0;
- if(pressed&&!((previous_mouse_buttons&1u)!=0)){
-  if(mouse_x>=panel_x&&mouse_x<panel_x+panel_width&&mouse_y>=panel_y&&mouse_y<panel_y+36u){
-   terminal_dragging=true;drag_offset_x=mouse_x-panel_x;drag_offset_y=mouse_y-panel_y;
-  }
+ if(just_pressed&&terminal_visible&&mouse_x>=panel_x+panel_width-29u&&
+    mouse_y>=panel_y+5u&&mouse_y<panel_y+31u){
+  terminal_visible=false;terminal_dragging=false;previous_mouse_buttons=buttons;
+  console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
+  mouse_pointer_draw();
+  return;
+ }
+ if(just_pressed&&terminal_visible&&mouse_x>=panel_x&&mouse_x<panel_x+panel_width&&
+    mouse_y>=panel_y&&mouse_y<panel_y+36u){
+  terminal_dragging=true;drag_offset_x=mouse_x-panel_x;drag_offset_y=mouse_y-panel_y;
  }else if(!pressed)terminal_dragging=false;
  previous_mouse_buttons=buttons;
- if(terminal_dragging&&(dx||dy)){
+ if(terminal_dragging&&pressed&&(dx||dy)){
   i32 x=(i32)mouse_x-(i32)drag_offset_x,y=(i32)mouse_y-(i32)drag_offset_y;
+  const i32 desktop_height=(i32)framebuffer_height-(i32)TASKBAR_HEIGHT;
   if(x<0)x=0;if(y<0)y=0;
   if((u32)x+panel_width>framebuffer_width)x=(i32)(framebuffer_width-panel_width);
-  if((u32)y+panel_height>framebuffer_height)y=(i32)(framebuffer_height-panel_height);
+  if(y+(i32)panel_height>desktop_height)y=desktop_height-(i32)panel_height;
+  if(y<0)y=0;
   if((u32)x!=panel_x||(u32)y!=panel_y){
    panel_x=(u32)x;panel_y=(u32)y;body_x=panel_x+20u;body_y=panel_y+52u;
-   draw_terminal_frame();render_body();flush_full();window_render_all();
+   draw_terminal_frame();render_body();console_gui_draw_taskbar();flush_full();window_render_all();
   }
  }
  mouse_pointer_draw();
 }
+
+void console_gui_draw_taskbar(){
+ if(!framebuffer_active)return;
+ const u32 y=framebuffer_height>TASKBAR_HEIGHT?framebuffer_height-TASKBAR_HEIGHT:0u;
+ fill_rect(0u,y,framebuffer_width,TASKBAR_HEIGHT,pack_rgb(4u,13u,25u));
+ fill_rect(0u,y,framebuffer_width,1u,pack_rgb(43u,121u,166u));
+ fill_rect(10u,y+5u,66u,24u,pack_rgb(27u,78u,114u));
+ draw_text(24u,y+12u,"Apps",pack_rgb(235u,246u,255u));
+ fill_rect(84u,y+5u,116u,24u,pack_rgb(terminal_visible?31u:20u,terminal_visible?111u:58u,terminal_visible?150u:82u));
+ draw_text(99u,y+12u,"Terminal",pack_rgb(245u,250u,255u));
+ draw_text( framebuffer_width>240u?framebuffer_width-136u:8u,y+12u,"KIX OS  |  32-bit",pack_rgb(130u,176u,207u));
+ flush_if_unclipped(0u,y,framebuffer_width,TASKBAR_HEIGHT);
+}
+void console_gui_terminal_set_visible(bool visible){
+ if(terminal_visible==visible)return;
+ terminal_visible=visible;
+ if(framebuffer_active)console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
+}
+bool console_gui_terminal_visible(){return terminal_visible;}
 
 bool console_gui_available(){return framebuffer_active;}
 u32 console_gui_screen_width(){return framebuffer_active?framebuffer_width:0u;}
@@ -587,9 +631,7 @@ void console_gui_blit_rgb24_region(u32 x, u32 y, const u8* source,
 
 void console_gui_redraw(){
  if(!framebuffer_active)return;
- mouse_pointer_restore();
- window_render_all();
- mouse_pointer_draw();
+ console_gui_redraw_region(0u,0u,framebuffer_width,framebuffer_height);
 }
 
 void console_gui_begin_window_update(u32 x,u32 y,u32 width,u32 height){
@@ -624,6 +666,7 @@ void console_gui_redraw_region(u32 x,u32 y,u32 width,u32 height){
  draw_terminal_frame();
  render_body_region(x,y,x+width,y+height);
  window_render_region(x,y,width,height);
+ console_gui_draw_taskbar();
  gui_clip_active=false;
  flush_rect(x,y,width,height);
  mouse_pointer_draw();

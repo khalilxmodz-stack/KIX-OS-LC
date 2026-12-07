@@ -33,7 +33,7 @@ CXX_SOURCES=(
     kernel/src/kernel kernel/src/memory kernel/src/program kernel/src/arch
     kernel/src/paging kernel/src/resource kernel/src/process kernel/src/service
     kernel/src/pci kernel/src/driver kernel/src/storage_driver kernel/src/kmod
-    kernel/src/window kernel/src/paint kernel/src/png_viewer
+    kernel/src/window kernel/src/paint kernel/src/png_viewer kernel/src/auth kernel/src/html_viewer
     drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci
     drivers/ata/ata filesystem/fat32 editor/nano
 )
@@ -62,6 +62,7 @@ echo "[3/7] Building sample KIX C and C++ programs..."
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello.c" "$BUILD_DIR/HELLO.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello_cpp.cpp" "$BUILD_DIR/HELLOCPP.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/cube3d.c" "$BUILD_DIR/CUBE3D.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/gl_triangle.c" "$BUILD_DIR/GLTRI.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/kixboy.c" "$BUILD_DIR/KIXBOY.KX"
 python3 "$ROOT_DIR/scripts/make_gameboy_demo.py" "$BUILD_DIR/GAMEBOY.GB"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/gui_badbuffer.c" "$BUILD_DIR/GUIPROBE.KX"
@@ -79,7 +80,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/console.o" "$BUILD_DIR/keyboard.o" "$BUILD_DIR/commands.o" \
     "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" \
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/resource.o" "$BUILD_DIR/process.o" \
-    "$BUILD_DIR/service.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" \
+    "$BUILD_DIR/service.o" "$BUILD_DIR/auth.o" "$BUILD_DIR/html_viewer.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" \
     "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
     "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
@@ -107,6 +108,7 @@ cp "$ROOT_DIR/boot/grub/grub.cfg" "$MOUNT_DIR/boot/grub/grub.cfg"
 cp "$BUILD_DIR/HELLO.KX" "$MOUNT_DIR/HELLO.KX"
 cp "$BUILD_DIR/HELLOCPP.KX" "$MOUNT_DIR/HELLOCPP.KX"
 cp "$BUILD_DIR/CUBE3D.KX" "$MOUNT_DIR/CUBE3D.KX"
+cp "$BUILD_DIR/GLTRI.KX" "$MOUNT_DIR/GLTRI.KX"
 cp "$BUILD_DIR/KIXBOY.KX" "$MOUNT_DIR/KIXBOY.KX"
 cp "$BUILD_DIR/GAMEBOY.GB" "$MOUNT_DIR/GAMEBOY.GB"
 cp "$BUILD_DIR/GUIPROBE.KX" "$MOUNT_DIR/GUIPROBE.KX"
@@ -134,6 +136,7 @@ echo "  $BUILD_DIR/kernel.elf"
 echo "  $BUILD_DIR/HELLO.KX"
 echo "  $BUILD_DIR/HELLOCPP.KX"
 echo "  $BUILD_DIR/CUBE3D.KX"
+echo "  $BUILD_DIR/GLTRI.KX"
 echo "  $BUILD_DIR/KIXBOY.KX"
 echo "  $BUILD_DIR/GAMEBOY.GB"
 echo "  $BUILD_DIR/GUIPROBE.KX"

@@ -253,6 +253,19 @@ namespace {
             return false;
         }
 
+        char html_alias[MAX_PATH];
+        u32 input_length = 0;
+        while (input[input_length] != '\0' && input_length + 1u < MAX_PATH) ++input_length;
+        if (input_length >= 5u && input[input_length - 5u] == '.' &&
+            (input[input_length - 4u] == 'h' || input[input_length - 4u] == 'H') &&
+            (input[input_length - 3u] == 't' || input[input_length - 3u] == 'T') &&
+            (input[input_length - 2u] == 'm' || input[input_length - 2u] == 'M') &&
+            (input[input_length - 1u] == 'l' || input[input_length - 1u] == 'L')) {
+            for (u32 i = 0; i < input_length; ++i) html_alias[i] = input[i];
+            html_alias[input_length - 1u] = '\0';
+            input = html_alias;
+        }
+
         if (input[0] == '.' && input[1] == '\0') {
             output[0] = '.';
             return true;

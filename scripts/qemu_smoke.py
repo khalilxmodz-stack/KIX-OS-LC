@@ -225,6 +225,38 @@ type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU Game Boy test: emulator window was not released\\n" + log_text()[-7000:])
 
+prompt_before_gl = count_marker("KIX:/>")
+type_command("run gltri.kx")
+if not wait_for("KIXGL_TRIANGLE_PASS", 8):
+    raise SystemExit("QEMU KIXGL test: Ring 3 software GL triangle did not render\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXGL_DONE", 8):
+    raise SystemExit("QEMU KIXGL test: Escape did not close the triangle demo\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", prompt_before_gl, 6):
+    raise SystemExit("QEMU KIXGL test: shell did not resume after the triangle demo\\n" + log_text()[-7000:])
+
+type_command("touch PAGE.HTML")
+if not wait_for("File ready.", 5):
+    raise SystemExit("QEMU HTML test: FAT32 did not create the .HTML alias\\n" + log_text()[-7000:])
+type_command("html PAGE.HTML")
+if not wait_for("HTML Viewer opened.", 6):
+    raise SystemExit("QEMU HTML test: local HTML viewer did not open its document window\\n" + log_text()[-7000:])
+send_key("esc")
+type_command("close")
+type_command("windows")
+if not wait_for("No application windows are open.", 5):
+    raise SystemExit("QEMU HTML test: viewer window could not be closed\\n" + log_text()[-7000:])
+type_command("rm PAGE.HTML")
+if not wait_for("Removed.", 5):
+    raise SystemExit("QEMU HTML test: .HTML file alias could not be removed\\n" + log_text()[-7000:])
+
+type_command("user QEMU")
+if not wait_for("Username saved.", 5):
+    raise SystemExit("QEMU account test: username could not be saved on FAT32\\n" + log_text()[-7000:])
+type_command("auth status")
+if not wait_for("Account: QEMU", 5):
+    raise SystemExit("QEMU account test: account status did not report the saved username\\n" + log_text()[-7000:])
+
 type_command("run syscall.kx")
 if not wait_for("SYSCALL_BOUNDARY_PASS", 8):
     raise SystemExit("QEMU syscall test: boundary regression failed\n" + log_text()[-7000:])

@@ -24,6 +24,9 @@ void console_gui_blit_rgb24_scaled_clipped(u32 x, u32 y, u32 width, u32 height,
     const u8* source, u32 source_width, u32 source_height,
     u32 clip_x, u32 clip_y, u32 clip_width, u32 clip_height);
 void console_gui_redraw();
+void console_gui_draw_taskbar();
+void console_gui_terminal_set_visible(bool visible);
+bool console_gui_terminal_visible();
 void console_gui_begin_window_update(u32 x, u32 y, u32 width, u32 height);
 void console_gui_end_window_update();
 void console_gui_redraw_region(u32 x, u32 y, u32 width, u32 height);

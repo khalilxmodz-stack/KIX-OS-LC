@@ -458,3 +458,12 @@ The CPU now has the common 8-bit load, arithmetic, flag, branch, stack, call/ret
 QEMU smoke coverage now starts the 3D and Game Boy applications, verifies that each presents a frame, checks that the shell remains responsive while they run, sends Escape, and verifies that both application windows are released. It also verifies that KixBoy reads the packaged `GAMEBOY.GB` image through the Ring 3 file API.
 
 Made by **khalilxmodz™**
+
+## KIX OS 0.23-dev — desktop controls, accounts, HTML and KIXGL
+
+- Application Launcher rows now show compact per-app icons. The desktop taskbar keeps an Apps launcher and a Terminal restore button visible even when the terminal panel is hidden.
+- The terminal panel can be hidden with its title-bar close control and restored from the taskbar without stopping the shell or losing its in-memory command history.
+- Application windows can be resized from the bottom-right corner. Window movement and resizing stay inside the desktop area above the taskbar.
+- Local account commands: user NAME, passwd, lock, auth status and auth boot on/off. Password verifiers use salted PBKDF2-HMAC-SHA256; account settings are stored in the FAT32 root as KIXAUTH.CFG. This is local password checking, not disk encryption or a secure boot chain.
+- HTML pages can be created with touch PAGE.HTML, edited with nano PAGE.HTML, and opened from File Manager or with html PAGE.HTML. FAT32's short-name layer maps .HTML to the on-disk .HTM extension. The lightweight renderer supports basic headings, paragraphs, lists, line breaks and common text entities; it does not execute JavaScript, CSS, remote content or scripts. The document limit is 4095 bytes.
+- gltri launches a Ring 3 3D triangle/prism demo. include/kixgl.h exposes a small OpenGL-style immediate-mode subset (glBegin, glVertex3f, glColor3ub, glRotatef, glClear and glFlush) backed by a CPU rasterizer with perspective projection and a depth buffer. This is a learning-friendly software implementation, not the Khronos OpenGL API, a GPU driver or hardware acceleration. The existing cube3d demo remains available.

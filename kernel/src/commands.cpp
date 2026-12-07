@@ -12,6 +12,7 @@
 #include "process.hpp"
 #include "resource.hpp"
 #include "window.hpp"
+#include "auth.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -43,6 +44,13 @@ void print_help(){
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
  console_write_line("  run NAME.KX       Run a program in Ring 3");
  console_write_line("  cube3d            Start the interactive 3D Lab");
+ console_write_line("  gltri             Start the KIXGL software 3D triangle demo");
+ console_write_line("  html FILE.HTML    Open a local HTML page (basic tags, no scripts)");
+ console_write_line("  user NAME         Set the local account username");
+ console_write_line("  passwd            Set a password (stored as a salted PBKDF2 verifier)");
+ console_write_line("  lock              Lock the current terminal session");
+ console_write_line("  auth status       Show local account settings");
+ console_write_line("  auth boot on/off  Require the password after boot");
  console_write_line("  gameboy           Start KixBoy with GAMEBOY.GB");
  console_write_line("  spawn NAME.KX     Create a ready process");
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
@@ -141,7 +149,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.22-dev (interactive 3D, Paint Studio and KixBoy)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.23-dev (KIXGL, HTML Viewer, local accounts and resizable windows)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -168,10 +176,22 @@ void shell_execute(char* line){
  else if(text_equals(line,"calc")||text_equals(line,"calculator"))window_open_app(WINDOW_APP_CALCULATOR,"");
  else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))window_open_app(WINDOW_APP_SYSTEM_MONITOR,"");
  else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))window_open_app(WINDOW_APP_FILE_MANAGER,"");
+ else if(text_equals(line,"user")){if(auth_set_username(args))console_write_line("Username saved.");}
+ else if(text_equals(line,"passwd"))(void)auth_set_password_interactive();
+ else if(text_equals(line,"lock"))(void)auth_lock();
+ else if(text_equals(line,"auth")){
+  char* action=args;while(*args&&*args!=' ')++args;if(*args==' '){*args++='\0';while(*args==' ')++args;}
+  if(text_equals(action,"status")){console_write("Account: ");console_write_line(auth_username());console_write("Password: ");console_write_line(auth_password_configured()?"configured":"not set");console_write("Boot lock: ");console_write_line(auth_boot_lock_enabled()?"enabled":"disabled");}
+  else if(text_equals(action,"boot")&&text_equals(args,"on")){if(auth_set_boot_lock(true))console_write_line("Boot password required on next start.");}
+  else if(text_equals(action,"boot")&&text_equals(args,"off")){if(auth_set_boot_lock(false))console_write_line("Boot password disabled.");}
+  else console_write_line("Usage: auth status | auth boot on | auth boot off");
+ }
  else if(text_equals(line,"windows"))window_list();
  else if(text_equals(line,"close")){if(!window_close_top())console_write_line("Window Manager: no open windows.");}
  else if(text_equals(line,"run")){if(!*args)console_write_line("run: filename required (example: HELLO.KX).");else program_run(args);}
  else if(text_equals(line,"cube3d")||text_equals(line,"3d"))program_run("CUBE3D.KX");
+ else if(text_equals(line,"gltri")||text_equals(line,"triangle3d"))program_run("GLTRI.KX");
+ else if(text_equals(line,"html")){if(!filesystem_ready())console_write_line("html: mount a FAT32 volume first.");else if(window_open_app(WINDOW_APP_HTML_VIEWER,args))console_write_line("HTML Viewer opened. Up/Down scroll; R reloads; Escape returns to the shell.");}
  else if(text_equals(line,"gameboy")||text_equals(line,"gb"))program_run("KIXBOY.KX");
  else if(text_equals(line,"spawn")){if(!*args)console_write_line("spawn: filename required.");else{u32 pid=program_spawn(args);if(pid){console_write("Process created, PID ");write_number(pid);console_write_line(" (READY).");}}}
  else if(text_equals(line,"runall"))program_run_all();
