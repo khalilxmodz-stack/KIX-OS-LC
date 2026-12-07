@@ -285,12 +285,15 @@ static unsigned int append_number(char* out,unsigned int n,int value) {
 static void save_model(const KixProgramAPI* api,const ModelState* state) {
     char* data=(char*)api->alloc(4096u);unsigned int n=0,i;
     if(!data){api->puts("KIXMESH: cannot allocate export buffer.\n");return;}
-    n=append_text(data,n,"KIXMESH 1\nVERTICES ");
+    n=append_text(data,n,"KIXMESH 2\nVERTICES ");
     n=append_number(data,n,(int)state->mesh.vertex_count);data[n++]='\n';
     for(i=0;i<state->mesh.vertex_count;++i) {
         n=append_number(data,n,state->mesh.vertex[i][0]);data[n++]=' ';
         n=append_number(data,n,state->mesh.vertex[i][1]);data[n++]=' ';
-        n=append_number(data,n,state->mesh.vertex[i][2]);data[n++]='\n';
+        n=append_number(data,n,state->mesh.vertex[i][2]);data[n++]=' ';
+        n=append_number(data,n,(int)palette[state->mesh.vertex_color[i]][0]);data[n++]=' ';
+        n=append_number(data,n,(int)palette[state->mesh.vertex_color[i]][1]);data[n++]=' ';
+        n=append_number(data,n,(int)palette[state->mesh.vertex_color[i]][2]);data[n++]='\n';
     }
     n=append_text(data,n,"EDGES ");n=append_number(data,n,(int)state->mesh.edge_count);data[n++]='\n';
     for(i=0;i<state->mesh.edge_count;++i) {
