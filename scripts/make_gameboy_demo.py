@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a tiny, deterministic 32 KiB ROM for KIX Boy's MBC0 smoke test."""
+"""Create a 32 KiB monochrome ROM with a visible alternating-tile pattern."""
 from pathlib import Path
 import sys
 
@@ -11,33 +11,34 @@ program = bytes((
     0x21, 0x00, 0x80,       # LD HL,$8000
     0x06, 0x10,             # LD B,$10
     0x3E, 0xAA,             # LD A,$AA
-    0x22,                   # LD (HL+),A
-    0x2F,                   # CPL
-    0x05,                   # DEC B
-    0x20, 0xFB,             # JR NZ,-5
-    0x01, 0x34, 0x12,       # LD BC,$1234
-    0xC5, 0xD1,             # PUSH BC / POP DE
-    0x3E, 0x0F,             # LD A,$0F
-    0xC6, 0x01,             # ADD A,$01
-    0xAF,                   # XOR A
-    0x06, 0xFF,             # LD B,$FF
-    0xCB, 0x00,             # RLC B
-    0xCB, 0x78,             # BIT 7,B
+    0x22, 0x2F, 0x05,       # LD (HL+),A / CPL / DEC B
+    0x20, 0xFB,             # JR NZ, tile zero loop
+    0x21, 0x10, 0x80,       # LD HL,$8010
+    0x06, 0x10,             # LD B,$10
+    0x3E, 0xFF,             # LD A,$FF
+    0x22, 0x05, 0x20, 0xFC, # fill tile one, relative branch -4
+    0x3E, 0xE4,             # BGP: map four pixel values to four shades
+    0xEA, 0x47, 0xFF,       # LD ($FF47),A
     0x21, 0x00, 0x98,       # LD HL,$9800
-    0x36, 0x00,             # LD (HL),$00
-    0xC3, 0x21, 0x01,       # JP $0121 (stable idle loop)
+    0x0E, 0x04,             # four 256-byte tile-map pages
+    0x06, 0x00,             # page: LD B,$00 (256 iterations)
+    0x3E, 0x00,             # LD A,$00
+    0x22, 0xEE, 0x01,       # map: write alternating tile 0 and tile 1
+    0x05, 0x20, 0xFA,       # DEC B / JR NZ,map
+    0x0D, 0x20, 0xF3,       # DEC C / JR NZ,page
+    0xC3, 0x2E, 0x01,       # JP $012E (stable idle loop)
 ))
 rom[0x100:0x100 + len(program)] = program
 rom[0x134:0x13B] = b"KIXDEMO"
-rom[0x143] = 0x00           # Original monochrome Game Boy mode
-rom[0x146] = 0x00           # No Super Game Boy features
-rom[0x147] = 0x00           # ROM-only cartridge (MBC0)
-rom[0x148] = 0x00           # 32 KiB ROM
-rom[0x149] = 0x00           # No cartridge RAM
+rom[0x143] = 0x00
+rom[0x146] = 0x00
+rom[0x147] = 0x00
+rom[0x148] = 0x00
+rom[0x149] = 0x00
 checksum = 0
 for value in rom[0x134:0x14D]:
     checksum = (checksum - value - 1) & 0xFF
 rom[0x14D] = checksum
 rom[0x14E:0x150] = b"\x00\x00"
 Path(sys.argv[1]).write_bytes(rom)
-print(f"Created 32 KiB ROM: {sys.argv[1]}")
+print(f"Created 32 KiB visual test ROM: {sys.argv[1]}")

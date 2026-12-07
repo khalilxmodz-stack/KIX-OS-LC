@@ -162,6 +162,10 @@ type_command("proctest")
 if not wait_for("Process lifecycle self-test: PASS", 35):
     raise SystemExit("QEMU smoke test: repeated process teardown leaked pages or failed\\n" + log_text()[-7000:])
 
+type_command("run demo.bas")
+if not wait_for("BASIC PASS", 8) or not wait_for("KIX BASIC finished.", 8):
+    raise SystemExit("QEMU BASIC test: run DEMO.BAS did not execute expressions, loops and IF statements\\n" + log_text()[-7000:])
+
 type_command("drivers")
 if not wait_for("ATA/USB block storage", 4):
     raise SystemExit("QEMU smoke test: unified driver registry did not report block storage\\n" + log_text()[-7000:])
@@ -217,9 +221,9 @@ if not wait_for("KIXBOY: loaded GAMEBOY.GB", 8):
     raise SystemExit("QEMU Game Boy test: external ROM was not read through the Ring 3 file API\\n" + log_text()[-7000:])
 if (not wait_for("KIXBOY_ROM_PASS", 8) or
         not wait_for("KIXBOY_CPU_PASS", 8) or
-        not wait_for("KIXBOY_FRAME_PASS", 8)):
-    raise SystemExit("QEMU Game Boy test: LR35902 demo ROM did not render a frame\\n" + log_text()[-7000:])
-send_key("esc")
+        not wait_for("KIXBOY_FRAME_PASS", 8) or
+        not wait_for("KIXBOY_PIXEL_PASS", 8)):
+    raise SystemExit("QEMU Game Boy test: built-in ROM produced a blank/uniform frame\\n" + log_text()[-7000:])
 if not wait_for("KIXBOY_DONE", 8):
     raise SystemExit("QEMU Game Boy test: Escape did not close the emulator window\\n" + log_text()[-7000:])
 if not wait_for_new_marker("KIX:/>", prompt_before_gb, 6):
@@ -241,7 +245,7 @@ if not wait_for_new_marker("KIX:/>", prompt_before_gl, 6):
 type_command("touch PAGE.HTML")
 if not wait_for("File ready.", 5):
     raise SystemExit("QEMU HTML test: FAT32 did not create the .HTML alias\\n" + log_text()[-7000:])
-type_command("html PAGE.HTML")
+type_command("html HTMLEXP.HTML")
 if not wait_for("HTML Viewer opened.", 6):
     raise SystemExit("QEMU HTML test: local HTML viewer did not open its document window\\n" + log_text()[-7000:])
 send_key("esc")
