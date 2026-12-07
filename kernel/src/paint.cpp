@@ -29,9 +29,12 @@ u32 preview_left = 0, preview_top = 0, preview_right = 0, preview_bottom = 0;
 bool preview_valid = false;
 char status[72];
 
-const u32 palette[8] = {
-    0x101820u, 0xFFFFFFFFu, 0xE34B4Bu, 0x35B36Au,
-    0x3687E8u, 0xF1C644u, 0xA66BE0u, 0x808B98u
+const u32 PALETTE_COUNT = 16u;
+const u32 palette[PALETTE_COUNT] = {
+    0x101820u,0xFFFFFFFFu,0xE34B4Bu,0x35B36Au,
+    0x3687E8u,0xF1C644u,0xA66BE0u,0x808B98u,
+    0x000000u,0xFFFFFFu,0x8B4513u,0xF28C28u,
+    0x00B7A8u,0xFF69B4u,0x5A4FCFu,0xB6C7D6u
 };
 
 void set_status(const char* message) {
@@ -180,6 +183,36 @@ void draw_preview_shape(u32 end_x, u32 end_y) {
         draw_segment(end_x, stroke_start_y, end_x, end_y);
         draw_segment(end_x, end_y, stroke_start_x, end_y);
         draw_segment(stroke_start_x, end_y, stroke_start_x, stroke_start_y);
+    } else if (tool == 7u) {
+        const u32 rgb=palette[selected_color];
+        const u8 red=(u8)(rgb>>16),green=(u8)(rgb>>8),blue=(u8)rgb;
+        for(u32 yy=new_top_base;yy<=new_bottom_base;++yy)
+            for(u32 xx=new_left_base;xx<=new_right_base;++xx){
+                const u32 offset=(yy*CANVAS_WIDTH+xx)*3u;
+                canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;
+            }
+        blit_dirty(new_left_base,new_top_base,new_right_base+1u,new_bottom_base+1u);
+    } else if (tool == 8u) {
+        const u32 rgb=palette[selected_color];
+        const u8 red=(u8)(rgb>>16),green=(u8)(rgb>>8),blue=(u8)rgb;
+        const i32 cx=(i32)(new_left_base+new_right_base)/2;
+        const i32 cy=(i32)(new_top_base+new_bottom_base)/2;
+        const i32 rx=(i32)(new_right_base-new_left_base)/2;
+        const i32 ry=(i32)(new_bottom_base-new_top_base)/2;
+        if(rx==0&&ry==0){
+            const u32 offset=(new_top_base*CANVAS_WIDTH+new_left_base)*3u;
+            canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;
+        }else{
+            for(i32 yy=(i32)new_top_base;yy<=(i32)new_bottom_base;++yy)
+                for(i32 xx=(i32)new_left_base;xx<=(i32)new_right_base;++xx){
+                    const i32 nx=rx?((xx-cx)*16384)/rx:0;
+                    const i32 ny=ry?((yy-cy)*16384)/ry:0;
+                    if(nx*nx+ny*ny>268435456)continue;
+                    const u32 offset=((u32)yy*CANVAS_WIDTH+(u32)xx)*3u;
+                    canvas[offset]=red;canvas[offset+1u]=green;canvas[offset+2u]=blue;
+                }
+        }
+        blit_dirty(new_left_base,new_top_base,new_right_base+1u,new_bottom_base+1u);
     } else if (tool == 5u) {
         static const i32 sine[16] = {
             0,12539,23170,30274,32767,30274,23170,12539,
@@ -345,7 +378,7 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     const u32 display_width = CANVAS_WIDTH * canvas_scale;
     const u32 display_height = CANVAS_HEIGHT * canvas_scale;
     canvas_x = x + (width - display_width) / 2u;
-    canvas_y = y + 48u;
+    canvas_y = y + 66u;
     palette_x = x + 5u;
     palette_y = y + 27u;
 
@@ -354,19 +387,23 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
     const char* tool_name = tool == 1u ? "ERASER" :
         tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" :
         tool == 4u ? "FILL BUCKET" : tool == 5u ? "ELLIPSE" :
-        tool == 6u ? "COLOR PICKER" : "BRUSH";
+        tool == 6u ? "COLOR PICKER" : tool == 7u ? "FILLED RECT" :
+        tool == 8u ? "FILLED ELLIPSE" : "BRUSH";
     console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
-    console_gui_draw_text(x + 83u, y + 5u,
-        "B Brush E Eraser L Line R Rect O Ellipse I Pick F Fill Z Undo Y Redo", 0xA9C7D9u);
-    console_gui_draw_text(x + 240u, y + 30u,
-        "C Clear   Ctrl+S Save", 0xA9C7D9u);
+    console_gui_draw_text(x + 105u, y + 5u,
+        "B Brush E Erase L Line R Rect T FillRect O Oval G FillOval F Fill I Pick", 0xA9C7D9u);
+    console_gui_draw_text(x + 5u, y + 49u,
+        "1-9 colors  [ ] Size  Z Undo  Y Redo  C Clear  Ctrl+S Save", 0xA9C7D9u);
 
-    for (u32 i = 0; i < 8u; ++i) {
-        const u32 swatch_x = x + 5u + i * 27u;
-        console_gui_fill_rect(swatch_x, y + 27u, 22u, 15u, palette[i]);
+    for (u32 i = 0; i < PALETTE_COUNT; ++i) {
+        const u32 row = i / 8u;
+        const u32 column = i % 8u;
+        const u32 swatch_x = x + 5u + column * 27u;
+        const u32 swatch_y = y + 27u + row * 18u;
+        console_gui_fill_rect(swatch_x, swatch_y, 22u, 15u, palette[i]);
         if (i == selected_color) {
-            console_gui_fill_rect(swatch_x - 2u, y + 25u, 26u, 2u, 0x58D8FFu);
-            console_gui_fill_rect(swatch_x - 2u, y + 42u, 26u, 2u, 0x58D8FFu);
+            console_gui_fill_rect(swatch_x - 2u, swatch_y - 2u, 26u, 2u, 0x58D8FFu);
+            console_gui_fill_rect(swatch_x - 2u, swatch_y + 15u, 26u, 2u, 0x58D8FFu);
         }
     }
 
@@ -406,6 +443,12 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == 'i' || key == 'I') {
         tool = 6u;
         set_status("Color picker: tap a color on the canvas.");
+    } else if (key == 't' || key == 'T') {
+        tool = 7u;
+        set_status("Filled rectangle selected.");
+    } else if (key == 'g' || key == 'G') {
+        tool = 8u;
+        set_status("Filled ellipse selected.");
     } else if (key == '[' || key == '-') {
         if (brush_size > 1u) --brush_size;
         set_status("Brush size decreased.");
@@ -437,10 +480,10 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
         fill_canvas(0xFFFFFFFFu);
         preview_valid = false;
         set_status("Canvas cleared.");
-    } else if (key >= '1' && key <= '8') {
+    } else if (key >= '1' && key <= '9') {
         selected_color = (u32)(key - '1');
         tool = 0u;
-        set_status("Brush color changed.");
+        set_status("Palette color selected.");
     } else {
         handled = false;
     }
@@ -456,11 +499,15 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
     bool handled = false;
 
     if (just_pressed) {
-        if (mouse_y >= palette_y - 2u && mouse_y < palette_y + 17u &&
+        if (mouse_y >= palette_y - 2u && mouse_y < palette_y + 35u &&
             mouse_x >= palette_x - 2u) {
-            const u32 relative = mouse_x - palette_x;
-            const u32 index = relative / 27u;
-            if (index < 8u && relative % 27u < 24u) {
+            const u32 relative_x = mouse_x - palette_x;
+            const u32 relative_y = mouse_y - palette_y;
+            const u32 column = relative_x / 27u;
+            const u32 row = relative_y / 18u;
+            const u32 index = row * 8u + column;
+            if (row < 2u && column < 8u && relative_x % 27u < 24u &&
+                relative_y % 18u < 17u && index < PALETTE_COUNT) {
                 selected_color = index;
                 tool = 0u;
                 set_status("Palette color selected.");
@@ -518,13 +565,14 @@ bool paint_app_mouse(u32 mouse_x, u32 mouse_y, u8 buttons) {
     previous_left = left;
     if (handled && just_pressed && !drawing) {
         // The palette is small; redraw its active marker without touching the canvas.
-        console_gui_fill_rect(palette_x - 2u, palette_y - 2u, 8u * 27u, 19u, 0x0B1A28u);
-        for (u32 i = 0; i < 8u; ++i) {
-            const u32 sx = palette_x + i * 27u;
-            console_gui_fill_rect(sx, palette_y, 22u, 15u, palette[i]);
+        console_gui_fill_rect(palette_x - 2u, palette_y - 2u, 8u * 27u, 37u, 0x0B1A28u);
+        for (u32 i = 0; i < PALETTE_COUNT; ++i) {
+            const u32 sx = palette_x + (i % 8u) * 27u;
+            const u32 sy = palette_y + (i / 8u) * 18u;
+            console_gui_fill_rect(sx, sy, 22u, 15u, palette[i]);
             if (i == selected_color) {
-                console_gui_fill_rect(sx - 2u, palette_y - 2u, 26u, 2u, 0x58D8FFu);
-                console_gui_fill_rect(sx - 2u, palette_y + 15u, 26u, 2u, 0x58D8FFu);
+                console_gui_fill_rect(sx - 2u, sy - 2u, 26u, 2u, 0x58D8FFu);
+                console_gui_fill_rect(sx - 2u, sy + 15u, 26u, 2u, 0x58D8FFu);
             }
         }
     }
