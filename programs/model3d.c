@@ -4,8 +4,8 @@
 #define VIEW_H 144
 #define PIXELS (VIEW_W * VIEW_H)
 #define RGB_BYTES (PIXELS * 3)
-#define MAX_VERTICES 8
-#define MAX_EDGES 12
+#define MAX_VERTICES 16
+#define MAX_EDGES 32
 
 typedef struct Mesh {
     int vertex[MAX_VERTICES][3];
@@ -119,7 +119,7 @@ static void create_mesh(ModelState* state,unsigned int kind) {
         set_vertex(state,2,38,-28,32);set_vertex(state,3,-38,-28,32);set_vertex(state,4,0,42,0);
         add_edge(state,0,1);add_edge(state,1,2);add_edge(state,2,3);add_edge(state,3,0);
         add_edge(state,0,4);add_edge(state,1,4);add_edge(state,2,4);add_edge(state,3,4);
-    } else {
+    } else if(kind==2u) {
         state->mesh.vertex_count=6u;
         set_vertex(state,0,0,42,0);set_vertex(state,1,0,-42,0);
         set_vertex(state,2,-38,0,0);set_vertex(state,3,0,0,-38);
@@ -127,6 +127,18 @@ static void create_mesh(ModelState* state,unsigned int kind) {
         add_edge(state,0,2);add_edge(state,0,3);add_edge(state,0,4);add_edge(state,0,5);
         add_edge(state,1,2);add_edge(state,1,3);add_edge(state,1,4);add_edge(state,1,5);
         add_edge(state,2,3);add_edge(state,3,4);add_edge(state,4,5);add_edge(state,5,2);
+    } else {
+        static const int ring_x[8]={0,28,40,28,0,-28,-40,-28};
+        static const int ring_z[8]={40,28,0,-28,-40,-28,0,28};
+        state->mesh.vertex_count=16u;
+        for(unsigned int i=0;i<8u;++i){
+            set_vertex(state,i,ring_x[i],-32,ring_z[i]);
+            set_vertex(state,i+8u,ring_x[i],32,ring_z[i]);
+        }
+        for(unsigned int i=0;i<8u;++i){
+            const unsigned int next=(i+1u)&7u;
+            add_edge(state,i,next);add_edge(state,i+8u,next+8u);add_edge(state,i,i+8u);
+        }
     }
 }
 static void reset_view(ModelState* state) {
@@ -239,7 +251,7 @@ static void render(unsigned char* p,const ModelState* state) {
     fill_rect(p,0,0,VIEW_W,16,8,27,46);
     fill_rect(p,0,114,VIEW_W,30,8,23,38);
     draw_text(p,4,5,"KIX MESH STUDIO",112,218,255);
-    draw_text(p,4,19,state->mesh.kind==0u?"CUBE":(state->mesh.kind==1u?"PYRAMID":"OCTAHEDRON"),229,242,255);
+    draw_text(p,4,19,state->mesh.kind==0u?"CUBE":(state->mesh.kind==1u?"PYRAMID":(state->mesh.kind==2u?"OCTAHEDRON":"CYLINDER")),229,242,255);
     draw_text(p,54,19,"V",145,190,219);draw_number(p,59,19,state->mesh.vertex_count,145,190,219);
     draw_text(p,76,19,"SEL",145,190,219);draw_number(p,91,19,state->mesh.selected,255,226,92);
     draw_text(p,109,19,state->mesh.axis==0u?"X":(state->mesh.axis==1u?"Y":"Z"),255,226,92);
@@ -251,7 +263,7 @@ static void render(unsigned char* p,const ModelState* state) {
         put_pixel(p,79,65,255,255,255);put_pixel(p,80,65,255,255,255);
         put_pixel(p,79,66,255,255,255);put_pixel(p,80,66,255,255,255);
     } else {
-        draw_text(p,4,118,"1 CUBE 2 PYRA 3 OCTA",176,212,234);
+        draw_text(p,4,118,"1 CUBE 2 PYRA 3 OCTA 4 CYL",176,212,234);
         draw_text(p,4,125,"ARROWS ROTATE Q E ROLL",176,212,234);
         draw_text(p,4,132,"TAB VERT A D MOVE X Y Z",176,212,234);
         draw_text(p,4,139,state->paint_mode?"PAINT ON [ ] COLOR MOUSE DRAW":"P RUN S SAVE W WIREF +/- ZOOM",176,212,234);
@@ -377,6 +389,7 @@ static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* d
     else if(key=='1')create_mesh(state,0u);
     else if(key=='2')create_mesh(state,1u);
     else if(key=='3')create_mesh(state,2u);
+    else if(key=='4')create_mesh(state,3u);
     else if(key==9)state->mesh.selected=(state->mesh.selected+1u)%state->mesh.vertex_count;
     else if(key=='x'||key=='X')state->mesh.axis=0u;
     else if(key=='y'||key=='Y')state->mesh.axis=1u;
