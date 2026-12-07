@@ -195,15 +195,29 @@ void draw_background(){
  const u32 start_y=gui_clip_active?gui_clip_top:0u;
  const u32 end_x=gui_clip_active?gui_clip_right:framebuffer_width;
  const u32 end_y=gui_clip_active?gui_clip_bottom:framebuffer_height;
+ const bool image_background=wallpaper_image_active&&wallpaper_width&&wallpaper_height&&framebuffer_width&&framebuffer_height;
  for(u32 y=start_y;y<end_y;++y){
   const u32 vertical=(y*255u)/(framebuffer_height?framebuffer_height:1u);
+  u32 image_row_offset=0u;
+  u32 image_x=0u,image_x_remainder=0u;
+  if(image_background){
+   u32 image_y=(y*wallpaper_height)/framebuffer_height;
+   if(image_y>=wallpaper_height)image_y=wallpaper_height-1u;
+   image_row_offset=image_y*wallpaper_width*3u;
+   const u32 scaled_x=start_x*wallpaper_width;
+   image_x=scaled_x/framebuffer_width;
+   image_x_remainder=scaled_x%framebuffer_width;
+  }
   for(u32 x=start_x;x<end_x;++x){
-   if(wallpaper_image_active&&wallpaper_width&&wallpaper_height){
-    const u32 sx=(x*wallpaper_width)/(framebuffer_width?framebuffer_width:1u);
-    const u32 sy=(y*wallpaper_height)/(framebuffer_height?framebuffer_height:1u);
-    const u32 offset=((sy<wallpaper_height?sy:wallpaper_height-1u)*wallpaper_width+
-        (sx<wallpaper_width?sx:wallpaper_width-1u))*3u;
+   if(image_background){
+    const u32 sx=image_x<wallpaper_width?image_x:wallpaper_width-1u;
+    const u32 offset=image_row_offset+sx*3u;
     put_pixel(x,y,pack_rgb(wallpaper_pixels[offset],wallpaper_pixels[offset+1u],wallpaper_pixels[offset+2u]));
+    image_x_remainder+=wallpaper_width;
+    while(image_x_remainder>=framebuffer_width){
+     image_x_remainder-=framebuffer_width;
+     ++image_x;
+    }
     continue;
    }
    const u32 center_distance=(x>framebuffer_width/2u?x-framebuffer_width/2u:framebuffer_width/2u-x);
