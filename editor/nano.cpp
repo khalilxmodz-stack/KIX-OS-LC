@@ -20,6 +20,7 @@ namespace {
     bool search_mode = false;
     char search_query[48];
     u32 search_length = 0;
+    bool search_has_run = false;
     bool gui_quit_pending = false;
     bool gui_draw_valid = false;
     bool gui_layout_dirty = false;
@@ -186,6 +187,14 @@ namespace {
         return true;
     }
 
+    bool search_highlight_at(u32 position) {
+        if (!search_length) return false;
+        const u32 first = position + 1u >= search_length ? position + 1u - search_length : 0u;
+        for (u32 start = first; start <= position; ++start)
+            if (search_match_at(start) && position < start + search_length) return true;
+        return false;
+    }
+
     void update_search_status() {
         u32 i = 0;
         const char prefix[] = "Find: ";
@@ -203,13 +212,14 @@ namespace {
             set_status("Search text is empty or not present.");
             return;
         }
-        u32 begin = cursor < document_length ? cursor + 1u : 0u;
+        u32 begin = search_has_run && cursor < document_length ? cursor + 1u : 0u;
         for (u32 pass = 0; pass < 2u; ++pass) {
             const u32 first = pass == 0u ? begin : 0u;
             const u32 last = pass == 0u ? document_length - search_length : begin;
             for (u32 i = first; i <= last; ++i) {
                 if (search_match_at(i)) {
                     cursor = i;
+                    search_has_run = true;
                     search_mode = false;
                     gui_layout_dirty = true;
                     set_status("Search match found. Ctrl+F finds the next match.");
@@ -494,6 +504,7 @@ bool editor_gui_open(const char* filename) {
     gui_drawn_modified = false;
     search_mode = false;
     search_length = 0;
+    search_has_run = false;
     search_query[0] = '\0';
     gui_active = true;
     return true;
@@ -525,7 +536,7 @@ namespace {
         }
         u32 column = 0;
         while (index < document_length && document[index] != '\n' && column < columns) {
-            const u32 colour = search_match_at(index) ? 0xFFE18Au : assembly_token_color(index);
+            const u32 colour = search_highlight_at(index) ? 0xFFE18Au : assembly_token_color(index);
             console_gui_draw_char(x + text_offset + column * 8u, line_y,
                 document[index], colour);
             ++index;
@@ -537,8 +548,8 @@ namespace {
         const u32 footer_y = y + height - 27u;
         console_gui_fill_rect(x, footer_y, width, 27u, 0x143A57u);
         console_gui_draw_text(x + 6u, footer_y + 3u,
-            assembly_mode ? "Ctrl-S Save  Ctrl-Q Close  | GNU AS Intel | Line numbers" :
-                "Ctrl-S Save  Ctrl-Q Close  Tab=4 Spaces", 0xB9E5FFu);
+            assembly_mode ? "Ctrl-S Save  Ctrl-Q Close  Ctrl-F Find  | GNU AS Intel" :
+                "Ctrl-S Save  Ctrl-Q Close  Ctrl-F Find  Tab=4 Spaces", 0xB9E5FFu);
         console_gui_fill_rect(x, y + height - 13u, width, 13u, 0x07111Du);
         console_gui_draw_text(x + 6u, y + height - 11u,
             status_message[0] ? status_message : (modified ? "Modified" : "Ready"),
@@ -683,12 +694,14 @@ void editor_gui_key(int key) {
             set_status("Search cancelled.");
         } else if (key == '\b') {
             if (search_length) search_query[--search_length] = '\0';
+            search_has_run = false;
             update_search_status();
         } else if (key == '\n') {
             search_next();
         } else if (key >= 32 && key <= 126 && search_length + 1u < sizeof(search_query)) {
             search_query[search_length++] = (char)key;
             search_query[search_length] = '\0';
+            search_has_run = false;
             update_search_status();
         }
         return;
