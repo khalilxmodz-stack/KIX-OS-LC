@@ -283,7 +283,7 @@ type_command("ls")
 if not wait_for("ART.PNG", 6):
     raise SystemExit("QEMU Paint test: ART.PNG is missing from FAT32 after saving\\n" + log_text()[-7000:])
 type_command("png ART.PNG")
-if not wait_for("PNG decoded.", 8):
+if not wait_for("KIXPNG_LOAD_PASS", 8):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the system image viewer\\n" + log_text()[-7000:])
 type_command("close")
 

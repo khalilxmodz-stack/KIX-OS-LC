@@ -578,6 +578,7 @@ bool load_file(const char* path) {
     loaded = true;
     zoom_percent = 100u;
     set_status("PNG decoded. Use + / - to zoom; B returns to file list.");
+    console_write_line("KIXPNG_LOAD_PASS");
     return true;
 }
 
