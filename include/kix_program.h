@@ -22,6 +22,8 @@ typedef struct KixProgramAPI {
     int (*gui_poll_key)(unsigned int window);
     /* Reads a bounded FAT32 file through the kernel, without exposing kernel pointers. */
     int (*file_read)(const char* path, unsigned char* output, unsigned int capacity, unsigned int* bytes_read);
+    /* Writes bounded root-level .KXM model files only (maximum 8 KiB). */
+    int (*file_write)(const char* path, const unsigned char* data, unsigned int length);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u

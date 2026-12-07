@@ -519,3 +519,8 @@ Both `basic DEMO.BAS` and `run DEMO.BAS` start the numbered BASIC interpreter. `
 ### Desktop backgrounds
 
 The wallpaper picker now contains 12 procedural themes — Classic Blue, Starfield, Sunset Mountains, Forest, Cyber Grid, Deep Ocean, Aurora, Desert Dunes, Graphite, Matrix Green, Ember Glow and Arctic Ice — plus the four bundled KIX PNG wallpapers. Rendering is integer-based and CPU-only; no network downloads or extra graphics dependencies are required.
+
+
+## KIX Mesh Studio — first 3D model editor
+
+Run `mesh` or `run MODEL3D.KX` to launch the Ring 3 model editor. It provides cube, pyramid and octahedron primitives, a live 3D wireframe preview, rotation on all three axes, zoom, vertex selection and per-axis vertex movement. Press `S` to export a text `.KXM` mesh as `MODEL.KXM`. The renderer is a compact CPU software renderer at 160×144; this is an initial lightweight modeling tool, not a full Blender replacement, sculpting suite or GPU-accelerated editor. The kernel export call accepts only root-level `.KXM` filenames and payloads up to 8 KiB.

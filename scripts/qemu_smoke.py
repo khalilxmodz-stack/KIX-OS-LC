@@ -215,6 +215,25 @@ if not wait_for("No application windows are open.", 5):
 type_command("ls")
 if not wait_for("GAMEBOY.GB", 5):
     raise SystemExit("QEMU Game Boy test: GAMEBOY.GB is missing from the mounted FAT32 root\\n" + log_text()[-7000:])
+prompt_before_mesh = count_marker("KIX:/>")
+type_command("run model3d.kx")
+if not wait_for("KIXMESH_FRAME_PASS", 8):
+    raise SystemExit("QEMU mesh test: model editor did not present a frame\\n" + log_text()[-7000:])
+send_key("s")
+if not wait_for("KIXMESH_SAVE_PASS", 8):
+    raise SystemExit("QEMU mesh test: model export failed\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXMESH_DONE", 8):
+    raise SystemExit("QEMU mesh test: Escape did not close the editor\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", prompt_before_mesh, 6):
+    raise SystemExit("QEMU mesh test: shell did not resume after closing the editor\\n" + log_text()[-7000:])
+type_command("ls")
+if not wait_for("MODEL.KXM", 5):
+    raise SystemExit("QEMU mesh test: MODEL.KXM export is missing\\n" + log_text()[-7000:])
+type_command("rm MODEL.KXM")
+if not wait_for("Removed.", 5):
+    raise SystemExit("QEMU mesh test: exported model could not be removed\\n" + log_text()[-7000:])
+
 prompt_before_gb = count_marker("KIX:/>")
 type_command("run kixboy.kx")
 if not wait_for("KIXBOY: loaded GAMEBOY.GB", 8):
