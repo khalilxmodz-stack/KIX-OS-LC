@@ -100,26 +100,28 @@ u32 read_pixel(u32 x,u32 y){
  if(framebuffer_bpp==24u)return (u32)pixel[0]|((u32)pixel[1]<<8)|((u32)pixel[2]<<16);
  return *((volatile u32*)pixel);
 }
-u32 mouse_underlay[35];
+u32 mouse_underlay[117];
 bool mouse_pointer_drawn=false;
 void mouse_pointer_restore(){
  if(!framebuffer_active||!mouse_pointer_drawn)return;
- for(u32 row=0;row<7u;++row)for(u32 col=0;col<5u;++col)
-  put_pixel(mouse_x+col,mouse_y+row,mouse_underlay[row*5u+col]);
- mouse_pointer_drawn=false;
- if(!gui_clip_active)flush_rect(mouse_x,mouse_y,5u,7u);
+ for(u32 row=0;row<13u;++row)for(u32 col=0;col<9u;++col)
+  put_pixel(mouse_x+col,mouse_y+row,mouse_underlay[row*9u+col]);
+ mouse_pointer_drawn=false;if(!gui_clip_active)flush_rect(mouse_x,mouse_y,9u,13u);
 }
 void mouse_pointer_draw(){
  if(!framebuffer_active||mouse_pointer_drawn)return;
- static const u8 shape[7]={0x01u,0x03u,0x07u,0x0Fu,0x1Fu,0x07u,0x06u};
- for(u32 row=0;row<7u;++row)for(u32 col=0;col<5u;++col){
-  const u32 x=mouse_x+col,y=mouse_y+row;
-  mouse_underlay[row*5u+col]=read_pixel(x,y);
-  if(x<framebuffer_width&&y<framebuffer_height&&(shape[row]&(1u<<col)))
-   put_pixel(x,y,pack_rgb(225u,248u,255u));
+ static const u16 shape[13]={0x001u,0x003u,0x007u,0x00Fu,0x01Fu,0x03Fu,0x07Fu,0x03Fu,0x01Fu,0x00Fu,0x01Bu,0x031u,0x060u};
+ for(u32 row=0;row<13u;++row)for(u32 col=0;col<9u;++col){
+  const u32 x=mouse_x+col,y=mouse_y+row;const bool active=(shape[row]&(1u<<col))!=0;
+  mouse_underlay[row*9u+col]=read_pixel(x,y);
+  if(x<framebuffer_width&&y<framebuffer_height&&active){
+   const bool inner=col>0u&&col<8u&&row>0u&&row<12u&&
+    (shape[row]&(1u<<(col-1u)))&&(shape[row]&(1u<<(col+1u)))&&
+    (shape[row-1u]&(1u<<col))&&(shape[row+1u]&(1u<<col));
+   put_pixel(x,y,pack_rgb(inner?235u:5u,inner?248u:17u,inner?255u:29u));
+  }
  }
- mouse_pointer_drawn=true;
- if(!gui_clip_active)flush_rect(mouse_x,mouse_y,5u,7u);
+ mouse_pointer_drawn=true;if(!gui_clip_active)flush_rect(mouse_x,mouse_y,9u,13u);
 }
 void blend_pixel(u32 x,u32 y,u8 r,u8 g,u8 b,u8 alpha){
  if(!framebuffer_active||x>=framebuffer_width||y>=framebuffer_height)return;
@@ -510,6 +512,8 @@ void console_fill_row(u32 row,char value){
 void console_mouse_update(i32 dx,i32 dy,u8 buttons){
  if(!framebuffer_active)return;
  mouse_pointer_restore();
+ if(dx>48)dx=48;if(dx< -48)dx=-48;if(dy>48)dy=48;if(dy< -48)dy=-48;
+ if(dx>4||dx< -4)dx+=dx/3;if(dy>4||dy< -4)dy+=dy/3;
  i32 next_x=(i32)mouse_x+dx,next_y=(i32)mouse_y+dy;
  if(next_x<0)next_x=0;if(next_y<0)next_y=0;
  if(next_x>=(i32)framebuffer_width)next_x=(i32)framebuffer_width-1;
