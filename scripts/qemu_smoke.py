@@ -251,6 +251,11 @@ if (not wait_for("KIXBOY_ROM_PASS", 8) or
         not wait_for("KIXBOY_FRAME_PASS", 8) or
         not wait_for("KIXBOY_PIXEL_PASS", 8)):
     raise SystemExit("QEMU Game Boy test: selected ROM produced a blank/uniform frame\\n" + log_text()[-7000:])
+if not wait_for("KIXBOY_KIXDASH_READY_PASS", 8):
+    raise SystemExit("QEMU Game Boy test: bundled KIX DASH homebrew did not initialize\\n" + log_text()[-7000:])
+send_key("right")
+if not wait_for("KIXBOY_KIXDASH_MOVE_PASS", 12):
+    raise SystemExit("QEMU Game Boy test: D-pad input did not move the KIX DASH player\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXBOY_DONE", 8):
     raise SystemExit("QEMU Game Boy test: Escape did not close the emulator window\\n" + log_text()[-7000:])

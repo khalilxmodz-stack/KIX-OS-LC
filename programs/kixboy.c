@@ -513,6 +513,7 @@ static void input_key(GameBoy* g,int key) {
 void _start(const KixProgramAPI* api) {
     GameBoy* gb;
     unsigned int window,frame;
+    int game_ready_reported=0,game_move_reported=0,game_win_reported=0;
     if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||
        !api->gui_poll_key||!api->sleep) return;
     gb=(GameBoy*)api->alloc(sizeof(GameBoy));
@@ -573,9 +574,23 @@ void _start(const KixProgramAPI* api) {
         render_ppu(gb);
         if(api->gui_blit(window,gb->pixels,GB_WIDTH,GB_HEIGHT)!=0) break;
         if(frame==0u) {
-            api->puts("KIXBOY_FRAME_PASS\n");
+            api->puts("KIXBOY_FRAME_PASS\\n");
             api->puts(frame_has_pixel_variation(gb) ?
-                "KIXBOY_PIXEL_PASS\n" : "KIXBOY_PIXEL_BLANK\n");
+                "KIXBOY_PIXEL_PASS\\n" : "KIXBOY_PIXEL_BLANK\\n");
+        }
+        if(text_equal((const char*)&gb->rom[0x134u],"KIXDASH")) {
+            if(!game_ready_reported&&read8(gb,0xC000u)==1u&&read8(gb,0xC001u)==0u) {
+                game_ready_reported=1;
+                api->puts("KIXBOY_KIXDASH_READY_PASS\\n");
+            }
+            if(!game_move_reported&&read8(gb,0xC000u)>1u) {
+                game_move_reported=1;
+                api->puts("KIXBOY_KIXDASH_MOVE_PASS\\n");
+            }
+            if(!game_win_reported&&read8(gb,0xC001u)==1u) {
+                game_win_reported=1;
+                api->puts("KIXBOY_KIXDASH_WIN_PASS\\n");
+            }
         }
         api->sleep(1u);
     }
