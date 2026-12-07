@@ -1095,8 +1095,10 @@ bool window_handle_key(int key) {
     Window& window = windows[(u32)focused_window];
 
     if (key == 27) {
-        if (window.application == APP_USER)
+        if (window.application == APP_USER) {
             (void)window_user_push_key(window.user_owner, key);
+            return true;
+        }
         focused_window = -1;
         redraw_window_region(window);
         return true;
