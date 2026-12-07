@@ -34,6 +34,11 @@ const u32 USER_SURFACE_WIDTH = 160u;
 const u32 USER_SURFACE_HEIGHT = 144u;
 const u32 USER_SURFACE_BYTES = USER_SURFACE_WIDTH * USER_SURFACE_HEIGHT * 3u;
 const u32 APP_LAUNCHER_COUNT = 11u;
+const u32 FILE_CLIPBOARD_MAX = 65536u;
+u8 file_clipboard[FILE_CLIPBOARD_MAX + 1u];
+u32 file_clipboard_size = 0u;
+bool file_clipboard_valid = false, file_clipboard_cut = false;
+char file_clipboard_source[160] = "";
 
 struct Window {
     bool used;
@@ -297,6 +302,15 @@ void calculate(Window& window) {
     append_text(window.result, sizeof(window.result), number);
 }
 
+bool make_file_path(const char* directory,const char* name,char* output,u32 capacity){
+    if(!directory||!name||!output||!capacity)return false;
+    u32 n=0;while(directory[n]&&n+1u<capacity){output[n]=directory[n];++n;}
+    if(directory[n])return false;
+    if(n&&output[n-1u]!='/'){if(n+1u>=capacity)return false;output[n++]='/';}
+    for(u32 i=0;name[i];++i){if(n+1u>=capacity)return false;output[n++]=name[i];}
+    output[n]='\0';return true;
+}
+
 void refresh_files(Window& window) {
     window.entry_count = filesystem_list_entries(window.entries, FILE_LIMIT);
     if (window.selected >= window.entry_count) {
@@ -370,6 +384,20 @@ void handle_file_prompt(Window& window, int key) {
             window.prompt[--window.prompt_length] = '\0';
         }
     } else if (key == '\n') {
+        if(window.prompt_mode==4u||window.prompt_mode==5u){
+            if(!file_clipboard_valid||!window.prompt_length){copy_text(window.status,sizeof(window.status),"Clipboard empty or target name missing.");window.prompt_mode=0;return;}
+            char target[160];
+            if(!make_file_path(filesystem_current_path(),window.prompt,target,sizeof(target))||filesystem_file_exists(target)){
+                copy_text(window.status,sizeof(window.status),"Paste failed: invalid name or target exists.");window.prompt_mode=0;return;
+            }
+            if(!filesystem_write_file(target,(const char*)file_clipboard,file_clipboard_size)){
+                copy_text(window.status,sizeof(window.status),"Paste failed: disk write error.");window.prompt_mode=0;return;
+            }
+            bool moved=true;
+            if(window.prompt_mode==5u)moved=filesystem_remove(file_clipboard_source);
+            copy_text(window.status,sizeof(window.status),window.prompt_mode==5u?(moved?"File moved.":"Copied, but source remains."): "File copied.");
+            window.prompt_mode=0;window.prompt_length=0;window.prompt[0]='\0';refresh_files(window);return;
+        }
         if (window.prompt_mode == 2u) {
             console_write_line("File Manager: folder creation requested.");
         }
@@ -816,12 +844,16 @@ void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height
         draw_text(x + 5u, y + height - 68u, "DELETE:", 0xFFD27Au);
         draw_text(x + 68u, y + height - 68u, window.pending_name, 0xF0F8FFu);
         draw_text(x + 180u, y + height - 68u, "Y / N", 0xFFD27Au);
+    } else if (window.prompt_mode == 4u || window.prompt_mode == 5u) {
+        console_gui_fill_rect(x, y + height - 72u, width - 4u, 19u, 0x173A57u);
+        draw_text(x + 5u, y + height - 68u, window.prompt_mode == 4u ? "COPY AS:" : "MOVE AS:", 0x77D4FFu);
+        draw_text(x + 84u, y + height - 68u, window.prompt, 0xF0F8FFu);
     } else if (window.gameboy_pick) {
         draw_text(x, y + height - 25u,
             "Select a .GB ROM  /  Enter Play  /  Esc Cancel  /  .GBA is not supported", 0x8CB8D4u);
     } else {
         draw_text(x, y + height - 25u,
-            "N New  M Folder  D Delete  Enter Open  Backspace Up  R Refresh", 0x8CB8D4u);
+            "N New  M Folder  C Copy  X Cut  V Paste  D Delete  Enter Open", 0x8CB8D4u);
     }
 }
 
@@ -1620,6 +1652,21 @@ bool window_handle_key(int key) {
             begin_file_prompt(window, 3u);
             copy_text(window.pending_name, sizeof(window.pending_name),
                 window.entries[window.selected].name);
+        } else if ((key == 'c' || key == 'C' || key == 'x' || key == 'X') &&
+                   window.selected < window.entry_count && !window.entries[window.selected].is_directory) {
+            const FilesystemEntry& selected=window.entries[window.selected];
+            u32 size=0;char source[160];u32 bytes=0;
+            if(!filesystem_file_size(selected.name,&size)||size>FILE_CLIPBOARD_MAX||
+               !make_file_path(filesystem_current_path(),selected.name,source,sizeof(source))||
+               !filesystem_read_file(selected.name,(char*)file_clipboard,FILE_CLIPBOARD_MAX+1u,&bytes)||bytes!=size){
+                copy_text(window.status,sizeof(window.status),"Copy failed: file too large or unreadable.");
+            }else{
+                file_clipboard_size=size;file_clipboard_valid=true;file_clipboard_cut=(key=='x'||key=='X');
+                copy_text(file_clipboard_source,sizeof(file_clipboard_source),source);
+                copy_text(window.status,sizeof(window.status),file_clipboard_cut?"File cut; choose destination and press V.":"File copied; choose destination and press V.");
+            }
+        } else if ((key == 'v' || key == 'V') && file_clipboard_valid) {
+            begin_file_prompt(window,file_clipboard_cut?5u:4u);
         } else if (key == 'r' || key == 'R') {
             refresh_files(window);
             window.status[0] = '\0';
