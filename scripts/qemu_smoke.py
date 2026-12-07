@@ -274,7 +274,12 @@ if not wait_for("KIXPAINT_TEXT_TOOL_PASS", 6):
     raise SystemExit("QEMU Paint test: text tool did not activate\\n" + log_text()[-7000:])
 send_key("h")
 send_key("i")
-send_key("ctrl-s")
+if not wait_for("KIXPAINT_TEXT_INPUT_PASS", 6):
+    raise SystemExit("QEMU Paint test: text characters were not added\\n" + log_text()[-7000:])
+send_key("tab")
+if not wait_for("KIXPAINT_TEXT_EXIT_PASS", 6):
+    raise SystemExit("QEMU Paint test: Tab did not leave the text tool\\n" + log_text()[-7000:])
+send_key("s")
 if not wait_for("KIXPAINT_PNG_SAVE_PASS", 8):
     raise SystemExit("QEMU Paint test: RGBA PNG export failed\\n" + log_text()[-7000:])
 send_key("esc")

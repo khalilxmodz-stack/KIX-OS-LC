@@ -452,6 +452,13 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
 bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     if (!active) return false;
     bool handled = true;
+    if(tool==10u&&key==9){
+        tool=0u;
+        set_status("Text complete. S saves PNG; choose M to type again.");
+        console_write_line("KIXPAINT_TEXT_EXIT_PASS");
+        paint_app_draw(x,y,width,height);
+        return true;
+    }
     if(tool==10u&&key>=32&&key<=126){
         save_undo_snapshot();const u32 glyph=(u32)(u8)key,rgb=palette[selected_color];
         for(u32 row=0;row<8u;++row)for(u32 col=0;col<8u;++col){
@@ -462,7 +469,8 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
         }
         text_cursor_x+=8u;if(text_cursor_x+8u>=CANVAS_WIDTH){text_cursor_x=0u;text_cursor_y+=10u;}
         if(text_cursor_y+8u>=CANVAS_HEIGHT)text_cursor_y=0u;
-        set_status("Text added. Choose a palette color to leave Text mode.");blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);paint_app_draw(x,y,width,height);return true;
+        set_status("Text added. Press Tab or click a palette color to finish.");
+        console_write_line("KIXPAINT_TEXT_INPUT_PASS");blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);paint_app_draw(x,y,width,height);return true;
     }
     if(tool==10u&&(key==10||key==13)){text_cursor_x=0u;text_cursor_y+=10u;if(text_cursor_y+8u>=CANVAS_HEIGHT)text_cursor_y=0u;return true;}
     if (key == 19 || key == 's' || key == 'S') {

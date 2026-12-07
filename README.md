@@ -529,6 +529,6 @@ Run `mesh` or `run MODEL3D.KX` to launch the Ring 3 model editor. It provides cu
 ## Studio and emulator notes
 
 - **Mesh Studio:** press `P` to run the model preview. Move the free camera with `W/A/S/D`, raise or lower it with `Q/E`, and look around with the arrow keys. Press `P` to return to editing; `Esc` closes the studio.
-- **Paint Studio:** `Ctrl+S` exports `ART.PNG`. Press `A` to toggle a transparent canvas (shown with a checkerboard), and `M` to place text; click the canvas and type. A palette click returns to the brush.
+- **Paint Studio:** `Ctrl+S` exports `ART.PNG`. Press `A` to toggle a transparent canvas (shown with a checkerboard), and `M` to place text; click the canvas and type. Press `Tab` or click a palette color to finish text entry.
 - **Display modes:** the bootloader requests 1280×720, with 1024×768 and 800×600 fallback modes when available. Actual resolution depends on firmware and display support.
 - **KixBoy ROM selection:** run `gameboy` to open the File Manager picker, choose a `.GB` cartridge, then press Enter. The bundled `GAMEBOY.GB` is **KIX DASH**, an original playable homebrew made for this project (D-pad Left/Right moves the runner toward the goal). You can also launch a known filename with `gameboy NAME.GB`. The current core emulates classic monochrome Game Boy cartridges (ROM-only/MBC1, up to 512 KiB); it does **not** run Game Boy Advance `.GBA` ROMs. GBA requires a separate ARM7TDMI-based emulator.
