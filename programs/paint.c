@@ -8,7 +8,7 @@
 #define RAW_BYTES (CH*(1u+CW*3u))
 #define PNG_BYTES 33000u
 static unsigned char* frame;
-static unsigned char canvas[CP*3u],undo_canvas[CP*3u],raw[RAW_BYTES],png[PNG_BYTES],visited[CP];
+static unsigned char canvas[CP*3u],undo_canvas[CP*3u],raw[RAW_BYTES],png[PNG_BYTES],zdata[RAW_BYTES+32u],visited[CP];
 static const unsigned char colors[8][3]={{15,20,30},{255,255,255},{40,170,245},{40,210,150},{245,190,55},{235,80,100},{180,120,245},{35,35,40}};
 static unsigned int color_index=2,tool=0;
 static int drawing=0,dirty=1,undo_valid=0,changed=0;
@@ -27,12 +27,14 @@ static void chunk(unsigned int* at,const char* type,const unsigned char* data,un
 }
 static int save_png(const KixProgramAPI* api){
  for(unsigned int y=0;y<CH;++y){unsigned int out=y*(CW*3u+1u);raw[out++]=0u;for(unsigned int x=0;x<CW*3u;++x)raw[out++]=canvas[y*CW*3u+x];}
- unsigned int z=0;zdata[z++]=0x78u;png[z++]=0x01u;
+ unsigned int z=0;zdata[z++]=0x78u;zdata[z++]=0x01u;
  unsigned int pos=0;
- while(pos<RAW_BYTES){unsigned int n=RAW_BYTES-pos;if(n>65535u)n=65535u;
-  png[z++]=(pos+n==RAW_BYTES)?1u:0u;png[z++]=(unsigned char)n;png[z++]=(unsigned char)(n>>8);
-  unsigned int inv=(~n)&0xFFFFu;png[z++]=(unsigned char)inv;png[z++]=(unsigned char)(inv>>8);
-  for(unsigned int i=0;i<n;++i)png[z++]=raw[pos+i];pos+=n;
+ while(pos<RAW_BYTES){
+  unsigned int n=RAW_BYTES-pos;if(n>65535u)n=65535u;
+  zdata[z++]=(pos+n==RAW_BYTES)?1u:0u;zdata[z++]=(unsigned char)n;zdata[z++]=(unsigned char)(n>>8);
+  unsigned int inv=(~n)&0xFFFFu;zdata[z++]=(unsigned char)inv;zdata[z++]=(unsigned char)(inv>>8);
+  for(unsigned int i=0;i<n;++i){zdata[z++]=raw[pos+i];}
+  pos+=n;
  }
  unsigned int a=1u,b=0u;for(unsigned int i=0;i<RAW_BYTES;++i){a=(a+raw[i])%65521u;b=(b+a)%65521u;}
  be32(zdata+z,(b<<16)|a);z+=4u;
