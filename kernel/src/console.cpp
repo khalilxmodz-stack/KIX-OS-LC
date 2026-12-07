@@ -476,6 +476,7 @@ void console_mouse_update(i32 dx,i32 dy,u8 buttons){
  mouse_x=(u32)next_x;mouse_y=(u32)next_y;
  const bool window_consumed=window_mouse_update(mouse_x,mouse_y,dx,dy,buttons);
  if(window_consumed){previous_mouse_buttons=buttons;mouse_pointer_draw();return;}
+ if(window_taskbar_mouse_update(mouse_x,mouse_y,buttons)){previous_mouse_buttons=buttons;mouse_pointer_draw();return;}
  const bool pressed=(buttons&1u)!=0;
  const bool just_pressed=pressed&&((previous_mouse_buttons&1u)==0);
  const u32 taskbar_top=framebuffer_height>TASKBAR_HEIGHT?framebuffer_height-TASKBAR_HEIGHT:0u;
@@ -528,6 +529,7 @@ void console_gui_draw_taskbar(){
  fill_rect(84u,y+5u,116u,24u,pack_rgb(terminal_visible?31u:20u,terminal_visible?111u:58u,terminal_visible?150u:82u));
  draw_text(99u,y+12u,"Terminal",pack_rgb(245u,250u,255u));
  draw_text( framebuffer_width>240u?framebuffer_width-136u:8u,y+12u,"KIX OS  |  32-bit",pack_rgb(130u,176u,207u));
+ window_taskbar_draw();
  flush_if_unclipped(0u,y,framebuffer_width,TASKBAR_HEIGHT);
 }
 void console_gui_terminal_set_visible(bool visible){

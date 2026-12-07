@@ -26,16 +26,26 @@ const u32 APP_ASM = WINDOW_APP_ASSEMBLY_STUDIO;
 const u32 APP_WALLPAPER = WINDOW_APP_WALLPAPER_SETTINGS;
 const u32 APP_USER = WINDOW_APP_USER_PROCESS;
 const u32 APP_HTML = WINDOW_APP_HTML_VIEWER;
+const u32 APP_GAMES = WINDOW_APP_GAMES;
+const u32 APP_PACMAN = WINDOW_APP_PACMAN;
+const u32 APP_TETRIS = WINDOW_APP_TETRIS;
 const u32 USER_SURFACE_WIDTH = 160u;
 const u32 USER_SURFACE_HEIGHT = 144u;
 const u32 USER_SURFACE_BYTES = USER_SURFACE_WIDTH * USER_SURFACE_HEIGHT * 3u;
-const u32 APP_LAUNCHER_COUNT = 10u;
+const u32 APP_LAUNCHER_COUNT = 11u;
 
 struct Window {
     bool used;
     u32 application;
     u32 x, y, width, height;
+    bool minimized, maximized;
+    u32 restore_x, restore_y, restore_width, restore_height;
     u32 selected, offset, entry_count;
+    u32 game_score, game_lines, game_rng, game_piece, game_rotation;
+    i32 game_x, game_y, game_ghost_x[2], game_ghost_y[2], game_piece_x, game_piece_y;
+    u8 game_maze[13u * 19u];
+    u8 game_board[20u * 10u];
+    bool game_paused, game_over, game_won;
     char title[48];
     char input[96];
     u32 input_length;
@@ -412,13 +422,9 @@ bool close_window(u32 index) {
     for (u32 i = index; i + 1u < window_count; ++i) windows[i] = windows[i + 1u];
     --window_count;
     windows[window_count] = {};
-    if (!window_count) {
-        focused_window = -1;
-    } else if (focused_window == (i32)index || focused_window >= (i32)window_count) {
-        focused_window = (i32)window_count - 1;
-    } else if (focused_window > (i32)index) {
-        --focused_window;
-    }
+    focused_window = -1;
+    for (i32 v=(i32)window_count-1; v>=0; --v)
+        if (!windows[(u32)v].minimized) { focused_window=v; break; }
     if (dragging_window == (i32)index) dragging_window = -1;
     else if (dragging_window > (i32)index) --dragging_window;
     if (resizing_window == (i32)index) resizing_window = -1;
@@ -444,21 +450,21 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
     static const char* names[APP_LAUNCHER_COUNT] = {
         "Task Manager", "Calculator", "System Monitor", "File Manager",
         "Nano Editor", "Paint Studio", "PNG Image Viewer",
-        "Assembly Studio", "Wallpaper Settings", "HTML Viewer"
+        "Assembly Studio", "Wallpaper Settings", "HTML Viewer", "Games"
     };
     static const char* details[APP_LAUNCHER_COUNT] = {
         "Processes and task control", "Integer and expression calculator",
         "Memory, heap and uptime metrics", "Browse, create and manage files",
         "Edit text documents", "Draw and save BMP artwork",
         "Open and set PNG backgrounds", "Write x86 Assembly source code",
-        "Choose a built-in or PNG background", "Render a local HTML page"
+        "Choose a built-in or PNG background", "Render a local HTML page", "Pac-Man and Tetris GUI games"
     };
     static const u32 icon_colors[APP_LAUNCHER_COUNT] = {
         0x287DADu,0x2E9A78u,0x426CA8u,0xB17A34u,0x557CBAu,
-        0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u
+        0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u,0x2F9E9Au
     };
     static const char* icon_labels[APP_LAUNCHER_COUNT] = {
-        "TM","CAL","SYS","DIR","TXT","ART","PNG","ASM","BG","HTM"
+        "TM","CAL","SYS","DIR","TXT","ART","PNG","ASM","BG","HTM","GAME"
     };
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
     draw_text(x, y + 20u, "Select an application  /  Enter to launch", 0xA9C6DAu);
@@ -491,7 +497,8 @@ WindowApplication launcher_application(u32 selected) {
         case 6: return WINDOW_APP_PNG_VIEWER;
         case 7: return WINDOW_APP_ASSEMBLY_STUDIO;
         case 8: return WINDOW_APP_WALLPAPER_SETTINGS;
-        default: return WINDOW_APP_HTML_VIEWER;
+        case 9: return WINDOW_APP_HTML_VIEWER;
+        default: return WINDOW_APP_GAMES;
     }
 }
 
@@ -717,6 +724,168 @@ void draw_file_manager(const Window& window, u32 x, u32 y, u32 width, u32 height
     }
 }
 
+void init_pacman(Window& w) {
+    static const char* maze[13] = {
+        "###################", "#........#........#", "#.###.##.#.##.###.#",
+        "#o...............o#", "#.###.#.###.#.###.#", "#.....#...#...#...#",
+        "#####.#.#.#.#.#####", "#.....#...#...#...#", "#.###.#.###.#.###.#",
+        "#o...............o#", "#.###.##.#.##.###.#", "#........#........#",
+        "###################"
+    };
+    w.game_score=0; w.game_paused=false; w.game_over=false; w.game_won=false;
+    w.game_lines=3; w.game_rng=0x4B495853u; w.game_x=1; w.game_y=1; w.game_ghost_x[0]=17; w.game_ghost_y[0]=1;
+    w.game_ghost_x[1]=9; w.game_ghost_y[1]=9;
+    for(u32 y=0;y<13u;++y) for(u32 x=0;x<19u;++x) {
+        const char c=maze[y][x];
+        w.game_maze[y*19u+x]=c=='#'?1u:(c=='o'?3u:(c=='.'?2u:0u));
+    }
+    w.game_maze[20]=0u;
+}
+bool pac_open(const Window& w,i32 x,i32 y) {
+    return x>=0&&x<19&&y>=0&&y<13&&w.game_maze[(u32)y*19u+(u32)x]!=1u;
+}
+void pac_reset(Window& w) {
+    w.game_x=1;w.game_y=1;w.game_ghost_x[0]=17;w.game_ghost_y[0]=1;
+    w.game_ghost_x[1]=9;w.game_ghost_y[1]=9;
+}
+void pac_move_ghost(Window& w,u32 ghost) {
+    static const i32 dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
+    const i32 gx=w.game_ghost_x[ghost],gy=w.game_ghost_y[ghost];
+    i32 bx=gx,by=gy,best=0x7FFFFFFF;
+    for(u32 i=0;i<4u;++i) {
+        const i32 nx=gx+dx[i],ny=gy+dy[i];
+        if(!pac_open(w,nx,ny))continue;
+        const i32 d=(nx>w.game_x?nx-w.game_x:w.game_x-nx)+(ny>w.game_y?ny-w.game_y:w.game_y-ny);
+        if(d<best){best=d;bx=nx;by=ny;}
+    }
+    w.game_ghost_x[ghost]=bx;w.game_ghost_y[ghost]=by;
+}
+void pac_key(Window& w,int key) {
+    if(key=='r'||key=='R'){init_pacman(w);return;}
+    if(key=='p'||key=='P'||key=='\n'){w.game_paused=!w.game_paused;return;}
+    if(w.game_paused||w.game_over||w.game_won)return;
+    i32 dx=0,dy=0;
+    if(key==KEY_LEFT)dx=-1;else if(key==KEY_RIGHT)dx=1;else if(key==KEY_UP)dy=-1;else if(key==KEY_DOWN)dy=1;else return;
+    const i32 nx=w.game_x+dx,ny=w.game_y+dy;
+    if(pac_open(w,nx,ny)){
+        w.game_x=nx;w.game_y=ny;const u32 p=(u32)ny*19u+(u32)nx;
+        if(w.game_maze[p]==2u){w.game_score+=10u;w.game_maze[p]=0;}
+        else if(w.game_maze[p]==3u){w.game_score+=50u;w.game_maze[p]=0;}
+    }
+    pac_move_ghost(w,0);pac_move_ghost(w,1);
+    for(u32 i=0;i<2u;++i)if(w.game_x==w.game_ghost_x[i]&&w.game_y==w.game_ghost_y[i]){
+        if(w.game_lines)--w.game_lines;
+        if(!w.game_lines)w.game_over=true;else pac_reset(w);
+        break;
+    }
+    bool dots=false;for(u32 i=0;i<247u;++i)if(w.game_maze[i]==2u||w.game_maze[i]==3u)dots=true;
+    if(!dots)w.game_won=true;
+}
+void draw_pacman(const Window& w,u32 x,u32 y,u32 width,u32 height) {
+    draw_text(x,y,"PAC-MAN  Arrows: move   P: pause   R: restart",0x77D4FFu);
+    draw_text(x,y+18u,"SCORE",0x9BBBD0u);draw_number(x+52u,y+18u,w.game_score,0xF6D85Au);
+    draw_text(x+145u,y+18u,"LIVES",0x9BBBD0u);draw_number(x+200u,y+18u,w.game_lines,0xFF9D9Du);
+    u32 tile=(width-12u)/19u;const u32 byh=(height>70u?(height-70u)/13u:8u);
+    if(tile>byh)tile=byh;if(tile>22u)tile=22u;if(tile<8u)tile=8u;
+    const u32 bw=tile*19u,bh=tile*13u,bx=x+(width>bw?(width-bw)/2u:0u),by=y+44u;
+    console_gui_fill_rect(bx-3u,by-3u,bw+6u,bh+6u,0x060D20u);
+    for(u32 cy=0;cy<13u;++cy)for(u32 cx=0;cx<19u;++cx){
+        const u8 c=w.game_maze[cy*19u+cx];const u32 px=bx+cx*tile,py=by+cy*tile;
+        if(c==1u)console_gui_fill_rect(px,py,tile-1u,tile-1u,0x184A91u);
+        else {console_gui_fill_rect(px,py,tile-1u,tile-1u,0x090F20u);
+            if(c==2u)console_gui_fill_rect(px+tile/2u-2u,py+tile/2u-2u,4u,4u,0xF1E6B7u);
+            if(c==3u)console_gui_fill_rect(px+tile/2u-3u,py+tile/2u-3u,7u,7u,0xF8C8FFu);}
+    }
+    const u32 ps=tile>8u?tile-6u:tile-2u;
+    console_gui_fill_rect(bx+(u32)w.game_x*tile+(tile-ps)/2u,by+(u32)w.game_y*tile+(tile-ps)/2u,ps,ps,0xFFD84Au);
+    for(u32 i=0;i<2u;++i)console_gui_fill_rect(bx+(u32)w.game_ghost_x[i]*tile+3u,by+(u32)w.game_ghost_y[i]*tile+3u,tile-6u,tile-6u,i?0xE56FB0u:0xF16A58u);
+    if(w.game_paused)draw_text(bx,by+bh+8u,"PAUSED - press P to continue",0xFFD27Au);
+    else if(w.game_over)draw_text(bx,by+bh+8u,"GAME OVER - press R",0xFF8585u);
+    else if(w.game_won)draw_text(bx,by+bh+8u,"MAZE CLEARED - press R",0x8BE0A8u);
+}
+static const u8 TETRIS[7][16]={
+ {0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0},{0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0},
+ {0,1,0,0,1,1,1,0,0,0,0,0,0,0,0,0},{0,1,1,0,1,1,0,0,0,0,0,0,0,0,0,0},
+ {1,1,0,0,0,1,1,0,0,0,0,0,0,0,0,0},{1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0},
+ {0,0,1,0,1,1,1,0,0,0,0,0,0,0,0,0}
+};
+bool tet_cell(u32 piece,u32 rot,i32 x,i32 y){
+ for(i32 sy=0;sy<4;++sy)for(i32 sx=0;sx<4;++sx)if(TETRIS[piece%7u][sy*4+sx]){
+  i32 rx=sx,ry=sy;for(u32 r=0;r<(rot&3u);++r){i32 t=rx;rx=3-ry;ry=t;}
+  if(rx==x&&ry==y)return true;
+ }return false;
+}
+bool tet_fits(const Window& w,i32 px,i32 py,u32 piece,u32 rot){
+ for(i32 cy=0;cy<4;++cy)for(i32 cx=0;cx<4;++cx)if(tet_cell(piece,rot,cx,cy)){
+  const i32 xx=px+cx,yy=py+cy;if(xx<0||xx>=10||yy>=20)return false;
+  if(yy>=0&&w.game_board[(u32)yy*10u+(u32)xx])return false;
+ }return true;
+}
+void tet_spawn(Window& w){
+ w.game_rng=w.game_rng*1664525u+1013904223u;w.game_piece=(w.game_rng>>16)%7u;
+ w.game_rotation=0;w.game_piece_x=3;w.game_piece_y=0;
+ if(!tet_fits(w,w.game_piece_x,w.game_piece_y,w.game_piece,w.game_rotation))w.game_over=true;
+}
+void init_tetris(Window& w){
+ for(u32 i=0;i<200u;++i)w.game_board[i]=0;
+ w.game_score=0;w.game_lines=0;w.game_rng=0x4B495853u;w.game_paused=false;w.game_over=false;tet_spawn(w);
+}
+void tet_lock(Window& w){
+ for(i32 y=0;y<4;++y)for(i32 x=0;x<4;++x)if(tet_cell(w.game_piece,w.game_rotation,x,y)){
+  const i32 xx=w.game_piece_x+x,yy=w.game_piece_y+y;
+  if(xx>=0&&xx<10&&yy>=0&&yy<20)w.game_board[(u32)yy*10u+(u32)xx]=(u8)(w.game_piece+1u);
+ }
+ u32 cleared=0;
+ for(i32 y=19;y>=0;--y){bool full=true;for(u32 x=0;x<10u;++x)if(!w.game_board[(u32)y*10u+x])full=false;
+  if(full){++cleared;for(i32 row=y;row>0;--row)for(u32 x=0;x<10u;++x)w.game_board[(u32)row*10u+x]=w.game_board[(u32)(row-1)*10u+x];
+   for(u32 x=0;x<10u;++x)w.game_board[x]=0;++y;}
+ }
+ w.game_lines+=cleared;w.game_score+=cleared==1u?100u:cleared==2u?300u:cleared==3u?500u:cleared>=4u?800u:0u;
+ tet_spawn(w);
+}
+void tet_key(Window& w,int key){
+ if(key=='r'||key=='R'){init_tetris(w);return;}
+ if(key=='p'||key=='P'||key=='\n'){w.game_paused=!w.game_paused;return;}
+ if(w.game_paused||w.game_over)return;
+ if(key==KEY_LEFT&&tet_fits(w,w.game_piece_x-1,w.game_piece_y,w.game_piece,w.game_rotation))--w.game_piece_x;
+ else if(key==KEY_RIGHT&&tet_fits(w,w.game_piece_x+1,w.game_piece_y,w.game_piece,w.game_rotation))++w.game_piece_x;
+ else if(key==KEY_UP){u32 rot=(w.game_rotation+1u)&3u;if(tet_fits(w,w.game_piece_x,w.game_piece_y,w.game_piece,rot))w.game_rotation=rot;}
+ else if(key==' '){while(tet_fits(w,w.game_piece_x,w.game_piece_y+1,w.game_piece,w.game_rotation))++w.game_piece_y;tet_lock(w);return;}
+ else if(key==KEY_DOWN){if(tet_fits(w,w.game_piece_x,w.game_piece_y+1,w.game_piece,w.game_rotation))++w.game_piece_y;else tet_lock(w);return;}
+ else return;
+ if(tet_fits(w,w.game_piece_x,w.game_piece_y+1,w.game_piece,w.game_rotation))++w.game_piece_y;else tet_lock(w);
+}
+void draw_tetris(const Window& w,u32 x,u32 y,u32 width,u32 height){
+ draw_text(x,y,"TETRIS  Left/Right move   Up rotate   Down drop   Space hard drop",0x77D4FFu);
+ u32 tx=width>150u?(width-145u)/10u:12u,ty=height>45u?(height-45u)/20u:12u;
+ u32 tile=tx<ty?tx:ty;if(tile>20u)tile=20u;if(tile<9u)tile=9u;
+ const u32 bw=tile*10u,bh=tile*20u,bx=x+(width>bw+130u?(width-bw-130u)/2u:0u),by=y+24u;
+ console_gui_fill_rect(bx-3u,by-3u,bw+6u,bh+6u,0xC4D3DEu);
+ console_gui_fill_rect(bx,by,bw,bh,0x091321u);
+ static const u32 colors[7]={0x45D9E8u,0xF0D34Eu,0xAE72E8u,0x53CE82u,0xE66A70u,0x5E91E8u,0xE99B4Cu};
+ for(u32 cy=0;cy<20u;++cy)for(u32 cx=0;cx<10u;++cx){u8 c=w.game_board[cy*10u+cx];if(c)console_gui_fill_rect(bx+cx*tile+1u,by+cy*tile+1u,tile-2u,tile-2u,colors[(c-1u)%7u]);}
+ if(!w.game_over&&!w.game_paused)for(i32 cy=0;cy<4;++cy)for(i32 cx=0;cx<4;++cx)if(tet_cell(w.game_piece,w.game_rotation,cx,cy)){
+  i32 px=w.game_piece_x+cx,py=w.game_piece_y+cy;if(px>=0&&px<10&&py>=0&&py<20)
+   console_gui_fill_rect(bx+(u32)px*tile+1u,by+(u32)py*tile+1u,tile-2u,tile-2u,colors[w.game_piece%7u]);
+ }
+ const u32 panel=bx+bw+20u;draw_text(panel,by+6u,"SCORE",0x9BBBD0u);draw_number(panel,by+22u,w.game_score,0xF6D85Au);
+ draw_text(panel,by+58u,"LINES",0x9BBBD0u);draw_number(panel,by+74u,w.game_lines,0x8BE0A8u);
+ draw_text(panel,by+118u,"P: pause",0x77D4FFu);draw_text(panel,by+164u,"R: restart",0x77D4FFu);
+ if(w.game_paused)draw_text(panel,by+210u,"PAUSED",0xFFD27Au);if(w.game_over)draw_text(panel,by+210u,"GAME OVER",0xFF8585u);
+}
+void draw_games_menu(const Window& w,u32 x,u32 y,u32 width,u32 height){
+ draw_text(x,y,"KIX GAMES",0x77D4FFu);draw_text(x,y+24u,"Choose a graphical game",0xA9C6DAu);
+ const u32 cw=width>80u?(width-26u)/2u:width/2u,cy=y+68u,ch=height>120u?height-116u:100u;
+ const u32 left=x+3u,right=left+cw+18u;
+ console_gui_fill_rect(left,cy,cw,ch,w.selected==0u?0x183F5Eu:0x10283Du);
+ console_gui_fill_rect(right,cy,cw,ch,w.selected==1u?0x183F5Eu:0x10283Du);
+ draw_text(left+16u,cy+18u,"PAC-MAN",0xFFD84Au);draw_text(left+16u,cy+48u,"Maze / dots / ghosts",0xC6DCEC);
+ draw_text(left+16u,cy+82u,"1  Play Pac-Man",0x8BE0A8u);
+ draw_text(right+16u,cy+18u,"TETRIS",0x52D6E8u);draw_text(right+16u,cy+48u,"Blocks / rotation / lines",0xC6DCEC);
+ draw_text(right+16u,cy+82u,"2  Play Tetris",0x8BE0A8u);
+ draw_text(x,y+height-24u,"Up/Down select   Enter launch   1/2 quick launch",0x8CB8D4u);
+}
+
 void draw_window(const Window& window, bool focused) {
     const u32 x = window.x;
     const u32 y = window.y;
@@ -734,6 +903,12 @@ void draw_window(const Window& window, bool focused) {
     draw_text(x + 10u, y + 8u, window.title, 0xE5F5FFu);
 
     const u32 close_x = x + width - 25u;
+    const u32 max_x = x + width - 47u;
+    const u32 min_x = x + width - 69u;
+    console_gui_fill_rect(min_x, y + 5u, 16u, 18u, 0x315D7Au);
+    draw_text(min_x + 4u, y + 8u, "_", 0xFFFFFFu);
+    console_gui_fill_rect(max_x, y + 5u, 16u, 18u, 0x287B80u);
+    draw_text(max_x + 4u, y + 8u, "[]", 0xFFFFFFu);
     console_gui_fill_rect(close_x, y + 5u, 18u, 18u, 0xA83D50u);
     draw_text(close_x + 5u, y + 8u, "X", 0xFFFFFFu);
 
@@ -764,6 +939,12 @@ void draw_window(const Window& window, bool focused) {
         draw_wallpaper_settings(window, content_x, content_y, content_width, content_height);
     } else if (window.application == APP_HTML) {
         html_viewer_draw(content_x, content_y, content_width, content_height, window.offset);
+    } else if (window.application == APP_GAMES) {
+        draw_games_menu(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_PACMAN) {
+        draw_pacman(window, content_x, content_y, content_width, content_height);
+    } else if (window.application == APP_TETRIS) {
+        draw_tetris(window, content_x, content_y, content_width, content_height);
     } else if (window.application == APP_USER) {
         console_gui_fill_rect(content_x, content_y, content_width, content_height, 0x050D18u);
         if (window.user_owner && window.user_surface_slot < WINDOW_LIMIT && user_surface_used[window.user_surface_slot]) {
@@ -820,6 +1001,7 @@ void redraw_nano_update(const Window& window) {
 }
 
 void redraw_window_region(const Window& window) {
+    if (window.minimized) return;
     const u32 x = window.x > 3u ? window.x - 3u : 0u;
     const u32 y = window.y > 3u ? window.y - 3u : 0u;
     console_gui_begin_window_update(x, y, window.width + 6u, window.height + 6u);
@@ -830,6 +1012,7 @@ void redraw_window_region(const Window& window) {
 }
 
 bool point_inside(const Window& window, u32 x, u32 y) {
+    if (window.minimized) return false;
     return x >= window.x && y >= window.y &&
         x < window.x + window.width && y < window.y + window.height;
 }
@@ -859,7 +1042,8 @@ bool window_open_app(WindowApplication application, const char* argument) {
 
     const bool requested_editor = application == APP_NANO || application == APP_ASM;
     if (requested_editor || application == APP_PAINT || application == APP_PNG ||
-        application == APP_HTML || application == APP_LAUNCHER || application == APP_WALLPAPER) {
+        application == APP_HTML || application == APP_LAUNCHER || application == APP_WALLPAPER ||
+        application == APP_GAMES) {
         for (u32 i = 0; i < window_count; ++i) {
             const u32 existing = windows[i].application;
             const bool existing_editor = existing == APP_NANO || existing == APP_ASM;
@@ -883,6 +1067,7 @@ bool window_open_app(WindowApplication application, const char* argument) {
             }
             if (!requested_editor && existing == (u32)application) {
                 const Window previous_top = windows[window_count - 1u];
+                windows[i].minimized = false;
                 if (application == APP_PNG) (void)png_viewer_open(argument);
                 if (application == APP_HTML && !html_viewer_open(argument)) return false;
                 if (application == APP_HTML) {
@@ -948,7 +1133,8 @@ bool window_open_app(WindowApplication application, const char* argument) {
     const u32 screen_height = console_gui_screen_height();
     const bool spacious = application == APP_LAUNCHER ||
         application == APP_PAINT || application == APP_PNG || application == APP_ASM ||
-        application == APP_WALLPAPER || application == APP_USER || application == APP_HTML;
+        application == APP_WALLPAPER || application == APP_USER || application == APP_HTML ||
+        application == APP_GAMES || application == APP_PACMAN || application == APP_TETRIS;
     window.width = (screen_width * (spacious ? 82u : 68u)) / 100u;
     window.height = (screen_height * (spacious ? 80u : 66u)) / 100u;
     if (window.width > 860u) window.width = 860u;
@@ -1001,6 +1187,12 @@ bool window_open_app(WindowApplication application, const char* argument) {
     } else if (application == APP_HTML) {
         copy_text(window.title, sizeof(window.title), "HTML Viewer - ");
         append_text(window.title, sizeof(window.title), html_viewer_filename());
+    } else if (application == APP_GAMES) {
+        copy_text(window.title, sizeof(window.title), "Games");
+    } else if (application == APP_PACMAN) {
+        copy_text(window.title, sizeof(window.title), "Pac-Man"); init_pacman(window);
+    } else if (application == APP_TETRIS) {
+        copy_text(window.title, sizeof(window.title), "Tetris"); init_tetris(window);
     } else if (application == APP_USER) {
         copy_text(window.title, sizeof(window.title), argument && *argument ? argument : "Ring 3 Application");
     }
@@ -1017,7 +1209,7 @@ void window_render_all() {
     const u32 height = console_gui_screen_height();
     console_gui_begin_window_update(0u, 0u, width, height);
     for (u32 i = 0; i < window_count; ++i) {
-        draw_window(windows[i], focused_window == (i32)i);
+        if (!windows[i].minimized) draw_window(windows[i], focused_window == (i32)i);
     }
     console_gui_draw_taskbar();
     console_gui_end_window_update();
@@ -1029,6 +1221,7 @@ void window_render_region(u32 x, u32 y, u32 width, u32 height) {
     const u32 bottom = y + height;
     for (u32 i = 0; i < window_count; ++i) {
         const Window& window = windows[i];
+        if (window.minimized) continue;
         const u32 left_edge = window.x > 3u ? window.x - 3u : 0u;
         const u32 top_edge = window.y > 3u ? window.y - 3u : 0u;
         const u32 right_edge = window.x + window.width + 3u;
@@ -1046,6 +1239,7 @@ bool window_region_covered(u32 x, u32 y, u32 width, u32 height) {
     const u32 bottom = y + height;
     for (u32 i = 0; i < window_count; ++i) {
         const Window& window = windows[i];
+        if (window.minimized) continue;
         const u32 left_edge = window.x > 3u ? window.x - 3u : 0u;
         const u32 top_edge = window.y > 3u ? window.y - 3u : 0u;
         const u32 right_edge = window.x + window.width + 3u;
@@ -1066,13 +1260,30 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
     if (just_pressed) {
         for (i32 i = (i32)window_count - 1; i >= 0; --i) {
             Window& window = windows[(u32)i];
-            if (!point_inside(window, mouse_x, mouse_y)) continue;
+            if (window.minimized || !point_inside(window, mouse_x, mouse_y)) continue;
             const Window previous_top = windows[window_count - 1u];
             raise_window((u32)i);
             Window& top = windows[window_count - 1u];
             const u32 close_x = top.x + top.width - 25u;
+            const u32 max_x = top.x + top.width - 47u;
+            const u32 min_x = top.x + top.width - 69u;
             if (mouse_y < top.y + 28u && mouse_x >= close_x && mouse_x < close_x + 18u) {
                 if (!close_window(window_count - 1u)) window_render_all();
+            } else if (mouse_y < top.y + 28u && mouse_x >= min_x && mouse_x < min_x + 16u) {
+                top.minimized = true; dragging_window = resizing_window = -1; focused_window = -1;
+                for (i32 v = (i32)window_count - 1; v >= 0; --v)
+                    if (!windows[(u32)v].minimized) { focused_window = v; break; }
+                window_render_all();
+            } else if (mouse_y < top.y + 28u && mouse_x >= max_x && mouse_x < max_x + 16u) {
+                const u32 sw = console_gui_screen_width(), sh = console_gui_screen_height();
+                if (!top.maximized) {
+                    top.restore_x=top.x; top.restore_y=top.y; top.restore_width=top.width; top.restore_height=top.height;
+                    top.maximized=true; top.x=0u; top.y=0u; top.width=sw; top.height=sh>34u?sh-34u:sh;
+                } else {
+                    top.maximized=false; top.x=top.restore_x; top.y=top.restore_y;
+                    top.width=top.restore_width; top.height=top.restore_height;
+                }
+                dragging_window=resizing_window=-1; window_render_all();
             } else {
                 redraw_rect_union(previous_top.x, previous_top.y,
                     previous_top.width, previous_top.height,
@@ -1084,12 +1295,28 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                     resize_origin_y = (i32)mouse_y;
                     resize_start_width = top.width;
                     resize_start_height = top.height;
-                } else if (mouse_y < top.y + 28u) {
+                } else if (mouse_y < top.y + 28u && mouse_x < top.x + top.width - 73u) {
+                    if (top.maximized) {
+                        top.maximized = false;
+                        top.width = top.restore_width; top.height = top.restore_height;
+                        top.x = mouse_x > top.width / 2u ? mouse_x - top.width / 2u : 0u;
+                        top.y = mouse_y > 14u ? mouse_y - 14u : 0u;
+                        const u32 sw = console_gui_screen_width();
+                        const u32 sh = console_gui_screen_height() > 34u ? console_gui_screen_height() - 34u : console_gui_screen_height();
+                        if (top.x + top.width > sw) top.x = sw > top.width ? sw - top.width : 0u;
+                        if (top.y + top.height > sh) top.y = sh > top.height ? sh - top.height : 0u;
+                    }
                     dragging_window = (i32)window_count - 1;
                     drag_offset_x = (i32)mouse_x - (i32)top.x;
                     drag_offset_y = (i32)mouse_y - (i32)top.y;
                 } else if (top.application == APP_PAINT) {
                     (void)paint_app_mouse(mouse_x, mouse_y, buttons);
+                } else if (top.application == APP_GAMES) {
+                    const u32 cx=top.x+14u, cy=top.y+41u;
+                    if(mouse_y>=cy+68u&&mouse_y<cy+160u){
+                        const u32 split=cx+14u+(top.width-28u-26u)/2u;
+                        (void)window_open_app(mouse_x>split?WINDOW_APP_TETRIS:WINDOW_APP_PACMAN,"");
+                    }
                 } else if (top.application == APP_WALLPAPER) {
                     const u32 content_top = top.y + 41u;
                     const u32 content_left = top.x + 14u;
@@ -1199,6 +1426,8 @@ bool window_handle_key(int key) {
         else if (key == KEY_DOWN && window.selected + 1u < APP_LAUNCHER_COUNT) ++window.selected;
         else if (key >= '1' && key <= '9') {
             return window_open_app(launcher_application((u32)(key - '1')), "");
+        } else if (key == '0') {
+            return window_open_app(WINDOW_APP_GAMES, "");
         } else if (key == '\n') {
             return window_open_app(launcher_application(window.selected), "");
         }
@@ -1323,6 +1552,16 @@ bool window_handle_key(int key) {
         editor_gui_key(key);
         if (!editor_gui_is_active()) (void)close_window((u32)focused_window);
         else redraw_nano_update(window);
+    } else if (window.application == APP_GAMES) {
+        if (key == KEY_UP && window.selected) --window.selected;
+        else if (key == KEY_DOWN && window.selected == 0u) ++window.selected;
+        else if (key == '1') (void)window_open_app(WINDOW_APP_PACMAN, "");
+        else if (key == '2') (void)window_open_app(WINDOW_APP_TETRIS, "");
+        else if (key == '\n') (void)window_open_app(window.selected ? WINDOW_APP_TETRIS : WINDOW_APP_PACMAN, "");
+    } else if (window.application == APP_PACMAN) {
+        pac_key(window, key);
+    } else if (window.application == APP_TETRIS) {
+        tet_key(window, key);
     } else if (window.application == APP_USER) {
         (void)window_user_push_key(window.user_owner, key);
     } else if (window.application == APP_HTML) {
@@ -1347,7 +1586,8 @@ bool window_handle_key(int key) {
 
     if (focused_window >= 0 && (u32)focused_window < window_count &&
         window.application != APP_NANO && window.application != APP_ASM &&
-        window.application != APP_PAINT && window.application != APP_PNG) {
+        window.application != APP_PAINT && window.application != APP_PNG &&
+        !window.minimized) {
         redraw_window_region(windows[(u32)focused_window]);
     }
     return true;
@@ -1355,10 +1595,11 @@ bool window_handle_key(int key) {
 
 bool window_close_top() {
     if (!window_count) return false;
-    if (focused_window >= 0 && (u32)focused_window < window_count) {
+    if (focused_window >= 0 && (u32)focused_window < window_count && !windows[(u32)focused_window].minimized)
         return close_window((u32)focused_window);
-    }
-    return close_window(window_count - 1u);
+    for (i32 v=(i32)window_count-1; v>=0; --v)
+        if (!windows[(u32)v].minimized) return close_window((u32)v);
+    return false;
 }
 
 void window_clear_focus() {
@@ -1376,8 +1617,34 @@ void window_list() {
     console_write_line("OPEN WINDOWS");
     for (u32 i = 0; i < window_count; ++i) {
         console_write(i == (u32)focused_window ? "* " : "  ");
+        if (windows[i].minimized) console_write("[minimized] ");
         console_write_line(windows[i].title);
     }
+}
+
+
+void window_taskbar_draw() {
+    const u32 screen=console_gui_screen_width(),height=console_gui_screen_height();
+    if(screen<=370u||height<34u)return;
+    const u32 slots=(screen-350u)/86u,visible=window_count<slots?window_count:slots,start=window_count-visible;
+    const u32 y=height-29u;
+    for(u32 n=0;n<visible;++n){
+        const u32 index=start+n,x=210u+n*86u;const Window& w=windows[index];
+        console_gui_fill_rect(x,y,80u,20u,w.minimized?0x172A3Du:(focused_window==(i32)index?0x24658Au:0x18364Fu));
+        char label[10];u32 j=0;while(w.title[j]&&j<9u){label[j]=w.title[j];++j;}label[j]=0;
+        console_gui_draw_text(x+5u,y+6u,label,w.minimized?0x86A5B9u:0xE1F1FBu);
+    }
+}
+bool window_taskbar_mouse_update(u32 mouse_x,u32 mouse_y,u8 buttons) {
+    static u8 old_buttons=0;
+    const bool edge=(buttons&1u)!=0&&(old_buttons&1u)==0;old_buttons=buttons;
+    const u32 screen=console_gui_screen_width(),height=console_gui_screen_height();
+    if(!edge||height<34u||mouse_y<height-34u||mouse_x<210u||screen<=370u)return false;
+    const u32 slots=(screen-350u)/86u,visible=window_count<slots?window_count:slots;
+    if(!visible)return false;
+    const u32 start=window_count-visible,slot=(mouse_x-210u)/86u;
+    if(slot>=visible)return false;
+    const u32 index=start+slot;windows[index].minimized=false;raise_window(index);window_render_all();return true;
 }
 
 u32 window_user_create(u32 owner, const char* title) {
@@ -1454,5 +1721,5 @@ int window_user_poll_key(u32 owner) {
 bool window_user_is_focused(u32 owner) {
     if (!owner || focused_window < 0 || (u32)focused_window >= window_count) return false;
     const Window& window = windows[(u32)focused_window];
-    return window.application == APP_USER && window.user_owner == owner;
+    return !window.minimized && window.application == APP_USER && window.user_owner == owner;
 }

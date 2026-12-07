@@ -98,6 +98,7 @@ void stamp(i32 center_x, i32 center_y, u32* min_x, u32* min_y,
             const i32 py = center_y + dy;
             if (px < 0 || py < 0 || px >= (i32)CANVAS_WIDTH ||
                 py >= (i32)CANVAS_HEIGHT) continue;
+            if (tool == 9u && dx * dx + dy * dy > radius * radius) continue;
             const u32 index = ((u32)py * CANVAS_WIDTH + (u32)px) * 3u;
             canvas[index] = r;
             canvas[index + 1u] = g;
@@ -314,6 +315,29 @@ void flood_fill(u32 start_x,u32 start_y) {
     blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);
 }
 
+
+void paint_transform(u32 mode) {
+    save_undo_snapshot();
+    if (mode == 0u) {
+        for (u32 y=0;y<CANVAS_HEIGHT;++y) for (u32 x=0;x<CANVAS_WIDTH/2u;++x) {
+            const u32 a=(y*CANVAS_WIDTH+x)*3u;
+            const u32 b=(y*CANVAS_WIDTH+(CANVAS_WIDTH-1u-x))*3u;
+            for(u32 c=0;c<3u;++c){const u8 t=canvas[a+c];canvas[a+c]=canvas[b+c];canvas[b+c]=t;}
+        }
+    } else if (mode == 1u) {
+        for (u32 y=0;y<CANVAS_HEIGHT/2u;++y) for (u32 x=0;x<CANVAS_WIDTH;++x) {
+            const u32 a=(y*CANVAS_WIDTH+x)*3u;
+            const u32 b=((CANVAS_HEIGHT-1u-y)*CANVAS_WIDTH+x)*3u;
+            for(u32 c=0;c<3u;++c){const u8 t=canvas[a+c];canvas[a+c]=canvas[b+c];canvas[b+c]=t;}
+        }
+    } else {
+        for(u32 i=0;i<CANVAS_BYTES;++i)canvas[i]=(u8)(255u-canvas[i]);
+    }
+    preview_valid=false;
+    set_status(mode==0u?"Canvas mirrored horizontally.":mode==1u?"Canvas flipped vertically.":"Canvas colors inverted.");
+    blit_dirty(0u,0u,CANVAS_WIDTH,CANVAS_HEIGHT);
+}
+
 bool paint_app_open() {
     if (!filesystem_ready()) return false;
     fill_canvas(0xFFFFFFFFu);
@@ -388,10 +412,10 @@ void paint_app_draw(u32 x, u32 y, u32 width, u32 height) {
         tool == 2u ? "LINE" : tool == 3u ? "RECTANGLE" :
         tool == 4u ? "FILL BUCKET" : tool == 5u ? "ELLIPSE" :
         tool == 6u ? "COLOR PICKER" : tool == 7u ? "FILLED RECT" :
-        tool == 8u ? "FILLED ELLIPSE" : "BRUSH";
+        tool == 8u ? "FILLED ELLIPSE" : tool == 9u ? "ROUND BRUSH" : "BRUSH";
     console_gui_draw_text(x + 5u, y + 5u, tool_name, 0xC5E8FAu);
     console_gui_draw_text(x + 105u, y + 5u,
-        "B Brush E Erase L Line R Rect T FillRect O Oval G FillOval F Fill I Pick", 0xA9C7D9u);
+        "B Brush Q Round E Erase L Line R Rect T Fill O Oval G Filled I Pick H/V Flip N Invert", 0xA9C7D9u);
 
     for (u32 i = 0; i < PALETTE_COUNT; ++i) {
         const u32 row = i / 8u;
@@ -423,6 +447,15 @@ bool paint_app_key(int key, u32 x, u32 y, u32 width, u32 height) {
     } else if (key == 'b' || key == 'B') {
         tool = 0u;
         set_status("Brush selected.");
+    } else if (key == 'q' || key == 'Q') {
+        tool = 9u;
+        set_status("Round brush selected.");
+    } else if (key == 'h' || key == 'H') {
+        paint_transform(0u);
+    } else if (key == 'v' || key == 'V') {
+        paint_transform(1u);
+    } else if (key == 'n' || key == 'N') {
+        paint_transform(2u);
     } else if (key == 'e' || key == 'E') {
         tool = 1u;
         set_status("Eraser selected.");

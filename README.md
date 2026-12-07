@@ -2,6 +2,43 @@
 
 **KIX OS** is a custom, open and extensible 32-bit x86 operating system written primarily in C++, with a small amount of Assembly for CPU entry and interrupt handling.
 
+## KIX OS 0.24-dev — GUI games, KIX BASIC and KixBoy
+
+### Graphical games
+
+The `games` terminal command opens a native framebuffer game launcher. Both games are rendered in their own KIX OS windows; they do not use the text console.
+
+- **Pac-Man:** use the arrow keys to move, `P` or Enter to pause, and `R` to restart. Collect dots and power pellets while avoiding the ghosts.
+- **Tetris:** Left/Right moves a piece, Up rotates it, Down drops it one row, Space performs a hard drop, `P` pauses, and `R` restarts.
+
+### KIX BASIC
+
+Run a numbered BASIC source file from the mounted FAT32 volume:
+
+```text
+basic GUESS.BAS
+```
+
+The build places the sample `GUESS.BAS` game in the FAT32 root directory. The current lightweight interpreter supports numeric variables (`A`–`Z`), arithmetic, string-literal and numeric `PRINT`, numeric `INPUT`, `LET`, `IF ... THEN`, `GOTO`, `GOSUB`, `RETURN`, `FOR ... TO ... STEP`, `NEXT`, `REM`, `CLS`, and `END`. Programs use line numbers, are limited to 128 lines and 16 KiB of source, and have an instruction budget to stop runaway loops. This is a practical BASIC subset, not a complete implementation of every historical BASIC dialect; variables and INPUT are numeric-only.
+
+### Window controls
+
+Every application window has title-bar controls to minimize, maximize, restore, and close it. Minimized windows can be restored from their taskbar tabs. Existing drag and resize behavior remains available.
+
+### Paint Studio additions
+
+Paint Studio includes the existing brush, eraser, line, rectangle, ellipse, filled shapes, color picker, fill bucket, palette, and undo/redo features. New keyboard shortcuts add a round brush (`Q`), horizontal mirror (`H`), vertical flip (`V`), and color inversion (`N`). `B` selects the regular brush, `E` the eraser, `L` the line, `R` the rectangle, `T` the filled rectangle, `O` the ellipse, `G` the filled ellipse, `I` the color picker, and `[` / `]` adjust brush size. Transforms can be undone.
+
+### KixBoy ROM support
+
+Use `gameboy` to launch the default `GAMEBOY.GB`, or choose another ROM from the FAT32 root directory:
+
+```text
+gameboy TETRIS.GB
+```
+
+KixBoy now loads a selected ROM and supports ROM-only cartridges and the MBC1 mapper (cartridge types 1–3), with up to 512 KiB of ROM and up to 32 KiB of cartridge RAM. ROM selection is stored in `GBROM.TXT`. MBC3/MBC5, Game Boy Color, real-time clocks, and persistent battery-backed save files are not implemented yet. If the selected ROM is larger than the current limit or uses an unsupported mapper, KixBoy reports the limitation instead of silently treating it as a supported game.
+
 ## Project vision — permanent long-term direction
 
 KIX OS is intended to run on **weak and older computers**, remain **extremely fast and lightweight**, and stay open for deep modification and extension. The system should not impose artificial limits on what can be built for it: users should be able to change system components, add features, create tools, and extend the operating system while it is running where the architecture safely permits it.

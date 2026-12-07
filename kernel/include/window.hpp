@@ -15,7 +15,10 @@ enum WindowApplication {
     WINDOW_APP_ASSEMBLY_STUDIO,
     WINDOW_APP_WALLPAPER_SETTINGS,
     WINDOW_APP_USER_PROCESS,
-    WINDOW_APP_HTML_VIEWER
+    WINDOW_APP_HTML_VIEWER,
+    WINDOW_APP_GAMES,
+    WINDOW_APP_PACMAN,
+    WINDOW_APP_TETRIS
 };
 
 void window_manager_init();
@@ -26,6 +29,8 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons);
 bool window_handle_key(int key);
 bool window_close_top();
 void window_list();
+void window_taskbar_draw();
+bool window_taskbar_mouse_update(u32 mouse_x,u32 mouse_y,u8 buttons);
 void window_clear_focus();
 u32 window_user_create(u32 owner, const char* title);
 bool window_user_blit(u32 owner, const u8* rgb24);

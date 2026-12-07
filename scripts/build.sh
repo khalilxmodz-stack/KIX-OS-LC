@@ -30,7 +30,7 @@ compile_object() {
 }
 CXX_SOURCES=(
     kernel/src/console kernel/src/keyboard kernel/src/commands kernel/src/shell
-    kernel/src/kernel kernel/src/memory kernel/src/program kernel/src/arch
+    kernel/src/kernel kernel/src/memory kernel/src/program kernel/src/basic kernel/src/arch
     kernel/src/paging kernel/src/resource kernel/src/process kernel/src/service
     kernel/src/pci kernel/src/driver kernel/src/storage_driver kernel/src/kmod
     kernel/src/window kernel/src/paint kernel/src/png_viewer kernel/src/auth kernel/src/html_viewer
@@ -78,7 +78,7 @@ echo "[4/7] Linking and validating the kernel..."
 "$LD" -m elf_i386 -T "$ROOT_DIR/linker.ld" -nostdlib -o "$BUILD_DIR/kernel.elf" \
     "$BUILD_DIR/boot.o" "$BUILD_DIR/interrupts.o" "$BUILD_DIR/kernel.o" \
     "$BUILD_DIR/console.o" "$BUILD_DIR/keyboard.o" "$BUILD_DIR/commands.o" \
-    "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" \
+    "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" "$BUILD_DIR/basic.o" \
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/resource.o" "$BUILD_DIR/process.o" \
     "$BUILD_DIR/service.o" "$BUILD_DIR/auth.o" "$BUILD_DIR/html_viewer.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" \
     "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
@@ -111,6 +111,7 @@ cp "$BUILD_DIR/CUBE3D.KX" "$MOUNT_DIR/CUBE3D.KX"
 cp "$BUILD_DIR/GLTRI.KX" "$MOUNT_DIR/GLTRI.KX"
 cp "$BUILD_DIR/KIXBOY.KX" "$MOUNT_DIR/KIXBOY.KX"
 cp "$BUILD_DIR/GAMEBOY.GB" "$MOUNT_DIR/GAMEBOY.GB"
+cp "$ROOT_DIR/examples/GUESS.BAS" "$MOUNT_DIR/GUESS.BAS"
 cp "$BUILD_DIR/GUIPROBE.KX" "$MOUNT_DIR/GUIPROBE.KX"
 cp "$BUILD_DIR/HELLOASM.KX" "$MOUNT_DIR/HELLOASM.KX"
 cp "$BUILD_DIR/ISOVIC.KX" "$MOUNT_DIR/ISOVIC.KX"

@@ -27,7 +27,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  }
  console_enable_framebuffer(multiboot_info);
  window_manager_init();
- console_write_line("KIX OS 0.23-dev");
+ console_write_line("KIX OS 0.24-dev");
  console_write_line("Offline-first lightweight x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");

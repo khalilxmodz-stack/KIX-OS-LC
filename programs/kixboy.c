@@ -2,15 +2,16 @@
 
 #define GB_WIDTH 160u
 #define GB_HEIGHT 144u
-#define GB_ROM_MAX 32768u
+#define GB_ROM_MAX 524288u
+#define GB_RAM_MAX 32768u
 #define GB_FRAME_CYCLES 70224u
 #define GB_RGB_BYTES (GB_WIDTH * GB_HEIGHT * 3u)
 
 typedef struct GameBoy {
-    unsigned char rom[GB_ROM_MAX+1u];
+    unsigned char rom[GB_ROM_MAX];
     unsigned char vram[8192];
     unsigned char wram[8192];
-    unsigned char eram[8192];
+    unsigned char eram[GB_RAM_MAX];
     unsigned char oam[160];
     unsigned char io[128];
     unsigned char hram[127];
@@ -19,7 +20,8 @@ typedef struct GameBoy {
     unsigned char a, f, b, c, d, e, h, l;
     unsigned char ime, halted, stopped, fault;
     unsigned char joy_dir, joy_buttons, joy_ttl;
-    unsigned int rom_size, divider_cycles, timer_cycles, frame_count, instructions;
+    unsigned char mapper, rom_bank_low, rom_bank_high, banking_mode, ram_enabled;
+    unsigned int rom_size, ram_size, divider_cycles, timer_cycles, frame_count, instructions;
 } GameBoy;
 
 static const unsigned char demo_rom[] = {
@@ -105,9 +107,24 @@ static unsigned short pop16(GameBoy* g) {
     return (unsigned short)(lo | ((unsigned short)hi<<8));
 }
 static unsigned char read8(GameBoy* g, unsigned short a) {
-    if (a < 0x8000u) return g->rom[a % g->rom_size];
+    if (a < 0x8000u) {
+        if (!g->rom_size) return 0xFFu;
+        const unsigned int banks=(g->rom_size+0x3FFFu)/0x4000u;
+        unsigned int bank=0;
+        if (a < 0x4000u) bank=(g->mapper==1u&&g->banking_mode)?((unsigned int)g->rom_bank_high<<5):0u;
+        else bank=g->mapper==1u?(((unsigned int)g->rom_bank_high<<5)|g->rom_bank_low):1u;
+        bank%=banks;
+        const unsigned int offset=bank*0x4000u+(a&0x3FFFu);
+        return offset<g->rom_size?g->rom[offset]:0xFFu;
+    }
     if (a < 0xA000u) return g->vram[a-0x8000u];
-    if (a < 0xC000u) return g->eram[a-0xA000u];
+    if (a < 0xC000u) {
+        if (!g->ram_enabled || !g->ram_size) return 0xFFu;
+        const unsigned int bank_count=(g->ram_size+8191u)/8192u;
+        const unsigned int bank=(g->mapper==1u&&g->banking_mode)?(g->rom_bank_high%bank_count):0u;
+        const unsigned int offset=(bank*8192u+(a-0xA000u))%g->ram_size;
+        return g->eram[offset];
+    }
     if (a < 0xE000u) return g->wram[a-0xC000u];
     if (a < 0xFE00u) return g->wram[a-0xE000u];
     if (a < 0xFEA0u) return g->oam[a-0xFE00u];
@@ -123,9 +140,25 @@ static unsigned char read8(GameBoy* g, unsigned short a) {
     return g->io[0x7Fu];
 }
 static void write8(GameBoy* g, unsigned short a, unsigned char v) {
-    if (a < 0x8000u) return;
+    if (a < 0x8000u) {
+        if (g->mapper==1u) {
+            if (a < 0x2000u) g->ram_enabled=(unsigned char)((v&0x0Fu)==0x0Au);
+            else if (a < 0x4000u) { g->rom_bank_low=(unsigned char)(v&0x1Fu); if(!g->rom_bank_low)g->rom_bank_low=1u; }
+            else if (a < 0x6000u) g->rom_bank_high=(unsigned char)(v&3u);
+            else g->banking_mode=(unsigned char)(v&1u);
+        }
+        return;
+    }
     if (a < 0xA000u) { g->vram[a-0x8000u]=v; return; }
-    if (a < 0xC000u) { g->eram[a-0xA000u]=v; return; }
+    if (a < 0xC000u) {
+        if (g->ram_enabled && g->ram_size) {
+            const unsigned int banks=(g->ram_size+8191u)/8192u;
+            const unsigned int bank=(g->mapper==1u&&g->banking_mode)?(g->rom_bank_high%banks):0u;
+            const unsigned int offset=(bank*8192u+(a-0xA000u))%g->ram_size;
+            g->eram[offset]=v;
+        }
+        return;
+    }
     if (a < 0xE000u) { g->wram[a-0xC000u]=v; return; }
     if (a < 0xFE00u) { g->wram[a-0xE000u]=v; return; }
     if (a < 0xFEA0u) { g->oam[a-0xFE00u]=v; return; }
@@ -419,21 +452,47 @@ static void reset_cpu(GameBoy* g) {
     g->joy_dir=0x0Fu;g->joy_buttons=0x0Fu;
 }
 static int load_rom(GameBoy* g,const KixProgramAPI* api) {
-    unsigned int size=0;
-    if(api->file_read&&api->file_read("GAMEBOY.GB",g->rom,sizeof(g->rom),&size)==0&&size>=0x150u&&size<=GB_ROM_MAX) {
+    unsigned int size=0, name_size=0, i;
+    char filename[16]="GAMEBOY.GB";
+    unsigned char selected[16];
+    if(api->file_read && api->file_read("GBROM.TXT",selected,sizeof(selected),&name_size)==0 &&
+       name_size>0u && name_size<=12u) {
+        int safe=1;
+        for(i=0;i<name_size;++i) {
+            const unsigned char c=selected[i];
+            if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))safe=0;
+            filename[i]=(char)c;
+        }
+        filename[name_size]=0;
+        if(!safe) { filename[0]=0; }
+    }
+    if(filename[0] && api->file_read && api->file_read(filename,g->rom,sizeof(g->rom),&size)==0) {
+        if(size<0x150u) { api->puts("KIXBOY: ROM file is too small or has an invalid header.\\n"); return 0; }
+        if(size>GB_ROM_MAX) { api->puts("KIXBOY: ROM exceeds the 512 KiB KixBoy limit.\\n"); return 0; }
         const unsigned int cart=g->rom[0x147u];
-        if(cart==0u) {
-            g->rom_size=size>GB_ROM_MAX?GB_ROM_MAX:size;
-            api->puts("KIXBOY: loaded GAMEBOY.GB (ROM-only cartridge).\n");
+        if(cart==0u || cart==1u || cart==2u || cart==3u) {
+            g->rom_size=size;
+            g->mapper=(unsigned char)(cart?1u:0u);
+            g->rom_bank_low=1u;g->rom_bank_high=0u;g->banking_mode=0u;
+            g->ram_enabled=(unsigned char)(cart==0u);
+            g->ram_size=cart==0u?8192u:0u;
+            if(cart==2u||cart==3u) {
+                const unsigned char code=g->rom[0x149u];
+                if(code==1u)g->ram_size=2048u;
+                else if(code==2u)g->ram_size=8192u;
+                else if(code>=3u)g->ram_size=GB_RAM_MAX;
+            }
+            if(!g->mapper) api->puts("KIXBOY: loaded selected ROM (ROM-only cartridge).\n");
+            else api->puts("KIXBOY: loaded selected ROM (MBC1 bank switching enabled).\n");
             return 1;
         }
-        api->puts("KIXBOY: cartridge mapper unsupported; use ROM-only (MBC0) ROMs.\n");
+        api->puts("KIXBOY: unsupported cartridge mapper; supported types are ROM-only and MBC1.\n");
         return 0;
     }
-    unsigned int i;
-    for(i=0;i<sizeof(demo_rom);++i) g->rom[0x100u+i]=demo_rom[i];
-    g->rom_size=0x8000u;
-    api->puts("KIXBOY: GAMEBOY.GB not found; running built-in demo ROM.\n");
+    for(i=0;i<sizeof(demo_rom);++i)g->rom[0x100u+i]=demo_rom[i];
+    g->rom_size=0x8000u;g->mapper=0u;g->ram_size=8192u;g->ram_enabled=1u;
+    g->rom_bank_low=1u;
+    api->puts("KIXBOY: selected ROM unavailable; running built-in demo ROM.\n");
     return 1;
 }
 static void input_key(GameBoy* g,int key) {

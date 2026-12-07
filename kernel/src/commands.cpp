@@ -13,6 +13,7 @@
 #include "resource.hpp"
 #include "window.hpp"
 #include "auth.hpp"
+#include "basic.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -41,6 +42,8 @@ void print_help(){
  console_write_line("  wallpaper         Choose a desktop background");
  console_write_line("  apps              Open the application launcher");
  console_write_line("  paint             Open Paint Studio");
+ console_write_line("  games             Open Pac-Man and Tetris (GUI)");
+ console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
  console_write_line("  run NAME.KX       Run a program in Ring 3");
  console_write_line("  cube3d            Start the interactive 3D Lab");
@@ -51,7 +54,7 @@ void print_help(){
  console_write_line("  lock              Lock the current terminal session");
  console_write_line("  auth status       Show local account settings");
  console_write_line("  auth boot on/off  Require the password after boot");
- console_write_line("  gameboy           Start KixBoy with GAMEBOY.GB");
+ console_write_line("  gameboy [ROM.GB]  Start KixBoy with a selected Game Boy ROM");
  console_write_line("  spawn NAME.KX     Create a ready process");
  console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
  console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
@@ -149,7 +152,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.23-dev (KIXGL, HTML Viewer, local accounts and resizable windows)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.24-dev (GUI games, BASIC, window controls and KixBoy MBC1)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -171,6 +174,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"asm"))window_open_app(WINDOW_APP_ASSEMBLY_STUDIO,*args?args:"UNTITLED.ASM");
  else if(text_equals(line,"wallpaper"))window_open_app(WINDOW_APP_WALLPAPER_SETTINGS,"");
  else if(text_equals(line,"paint"))window_open_app(WINDOW_APP_PAINT,"");
+ else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
+ else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);
  else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))window_open_app(WINDOW_APP_TASK_MANAGER,"");
  else if(text_equals(line,"calc")||text_equals(line,"calculator"))window_open_app(WINDOW_APP_CALCULATOR,"");
@@ -192,7 +197,17 @@ void shell_execute(char* line){
  else if(text_equals(line,"cube3d")||text_equals(line,"3d"))program_run("CUBE3D.KX");
  else if(text_equals(line,"gltri")||text_equals(line,"triangle3d"))program_run("GLTRI.KX");
  else if(text_equals(line,"html")){if(!filesystem_ready())console_write_line("html: mount a FAT32 volume first.");else if(window_open_app(WINDOW_APP_HTML_VIEWER,args))console_write_line("HTML Viewer opened. Up/Down scroll; R reloads; Escape returns to the shell.");}
- else if(text_equals(line,"gameboy")||text_equals(line,"gb"))program_run("KIXBOY.KX");
+ else if(text_equals(line,"gameboy")||text_equals(line,"gb")){
+  const char* rom=*args?args:"GAMEBOY.GB";u32 length=0;bool safe=true;
+  while(rom[length]){
+   const char c=rom[length];
+   if(length>=12u||!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-')){safe=false;break;}
+   ++length;
+  }
+  if(!safe||!length)console_write_line("gameboy: use a root FAT32 8.3 filename, e.g. TETRIS.GB.");
+  else if(!filesystem_write_file("GBROM.TXT",rom,length))console_write_line("gameboy: could not save ROM selection; check FAT32.");
+  else program_run("KIXBOY.KX");
+ }
  else if(text_equals(line,"spawn")){if(!*args)console_write_line("spawn: filename required.");else{u32 pid=program_spawn(args);if(pid){console_write("Process created, PID ");write_number(pid);console_write_line(" (READY).");}}}
  else if(text_equals(line,"runall"))program_run_all();
  else if(text_equals(line,"ps"))program_list();
