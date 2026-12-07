@@ -13,6 +13,7 @@ enum KeyCode {
     KEY_PAGE_DOWN
 };
 
+int keyboard_poll_key();
 int keyboard_get_key();
 char keyboard_get_char();
 
