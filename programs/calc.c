@@ -44,7 +44,7 @@ static void set_result(void){
  if(!expression[0]||p.error||*p.p){const char* e="ERROR";unsigned int i=0;while(e[i]&&i<sizeof(output)-1u){output[i]=e[i];++i;}output[i]=0;}
  else{
   char rev[16];unsigned int n=0;unsigned int v;
-  if(value<0){output[0]='-';v=(unsigned int)(-value);}else{output[0]=0;v=(unsigned int)value;}
+  if(value<0){output[0]='-';v=(unsigned int)(-(value+1))+1u;}else{output[0]=0;v=(unsigned int)value;}
   do{rev[n++]=(char)('0'+v%10u);v/=10u;}while(v&&n<sizeof(rev));
   unsigned int at=value<0?1u:0u;while(n)output[at++]=rev[--n];output[at]=0;
  }

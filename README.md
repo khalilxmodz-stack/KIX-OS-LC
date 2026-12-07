@@ -26,7 +26,7 @@ Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident e
 
 | Input | Action |
 |---|---|
-| 1–4 | Cube, pyramid, octahedron or cylinder |
+| 1–5 | Cube, pyramid, octahedron, cylinder or low-poly sphere |
 | Arrow keys / Q / E | Orbit the model |
 | Mouse right-drag | Orbit the model; in Preview, look around |
 | Mouse left-drag | Move a selected vertex along the active axis |
@@ -47,7 +47,7 @@ Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident e
 | S | Export MODEL.KXM |
 | Esc | Exit Mesh Studio (or leave Preview first) |
 
-KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle submission, depth testing, model rotation, camera positioning, zoom, directional lights, point lights, light intensity, radius and ambient contribution. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
+KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional lights, point lights, light intensity, radius and ambient contribution. Mesh Studio displays a live FPS counter and paces frames toward a 30 FPS ceiling to reduce unnecessary CPU work; actual FPS depends on the CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
 
 ## Ring 3 application migration
 
