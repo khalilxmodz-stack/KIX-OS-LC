@@ -219,6 +219,15 @@ prompt_before_mesh = count_marker("KIX:/>")
 type_command("mesh")
 if not wait_for("KIXMESH_FRAME_PASS", 8):
     raise SystemExit("QEMU mesh test: model editor did not present a frame\\n" + log_text()[-7000:])
+if not wait_for("KIXMESH_MOUSE_API_PASS", 4):
+    raise SystemExit("QEMU mesh test: Ring 3 mouse polling API failed\\n" + log_text()[-7000:])
+send_key("4")
+if not wait_for("KIXMESH_CYLINDER_PASS", 4):
+    raise SystemExit("QEMU mesh test: cylinder primitive was not selected\\n" + log_text()[-7000:])
+send_key("c")
+if not wait_for("KIXMESH_PAINT_MODE_PASS", 4):
+    raise SystemExit("QEMU mesh test: vertex paint mode did not enable\\n" + log_text()[-7000:])
+send_key("c")
 send_key("p")
 if not wait_for("KIXMESH_PREVIEW_PASS", 6):
     raise SystemExit("QEMU mesh preview test: Run mode did not start\\n" + log_text()[-7000:])
