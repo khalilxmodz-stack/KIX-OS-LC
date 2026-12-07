@@ -293,7 +293,15 @@ type_command("png ART.PNG")
 # Reopening the PNG reads the same file from USB-backed FAT32.
 if not wait_for("KIXPNG_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the system image viewer\\n" + log_text()[-7000:])
+
+# The viewer reports its load marker before the shell has necessarily consumed
+# the next monitor keystrokes. Wait for the shell prompt to return, close the
+# viewer, then wait for a fresh prompt before launching the GL test.
+prompt_before_png_close = count_marker("KIX:/>")
 type_command("close")
+if not wait_for_new_marker("KIX:/>", prompt_before_png_close, 8):
+    raise SystemExit("QEMU PNG test: shell did not resume after closing the image viewer\\n" + log_text()[-7000:])
+time.sleep(0.35)
 
 prompt_before_gl = count_marker("KIX:/>")
 type_command("run gltri.kx")
