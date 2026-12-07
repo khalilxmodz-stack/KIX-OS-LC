@@ -39,7 +39,7 @@ jobs:
             dosfstools \
             mtools \
             parted \
-            qemu-system-x86 \\
+            qemu-system-x86 \
             ccache
 
       - name: Build kernel, ISO, and FAT32 USB image
