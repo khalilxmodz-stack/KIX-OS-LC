@@ -117,6 +117,31 @@ def monitor_command(command):
     except (socket.timeout, OSError):
         return ""
 
+if usb_only:
+    # USB topology jobs validate storage enumeration and basic FAT32 I/O only.
+    # The full GUI, PNG, 3D, Game Boy and process suites run once in the main job.
+    type_command("ls")
+    if not wait_for("HELLO.KX", 5):
+        raise SystemExit("QEMU USB test: mounted FAT32 volume could not list its files\\n" + log_text()[-7000:])
+
+    type_command("run hello.kx")
+    if not wait_for("Hello from a native KIX C program!", 6):
+        raise SystemExit("QEMU USB test: executable could not be read from FAT32\\n" + log_text()[-7000:])
+
+    type_command("touch USBCHK.TXT")
+    if not wait_for("File ready.", 5):
+        raise SystemExit("QEMU USB test: FAT32 file creation/write failed\\n" + log_text()[-7000:])
+    type_command("ls")
+    if not wait_for("USBCHK.TXT", 5):
+        raise SystemExit("QEMU USB test: newly written FAT32 file was not readable\\n" + log_text()[-7000:])
+    type_command("rm USBCHK.TXT")
+    if not wait_for("Removed.", 5):
+        raise SystemExit("QEMU USB test: FAT32 file removal failed\\n" + log_text()[-7000:])
+
+    print("QEMU USB topology smoke test passed: controller/hub enumeration, FAT32 mount, file read, create, list and delete.")
+    sock.close()
+    raise SystemExit(0)
+
 type_command("mem")
 if not wait_for("Total managed pages:", 4) or not wait_for("Heap reserved bytes:", 4):
     raise SystemExit("QEMU smoke test: physical memory and heap diagnostics failed\\n" + log_text()[-6000:])
