@@ -13,9 +13,20 @@ jobs:
   build:
     name: Build 32-bit BIOS images
     runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      BUILD_JOBS: 2
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('kernel/src/**', 'kernel/include/**', 'include/**', 'drivers/**', 'filesystem/**', 'editor/**', 'programs/**', 'modules/**', 'scripts/build.sh', 'scripts/kixcc.sh', 'scripts/kixmodcc.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-kix-ccache-
 
       - name: Install build dependencies
         run: |
@@ -28,12 +39,16 @@ jobs:
             dosfstools \
             mtools \
             parted \
-            qemu-system-x86
+            qemu-system-x86 \\
+            ccache
 
       - name: Build kernel, ISO, and FAT32 USB image
         run: |
+          ccache -M 500M
+          ccache -z
           chmod +x scripts/build.sh
           sudo scripts/build.sh
+          ccache -s
 
       - name: QEMU USB and native-program smoke test
         run: |
