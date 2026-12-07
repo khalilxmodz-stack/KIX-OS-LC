@@ -150,12 +150,14 @@ def build_rom():
     asm.emit(0x21, 0x00, 0x99, 0x09, 0x3E, 0x02, 0x77)
     asm.emit(0xC9)
 
-    code = asm.finish()
+    # Standard DMG entry point: jump over the cartridge header to 0150.
+    code = asm.finish(origin=0x150)
     if len(code) > 0x300:
         raise ValueError(f"homebrew code is unexpectedly large: {len(code)} bytes")
 
     rom = bytearray(0x8000)
-    rom[0x100:0x100 + len(code)] = code
+    rom[0x100:0x103] = bytes((0xC3, 0x50, 0x01))
+    rom[0x150:0x150 + len(code)] = code
     # Standard DMG cartridge header/logo. No copyrighted game content is used.
     rom[0x104:0x134] = bytes((
         0xCE,0xED,0x66,0x66,0xCC,0x0D,0x00,0x0B,0x03,0x73,0x00,0x83,
