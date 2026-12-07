@@ -2,6 +2,7 @@
 #include "font8x8.hpp"
 #include "paging.hpp"
 #include "memory.hpp"
+#include "window.hpp"
 
 void window_render_all();
 void window_render_region(u32 x, u32 y, u32 width, u32 height);
