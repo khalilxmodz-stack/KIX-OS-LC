@@ -413,7 +413,7 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
     !paging_map_user(&p.space,USER_STACK_PAGE0,p.user_stack[0])||
     !paging_map_user(&p.space,USER_STACK_PAGE1,p.user_stack[1])){destroy_process(p);return 0;}
  build_user_api(p);
- u32* stack=(u32*)(p.user_stack[1]+PAGE_SIZE-8u);stack[0]=USER_API_PAGE+0x080u;stack[1]=USER_API_PAGE+0x300u;
+ u32* stack=(u32*)(p.user_stack[1]+PAGE_SIZE-8u);stack[0]=USER_API_PAGE+0x080u;stack[1]=USER_API_PAGE+0x400u;
  const u32 stack_top=p.kernel_stack+KERNEL_STACK_PAGES*PAGE_SIZE;
  p.frame=(TrapFrame*)(stack_top-(u32)sizeof(TrapFrame));zero_bytes(p.frame,sizeof(TrapFrame));
  p.frame->gs=p.frame->fs=p.frame->es=p.frame->ds=0x23u;
