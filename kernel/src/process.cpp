@@ -357,8 +357,10 @@ void process_manager_init(){
  current_index=-1;last_index=-1;next_pid=1;shell_frame=0;
 }
 
-u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_size,u32 entry_offset){
+u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_size,u32 entry_offset,u32 writable_offset){
  if(!image||!image_size||memory_size<image_size||memory_size>MAX_IMAGE_PAGES*PAGE_SIZE||entry_offset>=image_size)return 0;
+ if(writable_offset==0xFFFFFFFFu)writable_offset=memory_size;
+ if(writable_offset>memory_size||(writable_offset&(PAGE_SIZE-1u)))return 0;
  u32 slot=MAX_PROCESSES;
  for(u32 i=0;i<MAX_PROCESSES;++i)
   if(!processes[i].used&&slot_generations[i]<MAX_PROCESS_GENERATION){slot=i;break;}
@@ -385,7 +387,8 @@ u32 process_create(const char* name,const u8* image,u32 image_size,u32 memory_si
  for(u32 i=0;i<p.code_count;++i){
   p.code_frames[i]=pmm_alloc_user_pages(p.owner,1u);if(!p.code_frames[i]){destroy_process(p);return 0;}
   zero_bytes((void*)p.code_frames[i],PAGE_SIZE);
-  if(!paging_map_user_flags(&p.space,USER_CODE_BASE+i*PAGE_SIZE,p.code_frames[i],false)){destroy_process(p);return 0;}
+  const bool writable=(i*PAGE_SIZE)>=writable_offset;
+  if(!paging_map_user_flags(&p.space,USER_CODE_BASE+i*PAGE_SIZE,p.code_frames[i],writable)){destroy_process(p);return 0;}
  }
  for(u32 i=0;i<image_size;++i)((u8*)p.code_frames[i/PAGE_SIZE])[i%PAGE_SIZE]=image[i];
 

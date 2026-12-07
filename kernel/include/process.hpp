@@ -13,7 +13,7 @@ struct ProcessInfo {
     char name[24];
 };
 void process_manager_init();
-u32 process_create(const char* name, const u8* image, u32 image_size, u32 memory_size, u32 entry_offset);
+u32 process_create(const char* name, const u8* image, u32 image_size, u32 memory_size, u32 entry_offset, u32 writable_offset=0xFFFFFFFFu);
 void process_execute_all();
 bool process_kill(u32 pid);
 void process_list();

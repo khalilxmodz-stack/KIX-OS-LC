@@ -7,9 +7,9 @@ SECTIONS
     __kix_base = .;
     .text : ALIGN(16) { KEEP(*(.text.start)) *(.text*) }
     .rodata : ALIGN(16) { *(.rodata*) }
-    .data : ALIGN(16) { *(.data*) }
+    .data : ALIGN(4096) { __kix_data_start = .; *(.data*) }
     __kix_file_end = .;
-    .bss : ALIGN(16) {
+    .bss : ALIGN(4096) {
         __kix_bss_start = .;
         *(COMMON)
         *(.bss*)
