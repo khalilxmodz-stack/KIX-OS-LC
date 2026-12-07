@@ -175,9 +175,14 @@ namespace {
     bool write_cluster_sector(u32 cluster, u32 index, const u8* input) {
         const u32 base = cluster_lba(cluster);
         if (base == 0xFFFFFFFFu || index >= sectors_per_cluster) {
+            console_write_line("FAT32 write cluster: invalid cluster or sector index.");
             return false;
         }
-        return block_write(base + index, input);
+        if (!block_write(base + index, input)) {
+            console_write_line("FAT32 write cluster: block device rejected data LBA.");
+            return false;
+        }
+        return true;
     }
 
     bool zero_cluster(u32 cluster) {

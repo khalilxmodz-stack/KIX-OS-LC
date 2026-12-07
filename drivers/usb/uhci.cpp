@@ -131,16 +131,28 @@ bool bulk(u8 ep,u16 mps,void* data,u32 len,bool input){
  return !len||done==len;
 }
 bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
+ const bool write_command=clen&&c[0]==0x2Au;
  CBW cbw;cbw.signature=CBW_SIG;cbw.tag=tag_counter++;cbw.transfer_length=size;cbw.flags=input?0x80u:0u;cbw.lun=0;cbw.command_length=clen;
  for(u32 i=0;i<16u;++i)cbw.command[i]=i<clen?c[i]:0;
- if(!bulk(ep_out,ep_out_size,&cbw,sizeof(cbw),false))return false;
- if(size&&!bulk(input?ep_in:ep_out,input?ep_in_size:ep_out_size,data,size,input))return false;
+ if(!bulk(ep_out,ep_out_size,&cbw,sizeof(cbw),false)){
+  if(write_command)console_write_line("UHCI BOT WRITE: command block transfer failed.");
+  return false;
+ }
+ if(size&&!bulk(input?ep_in:ep_out,input?ep_in_size:ep_out_size,data,size,input)){
+  if(write_command)console_write_line("UHCI BOT WRITE: data stage failed.");
+  return false;
+ }
  for(u32 i=0;i<13u;++i)csw_data[i]=0;
- if(!bulk(ep_in,ep_in_size,csw_data,13u,true))return false;
+ if(!bulk(ep_in,ep_in_size,csw_data,13u,true)){
+  if(write_command)console_write_line("UHCI BOT WRITE: status stage failed.");
+  return false;
+ }
  u32 sig=(u32)csw_data[0]|((u32)csw_data[1]<<8)|((u32)csw_data[2]<<16)|((u32)csw_data[3]<<24);
  u32 tag=(u32)csw_data[4]|((u32)csw_data[5]<<8)|((u32)csw_data[6]<<16)|((u32)csw_data[7]<<24);
- u32 residue=(u32)csw_data[8]|((u32)csw_data[9]<<8)|((u32)csw_data[10]<<16)|((u32)csw_data[11]<<24);
- return sig==CSW_SIG&&tag==cbw.tag&&csw_data[12]==0&&residue==0;
+ u32 residue=(u32)csw_data[8]|((u32)csw_data[9]<<16)|((u32)csw_data[10]<<16)|((u32)csw_data[11]<<24);
+ const bool ok=sig==CSW_SIG&&tag==cbw.tag&&csw_data[12]==0&&residue==0;
+ if(write_command&&!ok)console_write_line("UHCI BOT WRITE: command status or residue rejected.");
+ return ok;
 }
 bool capacity_read(){
  u8 c[10]={0x25u,0,0,0,0,0,0,0,0,0};for(u32 i=0;i<8u;++i)capacity[i]=0;
