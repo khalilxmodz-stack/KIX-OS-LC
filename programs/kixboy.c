@@ -451,6 +451,10 @@ static void reset_cpu(GameBoy* g) {
     g->io[0x48]=0xFFu;g->io[0x49]=0xFFu;g->io[0x0F]=0xE1u;
     g->joy_dir=0x0Fu;g->joy_buttons=0x0Fu;
 }
+static int text_equal(const char* a,const char* b) {
+    while(*a&&*b) { if(*a!=*b)return 0; ++a; ++b; }
+    return *a==0&&*b==0;
+}
 static int load_rom(GameBoy* g,const KixProgramAPI* api) {
     unsigned int size=0, name_size=0, i;
     char filename[16]="GAMEBOY.GB";
@@ -482,8 +486,13 @@ static int load_rom(GameBoy* g,const KixProgramAPI* api) {
                 else if(code==2u)g->ram_size=8192u;
                 else if(code>=3u)g->ram_size=GB_RAM_MAX;
             }
-            if(!g->mapper) api->puts("KIXBOY: loaded selected ROM (ROM-only cartridge).\n");
-            else api->puts("KIXBOY: loaded selected ROM (MBC1 bank switching enabled).\n");
+            if(text_equal(filename,"GAMEBOY.GB")) {
+                if(!g->mapper) api->puts("KIXBOY: loaded GAMEBOY.GB (ROM-only cartridge).\n");
+                else api->puts("KIXBOY: loaded GAMEBOY.GB (MBC1 bank switching enabled).\n");
+            } else {
+                if(!g->mapper) api->puts("KIXBOY: loaded selected ROM (ROM-only cartridge).\n");
+                else api->puts("KIXBOY: loaded selected ROM (MBC1 bank switching enabled).\n");
+            }
             return 1;
         }
         api->puts("KIXBOY: unsupported cartridge mapper; supported types are ROM-only and MBC1.\n");
