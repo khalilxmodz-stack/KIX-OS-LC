@@ -224,6 +224,20 @@ if not wait_for("KIXMESH_MOUSE_API_PASS", 4):
 send_key("4")
 if not wait_for("KIXMESH_CYLINDER_PASS", 4):
     raise SystemExit("QEMU mesh test: cylinder primitive was not selected\\n" + log_text()[-7000:])
+if not wait_for("KIXMESH_KIXGL_LIGHTING_PASS", 4):
+    raise SystemExit("QEMU mesh test: KIXGL lighting renderer did not initialize\n" + log_text()[-7000:])
+send_key("l")
+if not wait_for("KIXMESH_LIGHT_MODE_PASS", 4):
+    raise SystemExit("QEMU mesh light test: light edit mode did not open\n" + log_text()[-7000:])
+send_key("d")
+send_key("t")
+if not wait_for("KIXMESH_LIGHT_TYPE_PASS", 4):
+    raise SystemExit("QEMU mesh light test: light type switch failed\n" + log_text()[-7000:])
+send_key("k")
+if not wait_for("KIXMESH_LIGHT_TOGGLE_PASS", 4):
+    raise SystemExit("QEMU mesh light test: light toggle failed\n" + log_text()[-7000:])
+send_key("k")
+send_key("l")
 send_key("c")
 if not wait_for("KIXMESH_PAINT_MODE_PASS", 4):
     raise SystemExit("QEMU mesh test: vertex paint mode did not enable\\n" + log_text()[-7000:])
