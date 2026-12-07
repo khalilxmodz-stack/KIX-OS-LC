@@ -24,6 +24,8 @@ typedef struct KixProgramAPI {
     int (*file_read)(const char* path, unsigned char* output, unsigned int capacity, unsigned int* bytes_read);
     /* Writes bounded root-level .KXM model files only (maximum 8 KiB). */
     int (*file_write)(const char* path, const unsigned char* data, unsigned int length);
+    /* Focused-window mouse coordinates in the app surface, with button bits. */
+    int (*gui_poll_mouse)(unsigned int window, unsigned int* x, unsigned int* y, unsigned int* buttons);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u
