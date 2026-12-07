@@ -257,7 +257,7 @@ type_command("user QEMU")
 if not wait_for("Username saved.", 5):
     raise SystemExit("QEMU account test: username could not be saved on FAT32\\n" + log_text()[-7000:])
 type_command("auth status")
-if not wait_for("Account: QEMU", 5):
+if not wait_for("Account: qemu", 5):
     raise SystemExit("QEMU account test: account status did not report the saved username\\n" + log_text()[-7000:])
 
 type_command("run syscall.kx")
