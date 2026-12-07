@@ -89,7 +89,7 @@ void build_user_api(Process& p){
  emit_stub(page,0x040u,5u);emit_stub(page,0x060u,6u);emit_stub(page,0x0A0u,4u);emit_stub(page,0x0C0u,7u);
  emit_stub(page,0x0E0u,8u);emit_stub(page,0x100u,9u);
  emit_stub2(page,0x120u,10u);emit_stub(page,0x140u,11u);
- emit_stub(page,0x160u,12u);emit_stub4(page,0x180u,13u);emit_stub(page,0x1C0u,14u);emit_stub(page,0x240u,16u);emit_stub4(page,0x260u,15u);emit_stub3(page,0x280u,17u);
+ emit_stub(page,0x160u,12u);emit_stub4(page,0x180u,13u);emit_stub(page,0x1C0u,14u);emit_stub(page,0x240u,16u);emit_stub4(page,0x260u,15u);emit_stub3(page,0x280u,17u);emit_stub4(page,0x2A0u,18u);
  const u8 exit_stub[]={0xB8u,1u,0u,0u,0u,0xCDu,0x80u,0xF4u,0xEBu,0xFEu};
  copy_bytes(page+0x080u,exit_stub,sizeof(exit_stub));
  KixProgramAPI* api=(KixProgramAPI*)(page+0x300u);
@@ -109,6 +109,7 @@ void build_user_api(Process& p){
  api->gui_poll_key=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x240u);
  api->file_read=reinterpret_cast<int(*)(const char*,unsigned char*,unsigned int,unsigned int*)>(USER_API_PAGE+0x260u);
  api->file_write=reinterpret_cast<int(*)(const char*,const unsigned char*,unsigned int)>(USER_API_PAGE+0x280u);
+ api->gui_poll_mouse=reinterpret_cast<int(*)(unsigned int,unsigned int*,unsigned int*,unsigned int*)>(USER_API_PAGE+0x2A0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -575,6 +576,13 @@ TrapFrame* process_syscall(TrapFrame* frame){
       !filesystem_write_file(path,(const char*)user_file_write_staging,length)){
     frame->eax=0xFFFFFFFFu;return frame;
    }
+   frame->eax=0u;return frame;
+  }
+  case 18u:{
+   if(frame->ebx!=p.handle||!frame->ecx||!frame->edx||!frame->esi||
+      !paging_user_range(&p.space,frame->ecx,sizeof(u32))||!paging_user_range(&p.space,frame->edx,sizeof(u32))||!paging_user_range(&p.space,frame->esi,sizeof(u32))){frame->eax=0xFFFFFFFFu;return frame;}
+   u32 x=0xFFFFFFFFu,y=0xFFFFFFFFu,buttons=0u;
+   if(!window_user_poll_mouse(p.handle,&x,&y,&buttons)||!paging_copy_to_user(&p.space,frame->ecx,&x,sizeof(x))||!paging_copy_to_user(&p.space,frame->edx,&y,sizeof(y))||!paging_copy_to_user(&p.space,frame->esi,&buttons,sizeof(buttons))){frame->eax=0xFFFFFFFFu;return frame;}
    frame->eax=0u;return frame;
   }
   default:frame->eax=0xFFFFFFFFu;return frame;
