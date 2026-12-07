@@ -149,7 +149,7 @@ void _start(const KixProgramAPI* api){
     unsigned char* pixels;
     int* depth;
     unsigned int window,frame=0;
-    int rotate_x=0,rotate_y=0,zoom=100,auto_rotate=1;
+    int rotate_x=0,rotate_y=0,zoom=100,auto_rotate=1,presented=0;
     if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||
        !api->gui_poll_key||!api->sleep)return;
     pixels=(unsigned char*)api->alloc(RGB_BYTES);
@@ -165,8 +165,6 @@ void _start(const KixProgramAPI* api){
         api->puts("KIX3D: Ring 3 graphics window unavailable.\\n");
         api->free(depth);api->free(pixels);return;
     }
-    api->puts("KIX3D_FRAME_PASS\\n");
-    api->puts("KIX3D_SOLID_PIPELINE_PASS\\n");
     for(;;){
         int key;
         while((key=api->gui_poll_key(window))!=-1){
@@ -187,6 +185,11 @@ void _start(const KixProgramAPI* api){
         }
         render_cube(pixels,depth,frame,rotate_x,rotate_y,zoom);
         if(api->gui_blit(window,pixels,WIDTH,HEIGHT)!=0)break;
+        if(!presented){
+            api->puts("KIX3D_FRAME_PASS\\n");
+            api->puts("KIX3D_SOLID_PIPELINE_PASS\\n");
+            presented=1;
+        }
         if(auto_rotate)++frame;
         api->sleep(1u);
     }
