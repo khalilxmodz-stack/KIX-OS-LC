@@ -2,6 +2,16 @@
 
 **KIX OS** is a custom, open and extensible 32-bit x86 operating system written primarily in C++, with a small amount of Assembly for CPU entry and interrupt handling.
 
+## Desktop apps and Mesh Studio improvements
+
+The desktop application launcher now uses purpose-drawn pictogram icons rather than text initials. Paint Studio includes a spray brush. The File Manager supports copying and cutting regular files into a bounded 64 KiB clipboard, then pasting them under a new FAT 8.3 filename; cut removes the original only after the destination write succeeds.
+
+### Mesh Studio
+
+The Ring 3 Mesh Studio editor supports cube, pyramid, octahedron and cylinder primitives. Left-drag a selected vertex to move it along the active X/Y/Z axis; right-drag to orbit the model. Press C to toggle vertex painting, use [ and ] to choose a palette color, and press P to enter the free-camera preview. Keyboard controls remain available, and S exports the current mesh as MODEL.KXM.
+
+The Ring 3 GUI ABI now exposes a bounded mouse-polling call. It returns surface-relative coordinates only for the process that owns the focused application window, and validates user pointers before returning mouse state.
+
 ## KIX OS 0.24-dev — GUI games, KIX BASIC and KixBoy
 
 ### Graphical games
