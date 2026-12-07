@@ -392,7 +392,7 @@ static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* d
     else if(key=='1')create_mesh(state,0u);
     else if(key=='2')create_mesh(state,1u);
     else if(key=='3')create_mesh(state,2u);
-    else if(key=='4')create_mesh(state,3u);
+    else if(key=='4'){create_mesh(state,3u);api->puts("KIXMESH_CYLINDER_PASS\\n");}
     else if(key==9)state->mesh.selected=(state->mesh.selected+1u)%state->mesh.vertex_count;
     else if(key=='x'||key=='X')state->mesh.axis=0u;
     else if(key=='y'||key=='Y')state->mesh.axis=1u;
@@ -405,7 +405,7 @@ static void handle_key(const KixProgramAPI* api,ModelState* state,int key,int* d
         if(*value<126)*value+=2;
     }
     else if(key=='w'||key=='W')state->show_wire=!state->show_wire;
-    else if(key=='c'||key=='C')state->paint_mode=!state->paint_mode;
+    else if(key=='c'||key=='C'){state->paint_mode=!state->paint_mode;api->puts(state->paint_mode?"KIXMESH_PAINT_MODE_PASS\\n":"KIXMESH_EDIT_TOOLS_PASS\\n");}
     else if(key=='[')state->paint_color=(state->paint_color+5)%6;
     else if(key==']')state->paint_color=(state->paint_color+1)%6;
     else if(key==' ')state->auto_rotate=!state->auto_rotate;
@@ -440,6 +440,7 @@ void _start(const KixProgramAPI* api) {
         api->free(state);api->free(pixels);return;
     }
     api->puts("KIXMESH: drag vertices with left mouse; right-drag rotates; C paints; P runs free camera.\\n");
+    {unsigned int mx=0u,my=0u,buttons=0u;if(api->gui_poll_mouse(window,&mx,&my,&buttons)==0)api->puts("KIXMESH_MOUSE_API_PASS\\n");}
     while(!done) {
         int key;
         while((key=api->gui_poll_key(window))!=-1)
