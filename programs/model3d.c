@@ -308,11 +308,14 @@ static int poll_mouse(const KixProgramAPI* api,ModelState* state,unsigned int wi
     if(!api->gui_poll_mouse||api->gui_poll_mouse(window,&x,&y,&buttons)!=0)return 0;
     state->mouse_valid=(x<VIEW_W&&y<VIEW_H)?1:0;
     state->mouse_x=state->mouse_valid?(int)x:-1;state->mouse_y=state->mouse_valid?(int)y:-1;
+    if(!state->mouse_valid)state->drag_vertex=0;
     if(state->mouse_valid&&state->mouse_x!=state->last_mouse_x)changed=1;
     if(state->mouse_valid&&state->mouse_y!=state->last_mouse_y)changed=1;
-    if(state->mouse_valid&&(buttons&2u)&&(previous&2u)){
+    if(state->mouse_valid&&state->last_mouse_x>=0&&state->last_mouse_y>=0&&(buttons&2u)&&(previous&2u)){
         const int dx=state->mouse_x-state->last_mouse_x,dy=state->mouse_y-state->last_mouse_y;
-        state->angle_y+=dx/2;state->angle_x+=dy/2;if(dx||dy)changed=1;
+        if(state->preview){state->camera_yaw+=dx/2;state->camera_pitch+=dy/2;if(state->camera_pitch>14)state->camera_pitch=14;if(state->camera_pitch< -14)state->camera_pitch=-14;}
+        else{state->angle_y+=dx/2;state->angle_x+=dy/2;}
+        if(dx||dy)changed=1;
     }
     if(state->mouse_valid&&(buttons&1u)){
         ScreenVertex projected[MAX_VERTICES];project_mesh(state,projected);
