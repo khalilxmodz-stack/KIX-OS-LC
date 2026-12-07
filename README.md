@@ -2,7 +2,7 @@
 
 **KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
 
-> **Development snapshot — 7 December 2026.** This is an experimental hobby OS. Build and QEMU smoke tests are automated; hardware compatibility and application coverage are still evolving.
+> **Development snapshot — 7 December 2026 · KIX OS 0.28-dev.** This is an experimental hobby OS. KIXGL DevGames, KGL scripting, shared PC-speaker effects and a wider 8086 DOS compatibility subset are included in this development line. Hardware compatibility and application coverage are still evolving.
 
 ## Current highlights
 
