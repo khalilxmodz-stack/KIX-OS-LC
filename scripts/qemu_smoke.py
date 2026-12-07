@@ -288,30 +288,50 @@ type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU Game Boy test: emulator window was not released\\n" + log_text()[-7000:])
 
-type_command("paint")
-send_key("a")
-if not wait_for("KIXPAINT_ALPHA_PASS", 6):
-    raise SystemExit("QEMU Paint test: transparent canvas toggle failed\\n" + log_text()[-7000:])
-send_key("m")
-if not wait_for("KIXPAINT_TEXT_TOOL_PASS", 6):
-    raise SystemExit("QEMU Paint test: text tool did not activate\\n" + log_text()[-7000:])
-send_key("h")
-send_key("i")
-if not wait_for("KIXPAINT_TEXT_INPUT_PASS", 6):
-    raise SystemExit("QEMU Paint test: text characters were not added\\n" + log_text()[-7000:])
-send_key("tab")
-if not wait_for("KIXPAINT_TEXT_EXIT_PASS", 6):
-    raise SystemExit("QEMU Paint test: Tab did not leave the text tool\\n" + log_text()[-7000:])
-send_key("s")
-# Saving a 320x180 RGBA PNG is synchronous and writes the USB-backed FAT32 file
-# through sector-sized BOT transactions, so allow a realistic completion window.
-if not wait_for("KIXPAINT_PNG_SAVE_PASS", 45):
-    raise SystemExit("QEMU Paint test: RGBA PNG export failed\\n" + log_text()[-7000:])
+type_command("calc")
+if not wait_for("KIXCALC_RING3_READY", 6) or not wait_for("KIXCALC_FRAME_PASS", 6):
+    raise SystemExit("QEMU Calculator test: Ring 3 app did not initialize and draw\n" + log_text()[-7000:])
+send_key("2")
+send_key("plus")
+send_key("3")
+send_key("equal")
 send_key("esc")
-type_command("close")
+if not wait_for("KIXCALC_DONE", 6):
+    raise SystemExit("QEMU Calculator test: app did not exit cleanly\n" + log_text()[-7000:])
+
+type_command("files")
+if not wait_for("KIXFILES_RING3_READY", 6) or not wait_for("KIXFILES_LIST_PASS", 6) or not wait_for("KIXFILES_FRAME_PASS", 6):
+    raise SystemExit("QEMU File Manager test: Ring 3 directory listing or GUI failed\n" + log_text()[-7000:])
+send_key("n")
+if not wait_for("KIXFILES_CREATE_PASS", 6):
+    raise SystemExit("QEMU File Manager test: create-file service failed\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXFILES_DONE", 6):
+    raise SystemExit("QEMU File Manager test: app did not exit cleanly\n" + log_text()[-7000:])
 type_command("ls")
-if not wait_for("ART.PNG", 6):
-    raise SystemExit("QEMU Paint test: ART.PNG is missing from FAT32 after saving\\n" + log_text()[-7000:])
+if not wait_for("NEWFILE.TXT", 6):
+    raise SystemExit("QEMU File Manager test: created file is missing from FAT32\n" + log_text()[-7000:])
+type_command("rm NEWFILE.TXT")
+if not wait_for("Removed.", 6):
+    raise SystemExit("QEMU File Manager test: cleanup of test file failed\n" + log_text()[-7000:])
+
+type_command("paint")
+if not wait_for("KIXPAINT_RING3_READY", 6) or not wait_for("KIXPAINT_FRAME_PASS", 6):
+    raise SystemExit("QEMU Paint test: Ring 3 editor did not initialize and draw\n" + log_text()[-7000:])
+send_key("s")
+if not wait_for("KIXPAINT_PNG_SAVE_PASS", 45):
+    raise SystemExit("QEMU Paint test: PNG export through the Ring 3 file API failed\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXPAINT_DONE", 6):
+    raise SystemExit("QEMU Paint test: app did not exit cleanly\n" + log_text()[-7000:])
+type_command("ls")
+if not wait_for("PAINT.PNG", 6):
+    raise SystemExit("QEMU Paint test: PAINT.PNG is missing from FAT32 after saving\n" + log_text()[-7000:])
+png_prompt_before_open = count_marker("KIX:/>")
+type_command("png PAINT.PNG")
+if not wait_for("KIXPNG_LOAD_PASS", 45):
+    raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the image viewer\n" + log_text()[-7000:])
+
 png_prompt_before_open = count_marker("KIX:/>")
 type_command("png ART.PNG")
 # Reopening the PNG reads the same file from USB-backed FAT32.

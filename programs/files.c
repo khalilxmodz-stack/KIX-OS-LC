@@ -13,7 +13,7 @@ static char status[40]="READY";
 static void refresh(const KixProgramAPI* api){
  entry_count=0;selected=0;
  if(!api->file_list||api->file_list(entries,MAX_ENTRIES,&entry_count)!=0){entry_count=0;status[0]='D';status[1]='I';status[2]='S';status[3]='K';status[4]=0;}
- else{status[0]='R';status[1]='E';status[2]='A';status[3]='D';status[4]='Y';status[5]=0;}
+ else{status[0]='R';status[1]='E';status[2]='A';status[3]='D';status[4]='Y';status[5]=0;api->puts("KIXFILES_LIST_PASS\\n");}
  dirty=1;
 }
 static void open_selected(const KixProgramAPI* api){
@@ -37,7 +37,7 @@ static void action(const KixProgramAPI* api,int key){
  }
  else if(key=='r'||key=='R')refresh(api);
  else if(key=='n'||key=='N'){
-  if(api->file_touch("NEWFILE.TXT")==0){status[0]='C';status[1]='R';status[2]='E';status[3]='A';status[4]='T';status[5]='E';status[6]='D';status[7]=0;}else{status[0]='F';status[1]='A';status[2]='I';status[3]='L';status[4]=0;}refresh(api);
+  if(api->file_touch("NEWFILE.TXT")==0){api->puts("KIXFILES_CREATE_PASS\\n");status[0]='C';status[1]='R';status[2]='E';status[3]='A';status[4]='T';status[5]='E';status[6]='D';status[7]=0;}else{status[0]='F';status[1]='A';status[2]='I';status[3]='L';status[4]=0;}refresh(api);
  }
  else if(key=='m'||key=='M'){
   if(api->file_mkdir("NEWDIR")==0){status[0]='M';status[1]='K';status[2]='D';status[3]='I';status[4]='R';status[5]=0;}else{status[0]='F';status[1]='A';status[2]='I';status[3]='L';status[4]=0;}refresh(api);
