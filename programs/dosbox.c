@@ -90,47 +90,73 @@ static void interrupt(Cpu8086* c,unsigned char n){
 }
 static int step(Cpu8086* c){
  unsigned char op=fetch8(c);
- if(op==0xF6u||op==0xF7u){
-  unsigned char m=fetch8(c);unsigned int mod=m>>6,g=(m>>3)&7u;unsigned short address=mod==3u?0u:ea(c,m);
-  if(op==0xF6u){
-   unsigned int value=get_rm8(c,m,address),result=0,mask=255u;
-   if(g==0u){unsigned int imm=fetch8(c);logic_flags(c,value&imm,mask,0x80u);return 1;}
-   if(g==1u)return 0;
-   if(g==2u){set_rm8(c,m,address,(unsigned char)(~value));return 1;}
-   if(g==3u){result=(0u-value)&mask;logic_flags(c,result,mask,0x80u);if(value)c->flags|=CF;if(value==0x80u)c->flags|=OF;set_rm8(c,m,address,(unsigned char)result);return 1;}
-   if(g==4u||g==5u){
-    c->flags=(unsigned short)(c->flags&~(CF|OF));
-    if(g==4u){
-     unsigned int product=(unsigned int)c->r[0]*value;
-     c->r[0]=(unsigned short)product;c->r[2]=(unsigned short)(product>>16);
-     if(product>0xFFFFu)c->flags|=CF|OF;
-    }else{
-     int product=(int)(short)c->r[0]*(int)(short)value;
-     c->r[0]=(unsigned short)product;c->r[2]=(unsigned short)((unsigned int)product>>16);
-     if(product < -32768 || product > 32767)c->flags|=CF|OF;
-    }
-    return 1;
+ if(op==0xF6u){
+  unsigned char m=fetch8(c);unsigned int g=(m>>3)&7u;unsigned short address=(m>>6)==3u?0u:ea(c,m);
+  unsigned int value=get_rm8(c,m,address);
+  if(g==0u){unsigned int imm=fetch8(c);logic_flags(c,value&imm,255u,0x80u);return 1;}
+  if(g==1u)return 0;
+  if(g==2u){set_rm8(c,m,address,(unsigned char)(~value));return 1;}
+  if(g==3u){unsigned int result=(0u-value)&255u;logic_flags(c,result,255u,0x80u);if(value)c->flags|=CF;if(value==0x80u)c->flags|=OF;set_rm8(c,m,address,(unsigned char)result);return 1;}
+  if(g==4u||g==5u){
+   c->flags=(unsigned short)(c->flags&~(CF|OF));
+   if(g==4u){
+    unsigned int product=(unsigned int)reg8(c,0)*value;
+    set_reg8(c,0,(unsigned char)product);set_reg8(c,4,(unsigned char)(product>>8));
+    if((product>>8)!=0u)c->flags|=CF|OF;
+   }else{
+    int product=(int)(signed char)reg8(c,0)*(int)(signed char)value;
+    c->r[0]=(unsigned short)product;
+    if(product < -128 || product > 127)c->flags|=CF|OF;
    }
-   {
-    unsigned int dividend=((unsigned int)c->r[2]<<16)|c->r[0];
-    if(!value){c->fault=1;return 0;}
-    if(g==6u){
-     unsigned int quotient=dividend/value,remainder=dividend%value;
-     if(quotient>0xFFFFu){c->fault=1;return 0;}
-     c->r[0]=(unsigned short)quotient;c->r[2]=(unsigned short)remainder;return 1;
-    }else{
-     int negative=(dividend&0x80000000u)!=0u;
-     unsigned int magnitude=negative?(~dividend+1u):dividend;
-     int divisor=(short)value;int divisor_negative=divisor<0;
-     unsigned int divisor_magnitude=(unsigned int)(divisor_negative?-divisor:divisor);
-     unsigned int quotient=magnitude/divisor_magnitude,remainder=magnitude%divisor_magnitude;
-     int result_negative=negative!=divisor_negative;
-     if((result_negative&&quotient>32768u)||(!result_negative&&quotient>32767u)){c->fault=1;return 0;}
-     int q=result_negative?-(int)quotient:(int)quotient;
-     int r=negative?-(int)remainder:(int)remainder;
-     c->r[0]=(unsigned short)q;c->r[2]=(unsigned short)r;return 1;
-    }
+   return 1;
+  }
+  if(!value){c->fault=1;return 0;}
+  if(g==6u){
+   unsigned int dividend=c->r[0],quotient=dividend/value,remainder=dividend%value;
+   if(quotient>255u){c->fault=1;return 0;}
+   set_reg8(c,0,(unsigned char)quotient);set_reg8(c,4,(unsigned char)remainder);return 1;
+  }else{
+   int dividend=(short)c->r[0],divisor=(signed char)value;
+   int quotient=dividend/divisor,remainder=dividend%divisor;
+   if(quotient < -128 || quotient > 127){c->fault=1;return 0;}
+   set_reg8(c,0,(unsigned char)quotient);set_reg8(c,4,(unsigned char)remainder);return 1;
+  }
+ }
+ if(op==0xF7u){
+  unsigned char m=fetch8(c);unsigned int g=(m>>3)&7u;unsigned short address=(m>>6)==3u?0u:ea(c,m);
+  unsigned int value=get_rm16(c,m,address);
+  if(g==0u){unsigned int imm=fetch16(c);logic_flags(c,value&imm,0xFFFFu,0x8000u);return 1;}
+  if(g==1u)return 0;
+  if(g==2u){set_rm16(c,m,address,(unsigned short)(~value));return 1;}
+  if(g==3u){unsigned int result=(0u-value)&0xFFFFu;logic_flags(c,result,0xFFFFu,0x8000u);if(value)c->flags|=CF;if(value==0x8000u)c->flags|=OF;set_rm16(c,m,address,(unsigned short)result);return 1;}
+  if(g==4u||g==5u){
+   c->flags=(unsigned short)(c->flags&~(CF|OF));
+   if(g==4u){
+    unsigned int product=(unsigned int)c->r[0]*value;
+    c->r[0]=(unsigned short)product;c->r[2]=(unsigned short)(product>>16);
+    if(c->r[2])c->flags|=CF|OF;
+   }else{
+    int product=(int)(short)c->r[0]*(int)(short)value;
+    unsigned int bits=(unsigned int)product;
+    c->r[0]=(unsigned short)bits;c->r[2]=(unsigned short)(bits>>16);
+    if(product < -32768 || product > 32767)c->flags|=CF|OF;
    }
+   return 1;
+  }
+  if(!value){c->fault=1;return 0;}
+  if(g==6u){
+   unsigned int dividend=((unsigned int)c->r[2]<<16)|c->r[0];
+   unsigned int quotient=dividend/value,remainder=dividend%value;
+   if(quotient>0xFFFFu){c->fault=1;return 0;}
+   c->r[0]=(unsigned short)quotient;c->r[2]=(unsigned short)remainder;return 1;
+  }else{
+   unsigned int raw=((unsigned int)c->r[2]<<16)|c->r[0];
+   int dividend=(raw&0x80000000u)?(-1-(int)(~raw)):(int)raw;
+   int divisor=(short)value;
+   if(dividend==(-2147483647-1)&&divisor==-1){c->fault=1;return 0;}
+   int quotient=dividend/divisor,remainder=dividend%divisor;
+   if(quotient < -32768 || quotient > 32767){c->fault=1;return 0;}
+   c->r[0]=(unsigned short)quotient;c->r[2]=(unsigned short)remainder;return 1;
   }
  }
  if(op==0xD0u||op==0xD1u||op==0xD2u||op==0xD3u||op==0xC0u||op==0xC1u){
