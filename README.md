@@ -14,10 +14,10 @@
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
 - Bounded Ring 3 file copy/move, PC-speaker effects and AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
-- Ring 3 Mesh Studio, KIXGL 3D Lab with RGB24 texture mapping, software triangle demo and KixBoy/Game Boy emulator.
+- Ring 3 Mesh Studio, KIXGL 3D Lab with cached transforms, incremental triangle rasterization, optional perspective-correct textures and backface culling, software triangle demo and KixBoy/Game Boy emulator.
 - `kixgl_world.h` ray/AABB picking, nearest-hit queries and minimum-penetration AABB collision resolution; `raylib.h` provides the KIXRaylib Lite software-rendering subset: camera control, textured KIXGL buffers, triangles, cubes, planes, low-poly spheres, AABB checks and ray-vs-box queries. It validates vertex ranges and is not the upstream raylib ABI.
 - Ring 3 C++ Studio (`cppstudio`) and `kix_cpp_runtime.hpp` allocation, output, sleep and a small dynamic `kix::Vector<T>` container.
-- Paint Studio, Ring 3 Nano editor, PNG Viewer, Assembly Studio, KIX BASIC, HTML Viewer (experimental), Pac-Man and Tetris GUI applications.
+- Paint Studio, Ring 3 Nano editor, Ring 3 PNG Viewer, Wallpaper Settings, HTML Viewer and Pac-Man/Tetris Games, plus Assembly Studio and KIX BASIC.
 - Local account name/password support and selectable desktop wallpapers.
 - Offline-first runtime: networking sources are retained for research, but network initialization and Internet access are disabled in the current boot configuration.
 
@@ -52,7 +52,7 @@ Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident e
 | S | Export MODEL.KXM |
 | Esc | Exit Mesh Studio (or leave Preview first) |
 
-KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional lights, point lights, light intensity, radius, ambient contribution and nearest-sampled RGB24 texture mapping. Textures are caller-owned buffers limited to 128×128 and use normalized 16-bit UV coordinates (with optional repeat wrapping); the initial mapping path is affine, not perspective-correct. Mesh Studio displays a live FPS counter and paces frames toward a 30 FPS ceiling to reduce unnecessary CPU work; actual FPS depends on the CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
+KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional and point lights, ambient contribution and nearest-sampled RGB24 textures (128×128 maximum). Rotation and camera trigonometry are cached until angles change; triangle edge functions advance incrementally across each scanline instead of being recomputed for every pixel. Perspective-correct texture interpolation and backface culling are optional switches, preserving a low-cost affine path on weak CPUs. Mesh Studio still caps continuous updates near 30 FPS; actual performance depends on CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
 
 `kixgl_world.h` adds integer-only world queries: ray-vs-AABB intersection (Q10 directions), nearest hit among collider arrays, AABB overlap, translation and minimum-penetration-axis collision resolution. The `kixgl` command opens a Ring 3 test scene that exercises texturing, raycasting and collision. `raylib.h` is a deliberately small KIXRaylib Lite compatibility layer; it is not the upstream raylib library or ABI.
 
@@ -82,7 +82,7 @@ SOUND 1
 
 **The architecture target is to run every user-facing application as an isolated Ring 3 process.** Kernel mode remains responsible for privileged work such as drivers, memory management, filesystem operations, the scheduler, system calls and the window-server boundary.
 
-The following graphical programs already run as Ring 3 KX32 applications:
+The following graphical programs run as Ring 3 KX32 applications:
 
 - Mesh Studio (MODEL3D.KX)
 - 3D Lab (CUBE3D.KX)
@@ -90,9 +90,9 @@ The following graphical programs already run as Ring 3 KX32 applications:
 - KIXGL texture / raycast / collision lab (KIXGLAB.KX)
 - C++ Studio source editor (CPPEDIT.KX)
 - KixBoy (KIXBOY.KX)
-- Calculator (CALC.KX), File Manager (FILES.KX) and Paint Studio (PAINT.KX), using bounded Ring 3 filesystem and GUI system calls.
+- Calculator (CALC.KX), File Manager (FILES.KX), Paint Studio (PAINT.KX), PNG Viewer (PNGVIEW.KX), Wallpaper Settings (WALLPAP.KX), HTML Viewer (HTMLVIEW.KX) and Games (GAMES.KX), using bounded Ring 3 filesystem, image and GUI calls.
 
-The launcher still contains kernel-side UI code, but Task Manager, System Monitor and Nano now start isolated Ring 3 KX32 programs (`TASKMGR.KX`, `SYSMON.KX`, `NANO.KX`). The legacy Assembly Studio entry also opens the Ring 3 Nano text editor for `.ASM` files; the former syntax-highlighted kernel editor is no longer the default path. Calculator, File Manager and Paint use their Ring 3 programs. PNG Viewer, wallpaper settings, HTML Viewer and GUI games still contain kernel-side UI code and are not yet fully migrated.
+The launcher itself remains kernel-managed, but PNG Viewer (`PNGVIEW.KX`), Wallpaper Settings (`WALLPAP.KX`), HTML Viewer (`HTMLVIEW.KX`) and Pac-Man/Tetris (`GAMES.KX`) now own their windows, drawing loops and input handling in Ring 3. The kernel retains bounded syscalls for wallpaper changes and PNG decoding: compressed PNG parsing/decompression stays in a kernel service, which returns copied RGB24 pixels to the isolated viewer rather than exposing kernel pointers.
 
 Third-party and experimental KX32 programs are loaded into their own address spaces. A program fault should terminate that process rather than execute the program in Ring 0. The kernel still owns the framebuffer and validates each GUI frame, keyboard event, mouse query and file operation at the syscall boundary.
 

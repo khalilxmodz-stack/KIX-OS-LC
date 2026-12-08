@@ -582,6 +582,18 @@ bool load_file(const char* path) {
     return true;
 }
 
+bool png_viewer_decode_for_process(const char* path,u8* output,u32 capacity,u32* width,u32* height){
+    if(!path||!*path||!output||!width||!height||!filesystem_ready())return false;
+    u32 file_size=0,bytes_read=0;
+    if(!filesystem_file_size(path,&file_size)||!file_size||file_size>=sizeof(file_data))return false;
+    if(!filesystem_read_file(path,(char*)file_data,sizeof(file_data),&bytes_read)||bytes_read!=file_size)return false;
+    if(!decode_png(file_data,bytes_read)||!image_width||!image_height||
+       image_width>PNG_MAX_WIDTH||image_height>PNG_MAX_HEIGHT||image_rgb_size>capacity)return false;
+    for(u32 i=0;i<image_rgb_size;++i)output[i]=rgb_data[i];
+    *width=image_width;*height=image_height;
+    return true;
+}
+
 void refresh_png_list() {
     FilesystemEntry entries[PNG_FILE_LIMIT];
     const u32 count = filesystem_list_entries(entries, PNG_FILE_LIMIT);

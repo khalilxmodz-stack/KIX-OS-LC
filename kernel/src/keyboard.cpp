@@ -58,6 +58,7 @@ namespace {
 }
 
 int keyboard_poll_key() {
+    console_gui_clock_update();
     usb_poll();
     i32 mouse_dx=0,mouse_dy=0;u8 mouse_buttons=0;
     usb_hid_mouse_read(&mouse_dx,&mouse_dy,&mouse_buttons);

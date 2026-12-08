@@ -1,4 +1,5 @@
 #include "console.hpp"
+#include "service.hpp"
 #include "font8x8.hpp"
 #include "paging.hpp"
 #include "memory.hpp"
@@ -46,6 +47,32 @@ u32 utf8_stream_codepoint=0u,utf8_stream_minimum=0u;
 u32 utf8_stream_remaining=0u;
 
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
+inline u8 inb(u16 port){u8 value;asm volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
+u8 rtc_read_register(u8 reg){outb(0x70u,reg);return inb(0x71u);}
+u8 rtc_bcd_to_binary(u8 value){return (u8)((value&0x0Fu)+((value>>4)*10u));}
+bool rtc_read_clock(u8* hour,u8* minute,u8* second){
+ if(!hour||!minute||!second)return false;
+ for(u32 attempt=0;attempt<4u;++attempt){
+  if(rtc_read_register(0x0Au)&0x80u)continue;
+  u8 sec=rtc_read_register(0x00u),min=rtc_read_register(0x02u),hr=rtc_read_register(0x04u);
+  u8 mode=rtc_read_register(0x0Bu),again=rtc_read_register(0x00u);
+  if(sec!=again)continue;
+  const bool binary=(mode&0x04u)!=0,twenty_four=(mode&0x02u)!=0;
+  const bool pm=(hr&0x80u)!=0;hr=(u8)(hr&0x7Fu);
+  if(!binary){sec=rtc_bcd_to_binary(sec);min=rtc_bcd_to_binary(min);hr=rtc_bcd_to_binary(hr);}
+  if(!twenty_four){hr=(u8)(hr%12u);if(pm)hr=(u8)(hr+12u);}
+  if(hr>23u||min>59u||sec>59u)return false;
+  *hour=hr;*minute=min;*second=sec;return true;
+ }
+ return false;
+}
+void make_clock_text(char* output){
+ u8 h=0,m=0,s=0;
+ if(!rtc_read_clock(&h,&m,&s)){output[0]='-';output[1]='-';output[2]=':';output[3]='-';output[4]='-';output[5]=':';output[6]='-';output[7]='-';output[8]=0;return;}
+ output[0]=(char)('0'+h/10u);output[1]=(char)('0'+h%10u);output[2]=':';
+ output[3]=(char)('0'+m/10u);output[4]=(char)('0'+m%10u);output[5]=':';
+ output[6]=(char)('0'+s/10u);output[7]=(char)('0'+s%10u);output[8]=0;
+}
 void flush_rect(u32 x,u32 y,u32 width,u32 height){
  if(!framebuffer_backbuffer||!framebuffer_device||!width||!height||
     x>=framebuffer_width||y>=framebuffer_height)return;
@@ -668,9 +695,30 @@ void console_gui_draw_taskbar(){
  draw_text(24u,y+12u,"Apps",pack_rgb(235u,246u,255u));
  fill_rect(84u,y+5u,116u,24u,pack_rgb(terminal_visible?31u:20u,terminal_visible?111u:58u,terminal_visible?150u:82u));
  draw_text(99u,y+12u,"Terminal",pack_rgb(245u,250u,255u));
- draw_text( framebuffer_width>240u?framebuffer_width-136u:8u,y+12u,"KIX OS  |  32-bit",pack_rgb(130u,176u,207u));
+ if(framebuffer_width>420u)draw_text(framebuffer_width-158u,y+12u,"KIX OS  |  32-bit",pack_rgb(130u,176u,207u));
  window_taskbar_draw();
+ char clock_text[9];make_clock_text(clock_text);
+ const u32 clock_x=framebuffer_width>100u?framebuffer_width-82u:8u;
+ fill_rect(clock_x-2u,y+3u,82u,27u,pack_rgb(8u,24u,38u));
+ draw_text(clock_x,y+12u,clock_text,pack_rgb(205u,232u,248u));
  flush_if_unclipped(0u,y,framebuffer_width,TASKBAR_HEIGHT);
+}
+void console_gui_clock_update(){
+ if(!framebuffer_active)return;
+ static u32 last_probe=0xFFFFFFFFu;
+ static char last_text[9]="";
+ const u32 now=service_uptime_ticks();
+ if(last_probe!=0xFFFFFFFFu&&now-last_probe<10u)return;
+ last_probe=now;
+ char current[9];make_clock_text(current);
+ bool same=true;for(u32 i=0;i<9u;++i)if(current[i]!=last_text[i]){same=false;break;}
+ if(same)return;
+ for(u32 i=0;i<9u;++i)last_text[i]=current[i];
+ const u32 y=framebuffer_height>TASKBAR_HEIGHT?framebuffer_height-TASKBAR_HEIGHT:0u;
+ const u32 x=framebuffer_width>100u?framebuffer_width-82u:8u;
+ fill_rect(x-2u,y+3u,82u,27u,pack_rgb(8u,24u,38u));
+ draw_text(x,y+12u,current,pack_rgb(205u,232u,248u));
+ flush_if_unclipped(x-2u,y+3u,82u,27u);
 }
 void console_gui_terminal_set_visible(bool visible){
  if(terminal_visible==visible)return;

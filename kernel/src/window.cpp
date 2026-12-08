@@ -1171,6 +1171,64 @@ bool window_open_app(WindowApplication application, const char* argument) {
         console_write_line("GUI apps need a supported framebuffer; VGA text mode is active.");
         return false;
     }
+    if (application == APP_PNG || application == APP_HTML ||
+        application == APP_WALLPAPER || application == APP_GAMES ||
+        application == WINDOW_APP_PACMAN || application == WINDOW_APP_TETRIS) {
+        if (!filesystem_ready() && (application == APP_PNG || application == APP_HTML ||
+            application == APP_WALLPAPER)) {
+            console_write_line("This application needs a mounted FAT32 volume.");
+            return false;
+        }
+        const auto valid_name = [](const char* name, const char* extension) -> bool {
+            if (!name || !*name) return false;
+            u32 length=0,dot=13u;
+            while(name[length]){
+                const char ch=name[length];
+                if(length>=12u)return false;
+                if(ch=='.'){if(dot!=13u)return false;dot=length;}
+                else if(!((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||
+                          (ch>='0'&&ch<='9')||ch=='_'||ch=='-'))return false;
+                ++length;
+            }
+            if(!length||!dot||dot==13u||length-dot-1u!=3u)return false;
+            for(u32 i=0;i<3u;++i){
+                char a=name[dot+1u+i],b=extension[i];
+                if(a>='a'&&a<='z')a=(char)(a-'a'+'A');
+                if(a!=b)return false;
+            }
+            return true;
+        };
+        if(application == APP_PNG){
+            const char* filename=argument&&*argument?argument:"";
+            if(*filename&&!valid_name(filename,"PNG")){
+                console_write_line("PNG Viewer: use a root FAT32 .PNG filename (8.3 format).");
+                return false;
+            }
+            u32 length=0;while(filename[length])++length;
+            if(!filesystem_write_file("PNGNAME.TXT",filename,length)){
+                console_write_line("PNG Viewer: could not store the image selection.");
+                return false;
+            }
+            return program_run("PNGVIEW.KX");
+        }
+        if(application == APP_HTML){
+            const char* filename=argument&&*argument?argument:"HTMLEXP.HTM";
+            if(!valid_name(filename,"HTM")){
+                console_write_line("HTML Viewer: use a root FAT32 .HTM filename (8.3 format).");
+                return false;
+            }
+            u32 length=0;while(filename[length])++length;
+            if(!filesystem_write_file("HTMLNAME.TXT",filename,length)){
+                console_write_line("HTML Viewer: could not store the page selection.");
+                return false;
+            }
+            const bool started=program_run("HTMLVIEW.KX");
+            if(started)console_write_line("HTML Viewer opened. Up/Down scroll; R reloads; Escape returns to the shell.");
+            return started;
+        }
+        if(application == APP_WALLPAPER)return program_run("WALLPAP.KX");
+        return program_run("GAMES.KX");
+    }
     if (application == APP_TASK) return program_run("TASKMGR.KX");
     if (application == APP_MONITOR) return program_run("SYSMON.KX");
     if (application == APP_CALC) return program_run("CALC.KX");

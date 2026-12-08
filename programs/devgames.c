@@ -68,6 +68,7 @@ static void edit_key(const KixProgramAPI* api,int key){if(key==KIX_KEY_LEFT){if(
 void _start(const KixProgramAPI* api){
  if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->sleep||!api->file_read||!api->file_write||!api->speaker_tone||!api->get_ticks)return;
  if(!kixglInit(&gl,api,"KIXGL DevGames - KGL Studio"))return;
+ kixglSetPerspectiveCorrection(&gl,1);
  refresh_files(api);if(!load_named(api,"DEMO.KGL"))default_source();api->puts("KIXGL_DEVGAMES_READY\n");
  int mode=parse_script(api)?1:0,done=0;
  if(mode){api->puts("KIXGL_DEVGAMES_PASS\n");if(render_scene())api->puts("KIXGL_DEVGAMES_RENDER_PASS\n");}else draw_editor();

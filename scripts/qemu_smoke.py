@@ -466,9 +466,11 @@ if not wait_for("KIXGL_DEVGAMES_DONE", 8):
 
 
 type_command("html HTMLEXP.HTM")
-if not wait_for("HTML Viewer opened.", 6):
-    raise SystemExit("QEMU HTML test: packaged experimental HTML fixture did not open\\n" + log_text()[-7000:])
+if not wait_for("HTML Viewer opened.", 6) or not wait_for("KIXHTML_RING3_READY", 8):
+    raise SystemExit("QEMU HTML test: Ring 3 HTML viewer did not start\\n" + log_text()[-7000:])
 send_key("esc")
+if not wait_for("KIXHTML_RING3_DONE", 8):
+    raise SystemExit("QEMU HTML test: Ring 3 viewer did not close cleanly\\n" + log_text()[-7000:])
 type_command("close")
 type_command("windows")
 if not wait_for("No application windows are open.", 5):
@@ -641,35 +643,36 @@ if not wait_for("KIXPAINT_DONE", 6):
 send_key("esc")
 type_command("close")
 
-# Verify the PNG decoder independently; Paint's import workflow is not yet ported.
+# PNG decoding is a bounded kernel service; the viewer itself now owns a Ring 3 window.
 type_command("png SMOKE.PNG")
-if not wait_for("KIXPNG_LOAD_PASS", 20):
-    raise SystemExit("QEMU PNG test: RGBA PNG could not be decoded or opened\\n" + log_text()[-7000:])
+if not wait_for("KIXPNG_RING3_READY", 8) or not wait_for("KIXPNG_RING3_LOAD_PASS", 20):
+    raise SystemExit("QEMU PNG test: Ring 3 viewer could not decode SMOKE.PNG\\n" + log_text()[-7000:])
 send_key("esc")
+if not wait_for("KIXPNG_RING3_DONE", 8):
+    raise SystemExit("QEMU PNG test: Ring 3 viewer did not exit cleanly\\n" + log_text()[-7000:])
 type_command("close")
 
-prompt_before_wallpaper = count_marker("KIX:/>")
 type_command("wallpaper")
-if not wait_for_new_marker("KIX:/>", prompt_before_wallpaper, 5):
-    raise SystemExit("QEMU wallpaper test: settings window did not return control to the shell\\n" + log_text()[-7000:])
+if not wait_for("KIXWALLPAPER_RING3_READY", 8):
+    raise SystemExit("QEMU wallpaper test: Ring 3 settings app did not start\\n" + log_text()[-7000:])
 for _ in range(12):
     send_key("down")
 send_key("ret")
-if not wait_for("KIXPNG_LOAD_PASS", 20):
-    raise SystemExit("QEMU wallpaper image test: bundled NEBULA.PNG did not open\\n" + log_text()[-7000:])
-send_key("w")
-if not wait_for("KIXPNG_WALLPAPER_APPLY_PASS", 30):
-    raise SystemExit("QEMU wallpaper image test: applying NEBULA.PNG did not complete\\n" + log_text()[-7000:])
+if not wait_for("KIXWALLPAPER_RING3_APPLY_PASS", 20):
+    raise SystemExit("QEMU wallpaper test: Ring 3 app could not apply NEBULA.PNG\\n" + log_text()[-7000:])
 send_key("esc")
-prompt_before_wallpaper_windows = count_marker("KIX:/>")
-type_command("windows")
-if not wait_for_new_marker("KIX:/>", prompt_before_wallpaper_windows, 5):
-    raise SystemExit("QEMU wallpaper test: shell did not resume after PNG wallpaper application\\n" + log_text()[-7000:])
-if not wait_for("Wallpaper Settings", 5) or not wait_for("PNG Image Viewer - NEBULA.PNG", 5):
-    raise SystemExit("QEMU wallpaper test: settings and PNG viewer windows were not retained\\n" + log_text()[-7000:])
+if not wait_for("KIXWALLPAPER_RING3_DONE", 8):
+    raise SystemExit("QEMU wallpaper test: Ring 3 settings app did not close cleanly\\n" + log_text()[-7000:])
 type_command("close")
+
+type_command("games")
+if not wait_for("KIXGAMES_RING3_READY", 8):
+    raise SystemExit("QEMU games test: Ring 3 game launcher did not start\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXGAMES_RING3_DONE", 8):
+    raise SystemExit("QEMU games test: Ring 3 game launcher did not close cleanly\\n" + log_text()[-7000:])
 type_command("close")
-print("QEMU apps launcher, Ring 3 Paint, PNG viewer and wallpaper tests passed.")
+print("QEMU Ring 3 HTML, PNG viewer, wallpaper and games tests passed.")
 
 # Exercise USB block writes and read-back unless this is the isolated network run.
 if not usb_only:

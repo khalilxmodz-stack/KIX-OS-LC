@@ -10,6 +10,7 @@
 #include "ac97.hpp"
 #include "service.hpp"
 #include "window.hpp"
+#include "png_viewer.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
 const u32 MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
@@ -20,6 +21,8 @@ u8 user_file_staging[USER_FILE_READ_MAX];
 u8 user_file_write_staging[USER_FILE_WRITE_MAX];
 const u32 USER_AUDIO_BYTES=32768u;
 u8 user_audio_staging[USER_AUDIO_BYTES];
+const u32 USER_IMAGE_MAX_WIDTH=512u,USER_IMAGE_MAX_HEIGHT=512u,USER_IMAGE_BYTES=USER_IMAGE_MAX_WIDTH*USER_IMAGE_MAX_HEIGHT*3u;
+u8 user_image_staging[USER_IMAGE_BYTES];
 const u32 USER_CODE_BASE=0x40000000u,USER_HEAP_BASE=0x60000000u,USER_HEAP_LIMIT=0x60400000u;
 const u32 USER_API_PAGE=0x7FFFC000u,USER_STACK_PAGE0=0x7FFFE000u,USER_STACK_PAGE1=0x7FFFF000u;
 const u32 USER_STACK_TOP=0x80000000u,KERNEL_STACK_PAGES=4u;
@@ -126,6 +129,10 @@ void build_user_api(Process& p){
  api->speaker_tone=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x320u);
  api->audio_play_pcm=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int,unsigned int)>(USER_API_PAGE+0x340u);
  api->system_info=reinterpret_cast<int(*)(KixSystemInfo*)>(USER_API_PAGE+0x360u);
+ emit_stub(page,0x380u,29u);emit_stub3(page,0x3A0u,30u);emit_stub4(page,0x3C0u,31u);
+ api->wallpaper_set_theme=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x380u);
+ api->wallpaper_set_rgb24=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int)>(USER_API_PAGE+0x3A0u);
+ api->png_decode=reinterpret_cast<int(*)(const char*,unsigned char*,unsigned int,unsigned int*)>(USER_API_PAGE+0x3C0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -659,6 +666,38 @@ TrapFrame* process_syscall(TrapFrame* frame){
     for(u32 n=0;n<sizeof(out.name)-1u&&item.name[n];++n)out.name[n]=item.name[n];
    }
    if(!paging_copy_to_user(&p.space,frame->ebx,&info,sizeof(info))){frame->eax=0xFFFFFFFFu;return frame;}
+   frame->eax=0u;return frame;
+  }
+  case 29u:{
+   if(frame->ebx>=12u||!console_gui_available()){frame->eax=0xFFFFFFFFu;return frame;}
+   console_gui_set_wallpaper_theme(frame->ebx);frame->eax=0u;return frame;
+  }
+  case 30u:{
+   const u32 width=frame->ecx,height=frame->edx;
+   if(!frame->ebx||!width||!height||width>USER_IMAGE_MAX_WIDTH||height>USER_IMAGE_MAX_HEIGHT||
+      !console_gui_available()||!paging_copy_from_user(&p.space,user_image_staging,frame->ebx,width*height*3u)){
+    frame->eax=0xFFFFFFFFu;return frame;
+   }
+   console_gui_set_wallpaper_image(user_image_staging,width,height);frame->eax=0u;return frame;
+  }
+  case 31u:{
+   char path[64];bool terminated=false;u32 width=0,height=0;
+   const u32 path_address=frame->ebx,output_address=frame->ecx,capacity=frame->edx,dimensions_address=frame->esi;
+   if(!path_address||!output_address||!capacity||capacity>USER_IMAGE_BYTES||!dimensions_address||
+      !paging_user_range(&p.space,output_address,capacity)||
+      !paging_user_range(&p.space,dimensions_address,2u*sizeof(u32))){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<sizeof(path);++i){
+    char value=0;if(path_address>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&value,path_address+i,1u))break;
+    path[i]=value;if(!value){terminated=true;break;}
+   }
+   if(!terminated||!path[0]||
+      !png_viewer_decode_for_process(path,user_image_staging,capacity,&width,&height)||
+      !width||!height||width>USER_IMAGE_MAX_WIDTH||height>USER_IMAGE_MAX_HEIGHT||
+      !paging_copy_to_user(&p.space,output_address,user_image_staging,width*height*3u)){
+    frame->eax=0xFFFFFFFFu;return frame;
+   }
+   const u32 dimensions[2]={width,height};
+   if(!paging_copy_to_user(&p.space,dimensions_address,dimensions,sizeof(dimensions))){frame->eax=0xFFFFFFFFu;return frame;}
    frame->eax=0u;return frame;
   }
   default:frame->eax=0xFFFFFFFFu;return frame;
