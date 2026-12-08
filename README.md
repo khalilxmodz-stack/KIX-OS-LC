@@ -10,7 +10,7 @@
 - 32-bit protected-mode kernel, GDT/TSS, IDT exceptions, timer interrupts and int 0x80 system calls.
 - Paging with separate user address spaces, read-only user code/API mappings, bounded user-pointer copies and process-owned memory.
 - Process handles with generation checks, Resource Objects, owner-aware cleanup and failure-injection tests.
-- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, USB HID keyboard/mouse and Nano-style editing.
+- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, PS/2 mouse polling, USB HID keyboard/mouse and Nano-style editing.
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
 - Bounded Ring 3 file copy/move, PC-speaker effects and AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
@@ -141,7 +141,7 @@ A duration unit is one timer tick (about 10 ms). These effects use the bounded m
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
-| mem, uptime, service list, drivers, pci, usb list, fonttest | System and Unicode font diagnostics |
+| mem, uptime, service list, drivers, pci, usb list, mouse stats, fonttest | System, input and Unicode diagnostics |
 | proctest, restest, pmmtest, heaptest, drivertest, vmtest | Kernel, heap and isolation tests |
 | user NAME, passwd, lock, auth status | Local account settings |
 | windows, close, reboot, halt | Window and power controls |
