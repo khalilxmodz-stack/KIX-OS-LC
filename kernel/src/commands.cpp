@@ -15,6 +15,7 @@
 #include "window.hpp"
 #include "auth.hpp"
 #include "basic.hpp"
+#include "keyboard.hpp"
 #include "types.hpp"
 namespace {
 bool text_equals(const char* a,const char* b){while(*a&&*b){if(*a!=*b)return false;++a;++b;}return *a==0&&*b==0;}
@@ -72,6 +73,7 @@ void print_help(){
  console_write_line("  pmmtest           Test physical allocator failure injection and atomic rollback");
  console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
  console_write_line("  uptime            Show uptime service time");
+ console_write_line("  mouse stats       Show PS/2 mouse initialization and packet counters");
 
 
 
@@ -159,7 +161,11 @@ void command_service(char* args){
 void shell_execute(char* line){
  if(!line||!*line)return;char* args=line;while(*args&&*args!=' ')++args;
  if(*args==' '){*args++='\0';while(*args==' ')++args;}
- if(text_equals(line,"help"))print_help();
+ if(text_equals(line,"mouse")) {
+  if(text_equals(args,"stats"))keyboard_mouse_stats();
+  else console_write_line("Usage: mouse stats");
+ }
+ else if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
  else if(text_equals(line,"version"))console_write_line("KIX OS 0.30-dev (Ring 3 apps, DOSBox Lite, KIXRaylib, AC97 PCM, Unicode BMP)");
