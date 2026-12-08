@@ -51,6 +51,7 @@ jobs:
             qemu-system-x86 \
             ccache \
             udev \
+            unifont \
             curl \
             gzip
 
