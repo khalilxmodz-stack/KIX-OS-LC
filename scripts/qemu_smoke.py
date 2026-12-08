@@ -144,6 +144,19 @@ if usb_only:
     sock.close()
     raise SystemExit(0)
 
+# Verify QEMU's built-in PS/2 mouse reaches the kernel as complete motion packets.
+if "PS/2 mouse: polling enabled." not in log_text():
+    raise SystemExit("QEMU mouse test: PS/2 auxiliary mouse did not initialize\\n" + log_text()[-7000:])
+monitor_command("mouse_move 40 30")
+time.sleep(0.25)
+monitor_command("mouse_move 24 18")
+type_command("mouse stats")
+if not wait_for("PS/2 mouse reports:", 5):
+    raise SystemExit("QEMU mouse test: kernel mouse diagnostics were unavailable\\n" + log_text()[-7000:])
+if not any(re.search(r"PS/2 mouse reports: [1-9][0-9]*", line) for line in log_text().splitlines()):
+    raise SystemExit("QEMU mouse test: no PS/2 movement packets reached the kernel\\n" + log_text()[-7000:])
+print("QEMU PS/2 mouse movement test passed.")
+
 if "AC97: PCM output ready" not in log_text():
     raise SystemExit("QEMU audio test: the emulated AC97 codec did not initialize\\n" + log_text()[-5000:])
 
