@@ -469,7 +469,7 @@ if not wait_for("KIXGL_DEVGAMES_DONE", 8):
 
 
 type_command("html HTMLEXP.HTM")
-if not wait_for("HTML Viewer opened.", 6) or not wait_for("KIXHTML_RING3_READY", 8):
+if not wait_for("KIXHTML_RING3_READY", 8) or not wait_for("KIXHTML_RING3_LOAD_PASS", 6):
     raise SystemExit("QEMU HTML test: Ring 3 HTML viewer did not start\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXHTML_RING3_DONE", 8):
