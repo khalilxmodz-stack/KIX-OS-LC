@@ -12,9 +12,9 @@ bool window_region_covered(u32 x, u32 y, u32 width, u32 height);
 
 void console_write_number(u32 value);
 void console_write_hex(u32 value);
-void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color);
 
 namespace {
+void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color);
 const u32 VGA_WIDTH=80u,VGA_HEIGHT=25u;
 const u32 MAX_COLUMNS=160u,MAX_ROWS=80u;
 volatile u16* const VGA_MEMORY=(volatile u16*)0xB8000;
