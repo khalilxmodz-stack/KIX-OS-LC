@@ -15,6 +15,105 @@ namespace {
         return value;
     }
 
+    inline void outb(u16 port, u8 value) {
+        asm volatile ("outb %0, %1" :: "a"(value), "Nd"(port) : "memory");
+    }
+
+    const u32 PS2_WAIT_LIMIT = 100000u;
+    bool ps2_aux_enabled = false;
+    bool ps2_mouse_streaming = false;
+    u8 ps2_mouse_packet[3] = {0, 0, 0};
+    u8 ps2_mouse_packet_index = 0;
+    u8 ps2_mouse_buttons = 0;
+    i32 ps2_mouse_pending_dx = 0;
+    i32 ps2_mouse_pending_dy = 0;
+    u32 ps2_mouse_reports = 0;
+
+    bool ps2_wait_input_empty() {
+        for (u32 spin = 0; spin < PS2_WAIT_LIMIT; ++spin) {
+            if ((inb(0x64u) & 0x02u) == 0) return true;
+            asm volatile ("pause");
+        }
+        return false;
+    }
+
+    bool ps2_read_controller_byte(u8* value) {
+        if (!value) return false;
+        for (u32 spin = 0; spin < PS2_WAIT_LIMIT; ++spin) {
+            const u8 status = inb(0x64u);
+            if (status & 0x01u) {
+                if (status & 0x20u) {
+                    (void)inb(0x60u);
+                    continue;
+                }
+                *value = inb(0x60u);
+                return true;
+            }
+            asm volatile ("pause");
+        }
+        return false;
+    }
+
+    bool ps2_send_mouse_command(u8 command) {
+        if (!ps2_wait_input_empty()) return false;
+        outb(0x64u, 0xD4u);
+        if (!ps2_wait_input_empty()) return false;
+        outb(0x60u, command);
+
+        for (u32 spin = 0; spin < PS2_WAIT_LIMIT; ++spin) {
+            const u8 status = inb(0x64u);
+            if (status & 0x01u) {
+                const u8 response = inb(0x60u);
+                return response == 0xFAu;
+            }
+            asm volatile ("pause");
+        }
+        return false;
+    }
+
+    void ps2_mouse_consume_byte(u8 value) {
+        if (ps2_mouse_packet_index == 0u && (value & 0x08u) == 0) return;
+        ps2_mouse_packet[ps2_mouse_packet_index++] = value;
+        if (ps2_mouse_packet_index < 3u) return;
+
+        ps2_mouse_packet_index = 0;
+        ++ps2_mouse_reports;
+        const u8 first = ps2_mouse_packet[0];
+        ps2_mouse_buttons = (u8)(first & 0x07u);
+
+        // Overflowed packets still carry button state, but their movement is invalid.
+        if ((first & 0xC0u) == 0) {
+            ps2_mouse_pending_dx += (i8)ps2_mouse_packet[1];
+            // PS/2 positive Y is upward; the desktop coordinate system is downward.
+            ps2_mouse_pending_dy -= (i8)ps2_mouse_packet[2];
+        }
+    }
+
+    void ps2_mouse_poll() {
+        if (!ps2_aux_enabled) return;
+        // The 8042 shares its data port between keyboard and auxiliary input.
+        // Only consume bytes marked as auxiliary data (status bit 5).
+        for (u32 count = 0; count < 16u; ++count) {
+            const u8 status = inb(0x64u);
+            if ((status & 0x01u) == 0 || (status & 0x20u) == 0) break;
+            ps2_mouse_consume_byte(inb(0x60u));
+        }
+    }
+
+    void write_mouse_number(u32 value) {
+        char digits[11];
+        u32 count = 0;
+        if (!value) {
+            console_put_char('0');
+            return;
+        }
+        while (value && count < sizeof(digits)) {
+            digits[count++] = (char)('0' + value % 10u);
+            value /= 10u;
+        }
+        while (count) console_put_char(digits[--count]);
+    }
+
     int translate_scancode(u8 code) {
         static const char normal[128] = {
             0, 27,
@@ -57,12 +156,61 @@ namespace {
     }
 }
 
+bool keyboard_init() {
+    ps2_aux_enabled = false;
+    ps2_mouse_streaming = false;
+    ps2_mouse_packet_index = 0;
+    ps2_mouse_buttons = 0;
+    ps2_mouse_pending_dx = ps2_mouse_pending_dy = 0;
+    ps2_mouse_reports = 0;
+
+    if (!ps2_wait_input_empty()) return false;
+    outb(0x64u, 0xA8u); // Enable the 8042 auxiliary (PS/2 mouse) port.
+    if (!ps2_wait_input_empty()) return false;
+    ps2_aux_enabled = true;
+
+    // Enable the auxiliary clock but keep IRQ12 disabled: input is polled,
+    // just like the existing PS/2 keyboard path.
+    outb(0x64u, 0x20u);
+    u8 command_byte = 0;
+    if (!ps2_read_controller_byte(&command_byte)) return false;
+    command_byte = (u8)(command_byte & (u8)~0x22u);
+    if (!ps2_wait_input_empty()) return false;
+    outb(0x64u, 0x60u);
+    if (!ps2_wait_input_empty()) return false;
+    outb(0x60u, command_byte);
+
+    if (!ps2_send_mouse_command(0xF6u)) return false; // Set defaults.
+    if (!ps2_send_mouse_command(0xF4u)) return false; // Enable data reporting.
+    ps2_mouse_streaming = true;
+    return true;
+}
+
+void keyboard_mouse_stats() {
+    console_write("PS/2 mouse: ");
+    console_write_line(ps2_mouse_streaming ? "enabled" : "unavailable");
+    console_write("PS/2 mouse reports: ");
+    write_mouse_number(ps2_mouse_reports);
+    console_write_line("");
+    console_write("PS/2 mouse buttons: ");
+    write_mouse_number(ps2_mouse_buttons);
+    console_write_line("");
+}
+
 int keyboard_poll_key() {
     console_gui_clock_update();
     usb_poll();
-    i32 mouse_dx=0,mouse_dy=0;u8 mouse_buttons=0;
-    usb_hid_mouse_read(&mouse_dx,&mouse_dy,&mouse_buttons);
-    console_mouse_update(mouse_dx,mouse_dy,mouse_buttons);
+    ps2_mouse_poll();
+
+    i32 mouse_dx = 0, mouse_dy = 0;
+    u8 mouse_buttons = 0;
+    usb_hid_mouse_read(&mouse_dx, &mouse_dy, &mouse_buttons);
+    mouse_dx += ps2_mouse_pending_dx;
+    mouse_dy += ps2_mouse_pending_dy;
+    ps2_mouse_pending_dx = 0;
+    ps2_mouse_pending_dy = 0;
+    mouse_buttons = (u8)(mouse_buttons | ps2_mouse_buttons);
+    console_mouse_update(mouse_dx, mouse_dy, mouse_buttons);
     const int usb_key=usb_hid_get_key();
     if(usb_key)return usb_key;
     if ((inb(0x64) & 1u) == 0) return -1;
