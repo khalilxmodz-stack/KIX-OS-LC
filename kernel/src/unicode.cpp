@@ -16,10 +16,10 @@ bool unicode_font_load(const char* path){
  u32 size=0;
  if(!path||!filesystem_ready()||!filesystem_file_size(path,&size)||
     size<FONT_HEADER_SIZE||size>FONT_MAX_FILE)return false;
- u8* candidate=(u8*)kmalloc(size);
+ u8* candidate=(u8*)kmalloc(size+1u);
  if(!candidate)return false;
  u32 actual=0;
- if(!filesystem_read_file(path,(char*)candidate,size,&actual)||actual!=size){
+ if(!filesystem_read_file(path,(char*)candidate,size+1u,&actual)||actual!=size){
   kfree(candidate);return false;
  }
  if(candidate[0]!='K'||candidate[1]!='X'||candidate[2]!='U'||candidate[3]!='F'||
