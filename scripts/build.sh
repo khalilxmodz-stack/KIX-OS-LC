@@ -85,11 +85,18 @@ bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/games.c" "$BUILD_DIR/GAMES
 python3 "$ROOT_DIR/scripts/make_gameboy_demo.py" "$BUILD_DIR/GAMEBOY.GB"
 python3 "$ROOT_DIR/scripts/make_dos_demo.py" "$BUILD_DIR/HELLO.COM" "$BUILD_DIR/FEATURES.COM" "$BUILD_DIR/DOSDEMO.EXE"
 python3 "$ROOT_DIR/scripts/make_wav_demo.py" "$BUILD_DIR/KIXDEMO.WAV"
-curl -fL --retry 3 --retry-delay 2 \
-    "https://unifoundry.com/pub/unifont/unifont-18.0.02/font-builds/unifont-18.0.02.hex.gz" \
-    -o "$BUILD_DIR/unifont.hex.gz"
-gzip -dc "$BUILD_DIR/unifont.hex.gz" > "$BUILD_DIR/unifont.hex"
-python3 "$ROOT_DIR/scripts/make_unifont.py" "$BUILD_DIR/unifont.hex" "$BUILD_DIR/KIXUNI.KXF"
+UNIFONT_HEX="/usr/share/unifont/unifont.hex"
+if [[ -s "$UNIFONT_HEX" ]]; then
+    echo "Using the Ubuntu-packaged Unifont source: $UNIFONT_HEX"
+else
+    echo "Packaged Unifont source not found; downloading the upstream font..."
+    curl -fL --connect-timeout 15 --max-time 120 --retry 3 --retry-all-errors --retry-delay 2 \
+        "https://unifoundry.com/pub/unifont/unifont-18.0.02/font-builds/unifont-18.0.02.hex.gz" \
+        -o "$BUILD_DIR/unifont.hex.gz"
+    gzip -dc "$BUILD_DIR/unifont.hex.gz" > "$BUILD_DIR/unifont.hex"
+    UNIFONT_HEX="$BUILD_DIR/unifont.hex"
+fi
+python3 "$ROOT_DIR/scripts/make_unifont.py" "$UNIFONT_HEX" "$BUILD_DIR/KIXUNI.KXF"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/gui_badbuffer.c" "$BUILD_DIR/GUIPROBE.KX"
 bash "$ROOT_DIR/scripts/kixasm.sh" "$ROOT_DIR/programs/hello_asm.S" "$BUILD_DIR/HELLOASM.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/isolation_victim.c" "$BUILD_DIR/ISOVIC.KX"
