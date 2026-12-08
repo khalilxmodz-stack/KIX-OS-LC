@@ -437,17 +437,13 @@ type_command("png PAINT.PNG")
 if not wait_for("KIXPNG_RING3_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the image viewer\n" + log_text()[-7000:])
 
-# The shell prints its next prompt after opening the viewer, but the viewer
-# owns keyboard focus and consumes ordinary keys. Wait for that prompt, send
-# Escape to return keyboard focus to the shell, then close the viewer through
-# the shell command and wait for the prompt produced by that command.
-if not wait_for_new_marker("KIX:/>", png_prompt_before_open, 8):
-    raise SystemExit("QEMU PNG test: shell prompt was not restored after opening the image viewer\\n" + log_text()[-7000:])
+# The PNG viewer owns keyboard focus until Escape closes its Ring 3 process.
+# Close it directly, then wait for the process manager to return to the shell.
 send_key("esc")
-prompt_before_png_close = count_marker("KIX:/>")
-type_command("close")
-if not wait_for_new_marker("KIX:/>", prompt_before_png_close, 8):
-    raise SystemExit("QEMU PNG test: shell did not resume after closing the image viewer\\n" + log_text()[-7000:])
+if not wait_for("KIXPNG_RING3_DONE", 8):
+    raise SystemExit("QEMU PNG test: Escape did not close the image viewer\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", png_prompt_before_open, 8):
+    raise SystemExit("QEMU PNG test: shell did not resume after the image viewer closed\\n" + log_text()[-7000:])
 time.sleep(0.35)
 
 prompt_before_gl = count_marker("KIX:/>")
