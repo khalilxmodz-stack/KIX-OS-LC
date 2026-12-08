@@ -123,7 +123,7 @@ The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank
 0 4
 ~~~
 
-A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker output, not PCM/WAV/MP3 playback; the app cannot access sound hardware ports directly. PCM/WAV playback still needs a DMA-capable audio backend and is not claimed by this release.
+A duration unit is one timer tick (about 10 ms). These effects use the bounded monophonic PC-speaker service. Separately, `wav` plays PCM RIFF/WAVE files through the kernel-owned AC97 DMA path when a compatible AC97 controller and codec are present; this is hardware-dependent and does not imply MP3 or other compressed-audio support.
 
 ## Useful terminal commands
 
@@ -148,7 +148,7 @@ A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker o
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, file copy/move, expanded DOSBox Lite 8086 arithmetic, multiply/divide and shift instructions with guarded divide errors, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV DMA playback, Unicode font generation and UTF-8 rendering, shared PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, KIXGL and storage.
+The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
 
 On Ubuntu 24.04, install the build tools:
 
