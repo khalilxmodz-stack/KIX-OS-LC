@@ -18,7 +18,9 @@ static int same4(const unsigned char* p,const char* s){return p[0]==(unsigned ch
 static int is_wav(const char* name){
  unsigned int n=0;while(name[n])++n;if(n<5u||name[n-4u]!='.')return 0;
  char a=name[n-3u],b=name[n-2u],c=name[n-1u];
- if(a>='a'&&a<='z')a=(char)(a-'a'+'A');if(b>='a'&&b<='z')b=(char)(b-'a'+'A');if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+ if(a>='a'&&a<='z')a=(char)(a-'a'+'A');
+ if(b>='a'&&b<='z')b=(char)(b-'a'+'A');
+ if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
  return a=='W'&&b=='A'&&c=='V';
 }
 static void refresh(const KixProgramAPI* api){
@@ -49,7 +51,8 @@ static int parse_wav(unsigned int length,unsigned int* data_offset,unsigned int*
   const unsigned char* chunk=file_data+at;unsigned int size=read_u32(chunk+4u),payload=at+8u;
   if(size>length-payload)return 0;
   if(same4(chunk,"fmt ")){
-   if(size<16u)return 0;format=read_u16(file_data+payload);
+   if(size<16u)return 0;
+   format=read_u16(file_data+payload);
    *channels=read_u16(file_data+payload+2u);*sample_rate=read_u32(file_data+payload+4u);
    *block_align=read_u16(file_data+payload+12u);*bits=read_u16(file_data+payload+14u);fmt_found=1;
   }else if(same4(chunk,"data")){*data_offset=payload;*data_size=size;data_found=1;}
