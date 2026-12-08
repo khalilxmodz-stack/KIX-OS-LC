@@ -616,26 +616,18 @@ type_command("kmod unload HELLO.KO")
 if not wait_for("HELLO MODULE: clean shutdown.", 5):
     raise SystemExit("QEMU smoke test: Ring 0 module did not unload cleanly\n" + log_text()[-7000:])
 
-# Legacy built-in windows remain for apps that have not yet migrated.
-for app_command, app_title in (
-    ("taskmgr", "Task Manager"),
-    ("monitor", "System Monitor"),
-    ("nano APPTEST.TXT", "Nano Editor"),
-    ("asm APPTEST.ASM", "Assembly Studio"),
-):
-    title_count = count_marker(app_title)
-    type_command(app_command)
-    send_key("esc")
-    type_command("windows")
-    if not wait_for_new_marker(app_title, title_count, 5):
-        raise SystemExit("QEMU legacy GUI smoke test: application window did not open: " + app_title + "\\n" + log_text()[-7000:])
-
-for _ in range(5):
-    type_command("close")
-type_command("windows")
-if not wait_for("No application windows are open.", 5):
-    raise SystemExit("QEMU GUI smoke test: window stack did not close cleanly\\n" + log_text()[-7000:])
-print("QEMU remaining kernel-side GUI window tests passed.")
+# Task Manager, System Monitor and Nano were already verified as Ring 3 processes.
+# Exercise the Assembly Studio command through its isolated Ring 3 editor path too.
+asm_prompt = count_marker("KIX:/>")
+type_command("asm APPTEST.ASM")
+if not wait_for("KIXNANO_RING3_READY", 8):
+    raise SystemExit("QEMU Assembly Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXNANO_DONE", 8):
+    raise SystemExit("QEMU Assembly Studio test: Ring 3 editor did not close cleanly\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIX:/>", asm_prompt, 6):
+    raise SystemExit("QEMU Assembly Studio test: shell did not resume after editor closed\\n" + log_text()[-7000:])
+print("QEMU migrated Task Manager, System Monitor, Nano and Assembly Studio Ring 3 tests passed.")
 
 # The launcher now starts Paint as an independent Ring 3 process.
 paint_ready_before = count_marker("KIXPAINT_RING3_READY")
