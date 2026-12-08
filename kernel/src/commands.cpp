@@ -170,7 +170,10 @@ void shell_execute(char* line){
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
  else if(text_equals(line,"heaptest"))console_write_line(memory_heap_self_test()?"Heap allocator self-test: PASS":"Heap allocator self-test: FAIL");
- else if(text_equals(line,"fonttest"))console_write_line(unicode_font_self_test()?"KIX Unicode BMP font self-test: PASS":"KIX Unicode BMP font self-test: FAIL");
+ else if(text_equals(line,"fonttest")){
+  const bool loaded=unicode_font_active()||unicode_font_load("KIXUNI.KXF");
+  console_write_line(loaded&&unicode_font_self_test()?"KIX Unicode BMP font self-test: PASS":"KIX Unicode BMP font self-test: FAIL");
+ }
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
  else if(text_equals(line,"mount")){if(!driver_start("ATA/USB block storage"))console_write_line("mount: storage driver could not be started.");else if(filesystem_init()){console_write("FAT32 mounted via ");console_write_line(filesystem_device_name());}else console_write_line("mount: no mountable FAT32 volume.");}
  else if(text_equals(line,"umount")){if(!filesystem_ready())console_write_line("umount: no volume mounted.");else{filesystem_unmount();console_write_line("FAT32 unmounted. The storage driver can now be stopped.");}}

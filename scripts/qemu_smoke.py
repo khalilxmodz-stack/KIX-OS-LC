@@ -43,7 +43,7 @@ if "GUI: VBE RGB" not in log_text():
 
 if "GUI: off-screen backbuffer enabled" not in log_text():
     raise SystemExit("QEMU graphics test: off-screen framebuffer was not allocated" + log_text()[-5000:])
-if "KIX_UNICODE_FONT_READY" not in log_text():
+if "KIX_UNICODE_FONT_AVAILABLE" not in log_text():
     raise SystemExit("QEMU Unicode test: the Plane 0 glyph atlas did not load from FAT32\\n" + log_text()[-5000:])
 
 if expect_companion:
@@ -157,7 +157,7 @@ if not wait_for("PMM fault-injection self-test: PASS", 6):
 
 type_command("heaptest")
 type_command("fonttest")
-if not wait_for("KIX Unicode BMP font self-test: PASS", 5):
+if not wait_for("KIX Unicode BMP font self-test: PASS", 60):
     raise SystemExit("QEMU Unicode test: glyph lookup and atlas sanity checks failed\n" + log_text()[-7000:])
 
 if not wait_for("Heap allocator self-test: PASS", 6):

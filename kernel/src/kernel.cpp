@@ -47,9 +47,10 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_write_line("Keyboard and mouse: PS/2 keyboard, USB HID keyboard/mouse");
  if(filesystem_init()){
   console_write("FAT32: mounted via ");console_write_line(filesystem_device_name());
-  if(unicode_font_load("KIXUNI.KXF")&&unicode_font_self_test())
-   console_write_line("KIX_UNICODE_FONT_READY: Unifont BMP glyph atlas loaded.");
-  else console_write_line("Unicode font: optional KIXUNI.KXF is missing or invalid; Basic Latin fallback active.");
+  u32 unicode_font_bytes=0;
+  if(filesystem_file_size("KIXUNI.KXF",&unicode_font_bytes))
+   console_write_line("KIX_UNICODE_FONT_AVAILABLE: KIXUNI.KXF found; lazy loading enabled.");
+  else console_write_line("Unicode font: optional KIXUNI.KXF is missing; Basic Latin fallback active.");
  }else{
   console_write_line("FAT32: no supported USB UHCI or ATA volume found.");
   console_write_line("Check USB controller type and FAT32 disk image.");

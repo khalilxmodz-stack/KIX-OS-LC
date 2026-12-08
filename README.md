@@ -23,7 +23,7 @@
 
 ## Mesh Studio and KIXGL
 
-The desktop can load `KIXUNI.KXF`, a compact KIX glyph-map generated from GNU Unifont 18.0.02. The loader validates offsets, counts, sorted Unicode code points and glyph ranges before activating the atlas. UTF-8 output is decoded to Unicode Basic Multilingual Plane (Plane 0) glyphs and rendered into the existing 8×12 terminal cell. If the font file is absent or invalid, the original Basic Latin 8×8 fallback remains available. The build uses Unifont under the SIL Open Font License 1.1; see `assets/UNIFONT-OFL-1.1.txt`.
+The desktop can load `KIXUNI.KXF`, a compact KIX glyph-map generated from GNU Unifont 18.0.02. Boot checks that the file is present but defers its 2.3 MiB read until the first non-ASCII output or the `fonttest` command, keeping initial startup fast. The loader validates offsets, counts, sorted Unicode code points and glyph ranges before activating the atlas. UTF-8 output is decoded to Unicode Basic Multilingual Plane (Plane 0) glyphs and rendered into the existing 8×12 terminal cell. If the font file is absent or invalid, the original Basic Latin 8×8 fallback remains available. The build uses Unifont under the SIL Open Font License 1.1; see `assets/UNIFONT-OFL-1.1.txt`.
 
 Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident editor. It uses the shared KIXGL software renderer for filled triangle meshes, perspective projection, depth testing and lighting. Light calculations run inside KIXGL; Mesh Studio changes light parameters through the API rather than implementing its own shading pipeline.
 

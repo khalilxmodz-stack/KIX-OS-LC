@@ -7,12 +7,14 @@ const u32 FONT_HEADER_SIZE=32u;
 const u32 FONT_MAX_FILE=4u*1024u*1024u;
 const u32 FONT_MAX_GLYPHS=65536u;
 u8* font_data=0;
+bool font_load_attempted=false;
 u32 font_size=0,font_glyph_count=0,font_map_offset=0,font_glyph_offset=0;
 u32 font_width=0,font_height=0,font_bytes_per_glyph=0;
 u32 read_le32(const u8* p){return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);}
 bool range_inside(u32 offset,u32 length,u32 total){return offset<=total&&length<=total-offset;}
 }
 bool unicode_font_load(const char* path){
+ font_load_attempted=true;
  u32 size=0;
  if(!path||!filesystem_ready()||!filesystem_file_size(path,&size)||
     size<FONT_HEADER_SIZE||size>FONT_MAX_FILE)return false;
@@ -51,6 +53,12 @@ bool unicode_font_load(const char* path){
  font_width=width;font_height=height;font_bytes_per_glyph=glyph_bytes;
  if(old)kfree(old);
  return true;
+}
+bool unicode_font_ensure_loaded(){
+ if(font_data)return true;
+ if(font_load_attempted)return false;
+ font_load_attempted=true;
+ return unicode_font_load("KIXUNI.KXF");
 }
 bool unicode_font_active(){return font_data!=0;}
 u32 unicode_font_glyph_count(){return font_data?font_glyph_count:0u;}

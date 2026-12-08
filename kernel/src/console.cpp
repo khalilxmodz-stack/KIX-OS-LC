@@ -217,6 +217,7 @@ static u32 utf8_next(const u8** cursor){
 }
 void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color){
  if(!framebuffer_active||x>framebuffer_width||y>framebuffer_height)return;
+ if(codepoint>=128u&&!unicode_font_active())(void)unicode_font_ensure_loaded();
  const u8* glyph=0;u32 glyph_width=0,glyph_height=0,stride=0;
  if(!unicode_font_get_glyph(codepoint,&glyph,&glyph_width,&glyph_height,&stride)){
   draw_char(x,y,codepoint<128u?(char)codepoint:'?',color);return;
