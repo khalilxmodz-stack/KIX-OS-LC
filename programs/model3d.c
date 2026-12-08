@@ -103,13 +103,14 @@ static void draw_overlay(ModelState* s){
  if(s->show_grid)for(int x=0;x<VIEW_W;x+=20)for(int y=20;y<VIEW_H-38;y+=20)put_pixel(gl,x,y,20,41,60);
  if(s->show_axes){draw_line(gl,160,20,160,VIEW_H-40,38,82,116);draw_line(gl,0,120,VIEW_W-1,120,38,82,116);}
  if(s->show_wire)for(unsigned int i=0;i<s->mesh.edge_count;++i){
-  unsigned int a=s->mesh.edge[i][0],b=s->mesh.edge[i][1];int ax,ay,az,bx,by,bz;
-  kixglProjectPoint(gl,s->mesh.vertex[a][0],s->mesh.vertex[a][1],s->mesh.vertex[a][2],&ax,&ay,&az);
-  kixglProjectPoint(gl,s->mesh.vertex[b][0],s->mesh.vertex[b][1],s->mesh.vertex[b][2],&bx,&by,&bz);
+  unsigned int a=s->mesh.edge[i][0],b=s->mesh.edge[i][1];int ax=0,ay=0,az=0,bx=0,by=0,bz=0;
+  if(!kixglProjectPoint(gl,s->mesh.vertex[a][0],s->mesh.vertex[a][1],s->mesh.vertex[a][2],&ax,&ay,&az))continue;
+  if(!kixglProjectPoint(gl,s->mesh.vertex[b][0],s->mesh.vertex[b][1],s->mesh.vertex[b][2],&bx,&by,&bz))continue;
   draw_line(gl,ax,ay,bx,by,76,190,229);
  }
  for(unsigned int i=0;i<s->mesh.vertex_count;++i){
-  int x,y,z;kixglProjectPoint(gl,s->mesh.vertex[i][0],s->mesh.vertex[i][1],s->mesh.vertex[i][2],&x,&y,&z);
+  int x=0,y=0,z=0;
+  if(!kixglProjectPoint(gl,s->mesh.vertex[i][0],s->mesh.vertex[i][1],s->mesh.vertex[i][2],&x,&y,&z))continue;
   const unsigned char* c=palette[s->mesh.vertex_color[i]];
   fill_rect(gl,x-2,y-2,5,5,i==s->mesh.selected?255:c[0],i==s->mesh.selected?226:c[1],i==s->mesh.selected?90:c[2]);
  }
@@ -228,7 +229,8 @@ static int poll_mouse(const KixProgramAPI* api,ModelState* s){
    else if(!s->preview){
     int best=-1,best_dist=22*22;set_gl_state(s);
     for(unsigned int i=0;i<s->mesh.vertex_count;++i){
-     int px,py,pz;kixglProjectPoint(&s->gl,s->mesh.vertex[i][0],s->mesh.vertex[i][1],s->mesh.vertex[i][2],&px,&py,&pz);
+     int px=0,py=0,pz=0;
+     if(!kixglProjectPoint(&s->gl,s->mesh.vertex[i][0],s->mesh.vertex[i][1],s->mesh.vertex[i][2],&px,&py,&pz))continue;
      int distance=(px-s->mouse_x)*(px-s->mouse_x)+(py-s->mouse_y)*(py-s->mouse_y);
      if(distance<best_dist){best=(int)i;best_dist=distance;}
     }
