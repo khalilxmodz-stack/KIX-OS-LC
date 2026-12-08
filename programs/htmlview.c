@@ -67,7 +67,8 @@ void _start(const KixProgramAPI* api){
  frame=(unsigned char*)api->alloc(W*H*3u);if(!frame)return;
  unsigned int win=api->gui_open("HTML Viewer - Ring 3");if(!win){api->free(frame);return;}
  api->puts("KIXHTML_RING3_READY\n");
- if(!load(api))api->puts("KIXHTML_RING3_LOAD_FAIL\n");
+ if(load(api))api->puts("KIXHTML_RING3_LOAD_PASS\n");
+ else api->puts("KIXHTML_RING3_LOAD_FAIL\n");
  int done=0;draw();(void)api->gui_blit(win,frame,W,H);
  while(!done){
   int key=api->gui_poll_key(win);
