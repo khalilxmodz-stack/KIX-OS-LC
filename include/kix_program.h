@@ -48,6 +48,10 @@ typedef struct KixProgramAPI {
     int (*file_copy)(const char* source,const char* destination,int move_source);
     /* PC speaker: 80-4000 Hz, 1-300 timer ticks; (0,0) stops. */
     int (*speaker_tone)(unsigned int frequency,unsigned int ticks);
+    /* AC97 DMA: signed 16-bit little-endian stereo PCM, bounded to 32 KiB per call. */
+    int (*audio_play_pcm)(const unsigned char* samples,unsigned int byte_count,unsigned int sample_rate,unsigned int channels);
+    /* Read-only kernel diagnostics: bounded memory and process snapshot. */
+    int (*system_info)(KixSystemInfo* output);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u
