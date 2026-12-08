@@ -1,5 +1,12 @@
 #ifndef KIX_CPP_RUNTIME_HPP
 #define KIX_CPP_RUNTIME_HPP
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+#endif
 #include "kix_program.h"
 /* Small freestanding C++ runtime for one-translation-unit Ring 3 applications. */
 namespace kix {

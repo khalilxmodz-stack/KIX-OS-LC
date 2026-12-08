@@ -1,3 +1,7 @@
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#endif
 #include "kix_cpp_runtime.hpp"
 #include "kix_ui.h"
 #define W 320u
@@ -79,3 +83,7 @@ void _start(const KixProgramAPI* api){
  }
  (void)api->gui_close(win);api->free(frame);api->puts("KIXCPP_EDITOR_DONE\n");
 }
+
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif

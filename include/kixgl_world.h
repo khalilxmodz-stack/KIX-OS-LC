@@ -1,5 +1,12 @@
 #ifndef KIXGL_WORLD_H
 #define KIXGL_WORLD_H
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+#endif
 /* Integer-only 3D queries for freestanding KIX OS applications.
    Ray directions use Q10 units: 1024 represents one world unit per distance unit. */
 typedef struct KixGLVec3i { int x,y,z; } KixGLVec3i;
