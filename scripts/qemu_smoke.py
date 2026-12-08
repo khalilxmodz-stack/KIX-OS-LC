@@ -434,7 +434,7 @@ if not wait_for("PAINT.PNG", 6):
     raise SystemExit("QEMU Paint test: PAINT.PNG is missing from FAT32 after saving\n" + log_text()[-7000:])
 png_prompt_before_open = count_marker("KIX:/>")
 type_command("png PAINT.PNG")
-if not wait_for("KIXPNG_LOAD_PASS", 45):
+if not wait_for("KIXPNG_RING3_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the image viewer\n" + log_text()[-7000:])
 
 # The shell prints its next prompt after opening the viewer, but the viewer
