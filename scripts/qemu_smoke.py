@@ -329,8 +329,7 @@ if not wait_for("MODEL.KXM", 5):
     raise SystemExit("QEMU mesh test: MODEL.KXM export is missing\\n" + log_text()[-7000:])
 
 prompt_before_gb = count_marker("KIX:/>")
-type_command("gameboy")
-send_key("ret")
+type_command("gameboy gameboy.gb")
 if not wait_for("KIXBOY: loaded selected ROM", 8):
     raise SystemExit("QEMU Game Boy test: external ROM was not read through the Ring 3 file API\\n" + log_text()[-7000:])
 if (not wait_for("KIXBOY_ROM_PASS", 8) or
