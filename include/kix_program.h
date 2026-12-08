@@ -4,6 +4,16 @@
 extern "C" {
 #endif
 typedef struct KixFileEntry { char name[13]; unsigned char reserved[3]; unsigned int size; unsigned char is_directory; unsigned char reserved2[3]; } KixFileEntry;
+#define KIX_SYSTEM_MAX_PROCESSES 16u
+typedef struct KixProcessInfo {
+    unsigned int pid,handle,state,memory_pages;
+    char name[24];
+} KixProcessInfo;
+typedef struct KixSystemInfo {
+    unsigned int total_pages,free_pages,used_pages;
+    unsigned int heap_reserved_bytes,heap_used_bytes,uptime_ticks,process_count;
+    KixProcessInfo processes[KIX_SYSTEM_MAX_PROCESSES];
+} KixSystemInfo;
 typedef struct KixProgramAPI {
     void (*putc)(char value);
     void (*puts)(const char* text);

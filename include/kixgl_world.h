@@ -61,6 +61,8 @@ static inline int kixgl_ray_aabb(const KixGLRay* ray,const KixGLAABB* box,KixGLR
  if(hit){hit->hit=0;hit->distance=0;hit->normal_x=hit->normal_y=hit->normal_z=0;hit->collider_index=0;}
  if(!ray||!kixgl_aabb_valid(box)||!kixgl_world_coord_valid(ray->origin.x)||
     !kixgl_world_coord_valid(ray->origin.y)||!kixgl_world_coord_valid(ray->origin.z)||
+    !kixgl_world_coord_valid(ray->direction.x)||!kixgl_world_coord_valid(ray->direction.y)||
+    !kixgl_world_coord_valid(ray->direction.z)||
     (!ray->direction.x&&!ray->direction.y&&!ray->direction.z))return 0;
  o[0]=ray->origin.x;o[1]=ray->origin.y;o[2]=ray->origin.z;
  d[0]=ray->direction.x;d[1]=ray->direction.y;d[2]=ray->direction.z;
@@ -89,7 +91,7 @@ static inline int kixgl_ray_aabb(const KixGLRay* ray,const KixGLAABB* box,KixGLR
 static inline int kixgl_raycast_aabbs(const KixGLRay* ray,const KixGLAABB* boxes,unsigned int count,KixGLRayHit* result){
  unsigned int i;int found=0;KixGLRayHit best;
  best.hit=0;best.distance=0x7FFFFFFF;best.normal_x=best.normal_y=best.normal_z=0;best.collider_index=0;
- if(!ray||(!boxes&&count))return 0;
+ if(!ray||(!boxes&&count)||count>1024u)return 0;
  for(i=0;i<count;++i){KixGLRayHit candidate;if(kixgl_ray_aabb(ray,&boxes[i],&candidate)&&(!found||candidate.distance<best.distance)){candidate.collider_index=i;best=candidate;found=1;}}
  if(result){if(found)*result=best;else{result->hit=0;result->distance=0;result->normal_x=result->normal_y=result->normal_z=0;result->collider_index=0;}}
  return found;

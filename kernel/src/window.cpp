@@ -1171,6 +1171,44 @@ bool window_open_app(WindowApplication application, const char* argument) {
         console_write_line("GUI apps need a supported framebuffer; VGA text mode is active.");
         return false;
     }
+    if (application == APP_TASK) return program_run("TASKMGR.KX");
+    if (application == APP_MONITOR) return program_run("SYSMON.KX");
+    if (application == APP_CALC) return program_run("CALC.KX");
+    if (application == APP_PAINT) return program_run("PAINT.KX");
+    if (application == APP_FILES && !(argument && text_equals(argument, "GAMEBOY")))
+        return program_run("FILES.KX");
+    if (application == APP_NANO || application == APP_ASM) {
+        if (!filesystem_ready()) {
+            console_write_line("Editor: mount a FAT32 volume first.");
+            return false;
+        }
+        const char* filename = argument && *argument ? argument :
+            (application == APP_ASM ? "UNTITLED.ASM" : "UNTITLED.TXT");
+        u32 length = 0, dot = 13u;
+        bool valid = true;
+        while (filename[length]) {
+            const char ch = filename[length];
+            if (length >= 12u) { valid = false; break; }
+            if (ch == '.') { if (dot != 13u) { valid = false; break; } dot = length; }
+            else if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                       (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
+                valid = false; break;
+            }
+            ++length;
+        }
+        const u32 base = dot == 13u ? length : dot;
+        const u32 extension = dot == 13u ? 0u : length - dot - 1u;
+        if (!valid || !length || !base || base > 8u || extension > 3u ||
+            filename[0] == '.' || filename[length - 1u] == '.') {
+            console_write_line("Editor: use a root FAT32 8.3 filename.");
+            return false;
+        }
+        if (!filesystem_write_file("NANOPATH.TXT", filename, length)) {
+            console_write_line("Editor: could not store the requested filename.");
+            return false;
+        }
+        return program_run("NANO.KX");
+    }
     if ((application == WINDOW_APP_FILE_MANAGER || application == WINDOW_APP_PAINT ||
          application == WINDOW_APP_PNG_VIEWER || application == WINDOW_APP_ASSEMBLY_STUDIO ||
          application == APP_HTML) &&

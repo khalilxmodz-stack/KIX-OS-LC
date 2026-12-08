@@ -43,6 +43,8 @@ if "GUI: VBE RGB" not in log_text():
 
 if "GUI: off-screen backbuffer enabled" not in log_text():
     raise SystemExit("QEMU graphics test: off-screen framebuffer was not allocated" + log_text()[-5000:])
+if "KIX_UNICODE_FONT_READY" not in log_text():
+    raise SystemExit("QEMU Unicode test: the Plane 0 glyph atlas did not load from FAT32\\n" + log_text()[-5000:])
 
 if expect_companion:
     for marker in (
@@ -142,6 +144,9 @@ if usb_only:
     sock.close()
     raise SystemExit(0)
 
+if "AC97: PCM output ready" not in log_text():
+    raise SystemExit("QEMU audio test: the emulated AC97 codec did not initialize\\n" + log_text()[-5000:])
+
 type_command("mem")
 if not wait_for("Total managed pages:", 4) or not wait_for("Heap reserved bytes:", 4):
     raise SystemExit("QEMU smoke test: physical memory and heap diagnostics failed\\n" + log_text()[-6000:])
@@ -151,6 +156,10 @@ if not wait_for("PMM fault-injection self-test: PASS", 6):
     raise SystemExit("QEMU PMM test: allocation/free fault injection or rollback failed\\n" + log_text()[-7000:])
 
 type_command("heaptest")
+type_command("fonttest")
+if not wait_for("KIX Unicode BMP font self-test: PASS", 5):
+    raise SystemExit("QEMU Unicode test: glyph lookup and atlas sanity checks failed\n" + log_text()[-7000:])
+
 if not wait_for("Heap allocator self-test: PASS", 6):
     raise SystemExit("QEMU heap test: allocator metadata, splitting, coalescing or reclamation failed\n" + log_text()[-7000:])
 
@@ -194,6 +203,40 @@ if not wait_for("KIXCPP_EDITOR_READY", 8):
 send_key("esc")
 if not wait_for("KIXCPP_EDITOR_DONE", 8) or not wait_for_new_marker("KIX:/>", cpp_prompt, 6):
     raise SystemExit("QEMU C++ Studio test: editor did not close cleanly\n" + log_text()[-7000:])
+
+taskmgr_prompt = count_marker("KIX:/>")
+type_command("taskmgr")
+if not wait_for("KIXTASKMGR_RING3_READY", 8):
+    raise SystemExit("QEMU Task Manager test: Ring 3 application did not start\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXTASKMGR_DONE", 8) or not wait_for_new_marker("KIX:/>", taskmgr_prompt, 6):
+    raise SystemExit("QEMU Task Manager test: Ring 3 application did not close cleanly\n" + log_text()[-7000:])
+
+monitor_prompt = count_marker("KIX:/>")
+type_command("monitor")
+if not wait_for("KIXSYSMON_RING3_READY", 8):
+    raise SystemExit("QEMU System Monitor test: Ring 3 application did not start\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXSYSMON_DONE", 8) or not wait_for_new_marker("KIX:/>", monitor_prompt, 6):
+    raise SystemExit("QEMU System Monitor test: Ring 3 application did not close cleanly\n" + log_text()[-7000:])
+
+nano_prompt = count_marker("KIX:/>")
+type_command("nano")
+if not wait_for("KIXNANO_RING3_READY", 8):
+    raise SystemExit("QEMU Nano test: isolated Ring 3 editor did not start\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXNANO_DONE", 8) or not wait_for_new_marker("KIX:/>", nano_prompt, 6):
+    raise SystemExit("QEMU Nano test: Ring 3 editor did not close cleanly\n" + log_text()[-7000:])
+
+type_command("wav")
+if not wait_for("KIXWAV_RING3_READY", 8):
+    raise SystemExit("QEMU AC97 test: Ring 3 WAV player did not start\n" + log_text()[-7000:])
+send_key("ret")
+if not wait_for("KIXWAV_PCM_COMPLETE", 12):
+    raise SystemExit("QEMU AC97 test: real PCM WAV DMA playback did not complete\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXWAV_DONE", 6):
+    raise SystemExit("QEMU AC97 test: WAV player did not close cleanly\n" + log_text()[-7000:])
 
 type_command("run helloasm.kx")
 if not wait_for("Hello from KIX x86 Assembly!"):

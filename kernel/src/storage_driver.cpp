@@ -2,6 +2,7 @@
 #include "block.hpp"
 #include "pci.hpp"
 #include "console.hpp"
+#include "ac97.hpp"
 
 namespace {
 bool storage_driver_start(){return block_init();}
@@ -11,6 +12,7 @@ bool storage_driver_stop(){return block_shutdown();}
 void storage_driver_init(){
     pci_init();
     driver_manager_init();
+    ac97_init();
     console_write("PCI: ");
     const u32 devices=pci_device_count();
     char digits[11];u32 count=0,value=devices;

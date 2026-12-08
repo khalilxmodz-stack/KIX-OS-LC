@@ -2,6 +2,7 @@
 #include "editor.hpp"
 #include "filesystem.hpp"
 #include "memory.hpp"
+#include "unicode.hpp"
 #include "program.hpp"
 #include "service.hpp"
 #include "driver.hpp"
@@ -38,13 +39,15 @@ void print_help(){
  console_write_line("  ls [PATH]         List a FAT32 directory");console_write_line("  cd [PATH]         Change directory");
  console_write_line("  pwd               Show current directory");console_write_line("  mkdir NAME        Create a directory");
  console_write_line("  touch NAME        Create an empty file");console_write_line("  cat NAME          Print a text file");
- console_write_line("  rm NAME           Remove a file or empty directory");console_write_line("  nano NAME         Edit a text file");
+ console_write_line("  rm NAME           Remove a file or empty directory");console_write_line("  nano NAME         Open the isolated Ring 3 Nano editor");
  console_write_line("  asm [FILE.ASM]    Open x86 Assembly Studio");
  console_write_line("  wallpaper         Choose a desktop background");
  console_write_line("  apps              Open the application launcher");
  console_write_line("  paint             Open Paint Studio (Ring 3)");
  console_write_line("  dosbox            Run DOSBox Lite (8086 .COM compatibility)");
  console_write_line("  sound             Open the PC-speaker Sound Player");
+ console_write_line("  wav               Open the AC97 PCM WAV Player");
+ console_write_line("  fonttest          Check the Unicode BMP font atlas");
  console_write_line("  games             Open Pac-Man and Tetris (GUI)");
  console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
@@ -83,8 +86,8 @@ void print_help(){
  console_write_line("  mount             Mount FAT32 after storage recovery");
  console_write_line("  umount            Unmount FAT32 before stopping storage");
  console_write_line("  drivertest        Test driver registration, failure rollback and safe removal");
- console_write_line("  taskmgr           Open the Task Manager window");console_write_line("  calc              Open the Calculator window");
-  console_write_line("  monitor           Open the System Monitor window");console_write_line("  files             Open the File Manager window");
+ console_write_line("  taskmgr           Open the Ring 3 Task Manager");console_write_line("  calc              Open the Calculator window");
+  console_write_line("  monitor           Open the Ring 3 System Monitor");console_write_line("  files             Open the File Manager window");
   console_write_line("  nano [FILE]       Open the Nano Editor window");
   console_write_line("  apps              Open the application launcher");
   console_write_line("  paint             Open Paint Studio");
@@ -159,7 +162,7 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.29-dev (KIXGL textures, 3D world queries and C++ Studio)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.30-dev (Ring 3 apps, DOSBox Lite, KIXRaylib, AC97 PCM, Unicode BMP)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -167,6 +170,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
  else if(text_equals(line,"heaptest"))console_write_line(memory_heap_self_test()?"Heap allocator self-test: PASS":"Heap allocator self-test: FAIL");
+ else if(text_equals(line,"fonttest"))console_write_line(unicode_font_self_test()?"KIX Unicode BMP font self-test: PASS":"KIX Unicode BMP font self-test: FAIL");
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
  else if(text_equals(line,"mount")){if(!driver_start("ATA/USB block storage"))console_write_line("mount: storage driver could not be started.");else if(filesystem_init()){console_write("FAT32 mounted via ");console_write_line(filesystem_device_name());}else console_write_line("mount: no mountable FAT32 volume.");}
  else if(text_equals(line,"umount")){if(!filesystem_ready())console_write_line("umount: no volume mounted.");else{filesystem_unmount();console_write_line("FAT32 unmounted. The storage driver can now be stopped.");}}
@@ -177,22 +181,40 @@ void shell_execute(char* line){
  else if(text_equals(line,"touch")){if(!*args)console_write_line("touch: filename required.");else if(filesystem_touch(args))console_write_line("File ready.");else console_write_line("touch: failed.");}
  else if(text_equals(line,"cat")){if(!*args)console_write_line("cat: filename required.");else print_file(args);}
  else if(text_equals(line,"rm")){if(!*args)console_write_line("rm: filename required.");else if(filesystem_remove(args))console_write_line("Removed.");else console_write_line("rm: failed (non-empty directory, missing item, or disk error).");}
- else if(text_equals(line,"nano")){if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");else if(console_gui_available())window_open_app(WINDOW_APP_NANO,*args?args:"UNTITLED.TXT");else if(*args)editor_run(args);else console_write_line("nano: filename required in VGA text mode.");}
+ else if(text_equals(line,"nano")){
+  if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");
+  else if(console_gui_available()){
+   const char* filename=*args?args:"UNTITLED.TXT";u32 length=0;bool valid=true;u32 dot=13u;
+   while(filename[length]){
+    const char ch=filename[length];if(length>=12u){valid=false;break;}
+    if(ch=='.'){if(dot!=13u){valid=false;break;}dot=length;}
+    else if(!((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-')){valid=false;break;}
+    ++length;
+   }
+   const u32 base=dot==13u?length:dot,ext=dot==13u?0u:length-dot-1u;
+   if(!valid||!length||!base||base>8u||ext>3u||filename[0]=='.'||filename[length-1u]=='.')
+    console_write_line("nano: use a root FAT32 8.3 filename.");
+   else if(!filesystem_write_file("NANOPATH.TXT",filename,length))
+    console_write_line("nano: could not store editor path.");
+   else (void)program_run("NANO.KX");
+  }else if(*args)editor_run(args);else console_write_line("nano: filename required in VGA text mode.");
+ }
  else if(text_equals(line,"apps"))window_open_app(WINDOW_APP_LAUNCHER,"");
  else if(text_equals(line,"asm"))window_open_app(WINDOW_APP_ASSEMBLY_STUDIO,*args?args:"UNTITLED.ASM");
  else if(text_equals(line,"wallpaper"))window_open_app(WINDOW_APP_WALLPAPER_SETTINGS,"");
  else if(text_equals(line,"paint"))program_run("PAINT.KX");
  else if(text_equals(line,"dosbox")||text_equals(line,"dos"))program_run("DOSBOX.KX");
  else if(text_equals(line,"sound")||text_equals(line,"audio"))program_run("SOUND.KX");
+ else if(text_equals(line,"wav")||text_equals(line,"wavplayer"))program_run("WAVPLAY.KX");
  else if(text_equals(line,"devgames")||text_equals(line,"kgl"))program_run("KIXGLDG.KX");
  else if(text_equals(line,"kixgl")||text_equals(line,"kixglab"))program_run("KIXGLAB.KX");
  else if(text_equals(line,"cppstudio")||text_equals(line,"cpp"))program_run("CPPEDIT.KX");
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);
- else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))window_open_app(WINDOW_APP_TASK_MANAGER,"");
+ else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))program_run("TASKMGR.KX");
  else if(text_equals(line,"calc")||text_equals(line,"calculator"))program_run("CALC.KX");
- else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))window_open_app(WINDOW_APP_SYSTEM_MONITOR,"");
+ else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))program_run("SYSMON.KX");
  else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))program_run("FILES.KX");
  else if(text_equals(line,"user")){if(auth_set_username(args))console_write_line("Username saved.");}
  else if(text_equals(line,"passwd"))(void)auth_set_password_interactive();

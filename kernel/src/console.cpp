@@ -3,6 +3,7 @@
 #include "paging.hpp"
 #include "memory.hpp"
 #include "window.hpp"
+#include "unicode.hpp"
 
 void window_render_all();
 void window_render_region(u32 x, u32 y, u32 width, u32 height);
@@ -11,12 +12,13 @@ bool window_region_covered(u32 x, u32 y, u32 width, u32 height);
 
 void console_write_number(u32 value);
 void console_write_hex(u32 value);
+void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color);
 
 namespace {
 const u32 VGA_WIDTH=80u,VGA_HEIGHT=25u;
 const u32 MAX_COLUMNS=160u,MAX_ROWS=80u;
 volatile u16* const VGA_MEMORY=(volatile u16*)0xB8000;
-struct Cell { u8 character; u8 color; };
+struct Cell { u32 character; u8 color; };
 Cell cells[MAX_COLUMNS*MAX_ROWS];
 u32 cursor_x=0,cursor_y=0,terminal_columns=VGA_WIDTH,terminal_rows=VGA_HEIGHT;
 u8 terminal_color=0x0Bu;
@@ -40,6 +42,8 @@ const u32 WALLPAPER_MAX_WIDTH=512u,WALLPAPER_MAX_HEIGHT=512u;
 u8 wallpaper_pixels[WALLPAPER_MAX_WIDTH*WALLPAPER_MAX_HEIGHT*3u];
 u32 wallpaper_width=0u,wallpaper_height=0u;
 bool wallpaper_image_active=false;
+u32 utf8_stream_codepoint=0u,utf8_stream_minimum=0u;
+u32 utf8_stream_remaining=0u;
 
 inline void outb(u16 port,u8 value){asm volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 void flush_rect(u32 x,u32 y,u32 width,u32 height){
@@ -327,9 +331,9 @@ void render_cell(u32 column,u32 row){
   const u32 x=body_x+column*8u,y=body_y+row*12u;
   if(window_region_covered(x,y,8u,12u))return;
   fill_rect(x,y,8u,12u,pack_rgb(9u,27u,49u));
-  if(cell.character!=' ')draw_char(x,y,(char)cell.character,palette_color(cell.color&15u));
+  if(cell.character!=' ')draw_codepoint(x,y,cell.character,palette_color(cell.color&15u));
  }else{
-  VGA_MEMORY[row*VGA_WIDTH+column]=make_cell(cell.character,cell.color);
+  VGA_MEMORY[row*VGA_WIDTH+column]=make_cell(cell.character<128u?(u8)cell.character:(u8)'?',cell.color);
  }
 }
 void render_cursor();
@@ -452,18 +456,18 @@ void console_clear(){
  else for(u32 i=0;i<VGA_WIDTH*VGA_HEIGHT;++i)VGA_MEMORY[i]=make_cell(' ',terminal_color);
  update_hardware_cursor();mouse_pointer_draw();
 }
-void console_put_char(char value){
+static void console_put_codepoint(u32 value){
  const u32 old_x=cursor_x,old_y=cursor_y;
  mouse_pointer_restore();
  if(framebuffer_active)render_cell(cursor_x,cursor_y);
- outb(0x00E9u,(u8)value);
+ outb(0x00E9u,value<128u?(u8)value:(u8)'?');
  if(value=='\n'){cursor_x=0;++cursor_y;}
  else if(value=='\r'){cursor_x=0;}
- else if(value=='\t'){const u32 next_tab=(cursor_x+4u)&~3u;while(cursor_x<next_tab)console_put_char(' ');return;}
+ else if(value=='\t'){const u32 next_tab=(cursor_x+4u)&~3u;while(cursor_x<next_tab)console_put_codepoint(' ');return;}
  else if(value=='\b'){console_backspace();return;}
  else{
   if(cursor_x<terminal_columns&&cursor_y<terminal_rows){
-   Cell& cell=cells[cursor_y*MAX_COLUMNS+cursor_x];cell.character=(u8)value;cell.color=terminal_color;render_cell(cursor_x,cursor_y);
+   Cell& cell=cells[cursor_y*MAX_COLUMNS+cursor_x];cell.character=value;cell.color=terminal_color;render_cell(cursor_x,cursor_y);
   }
   ++cursor_x;if(cursor_x>=terminal_columns){cursor_x=0;++cursor_y;}
  }
@@ -474,6 +478,29 @@ void console_put_char(char value){
    flush_rect(body_x+cursor_x*8u,body_y+cursor_y*12u,8u,12u);
  }
  mouse_pointer_draw();
+}
+void console_put_char(char value){
+ const u8 byte=(u8)value;
+ if(!utf8_stream_remaining){
+  if(byte<0x80u){console_put_codepoint(byte);return;}
+  if(byte>=0xC2u&&byte<=0xDFu){utf8_stream_codepoint=byte&0x1Fu;utf8_stream_minimum=0x80u;utf8_stream_remaining=1u;return;}
+  if(byte>=0xE0u&&byte<=0xEFu){utf8_stream_codepoint=byte&0x0Fu;utf8_stream_minimum=0x800u;utf8_stream_remaining=2u;return;}
+  if(byte>=0xF0u&&byte<=0xF4u){utf8_stream_codepoint=byte&0x07u;utf8_stream_minimum=0x10000u;utf8_stream_remaining=3u;return;}
+  console_put_codepoint(0xFFFDu);return;
+ }
+ if((byte&0xC0u)!=0x80u){
+  utf8_stream_remaining=0u;console_put_codepoint(0xFFFDu);
+  console_put_char(value);return;
+ }
+ utf8_stream_codepoint=(utf8_stream_codepoint<<6)|(byte&0x3Fu);
+ --utf8_stream_remaining;
+ if(!utf8_stream_remaining){
+  const u32 cp=utf8_stream_codepoint;
+  if(cp<utf8_stream_minimum||cp>0x10FFFFu||(cp>=0xD800u&&cp<=0xDFFFu))
+   console_put_codepoint(0xFFFDu);
+  else console_put_codepoint(cp);
+  utf8_stream_codepoint=utf8_stream_minimum=0u;
+ }
 }
 void console_backspace(){
  const u32 old_x=cursor_x,old_y=cursor_y;
@@ -497,7 +524,12 @@ void console_write_hex(u32 value){
  const char digits[]="0123456789ABCDEF";console_write("0x");
  for(i32 shift=28;shift>=0;shift-=4)console_put_char(digits[(value>>(u32)shift)&15u]);
 }
-void console_write(const char* text){if(!text)return;while(*text)console_put_char(*text++);}
+void console_write(const char* text){
+ if(utf8_stream_remaining){utf8_stream_remaining=0u;console_put_codepoint(0xFFFDu);}
+ if(!text)return;
+ const u8* cursor=(const u8*)text;
+ while(*cursor)console_put_codepoint(utf8_next(&cursor));
+}
 void console_write_line(const char* text){console_write(text);console_put_char('\n');}
 void console_set_color(u8 color){terminal_color=color;}
 void console_set_cursor(u32 x,u32 y){

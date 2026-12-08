@@ -13,7 +13,7 @@
 #define ZF 0x0040u
 #define SF 0x0080u
 #define OF 0x0800u
-typedef struct Cpu8086{unsigned short r[8],ip,cs,ds,es,ss,flags;int halted;}Cpu8086;
+typedef struct Cpu8086{unsigned short r[8],ip,cs,ds,es,ss,flags;int halted,fault;}Cpu8086;
 static unsigned short get_segment(Cpu8086* c,unsigned int n){switch(n&3u){case 0:return c->es;case 1:return c->cs;case 2:return c->ss;default:return c->ds;}}
 static void set_segment(Cpu8086* c,unsigned int n,unsigned short v){switch(n&3u){case 0:c->es=v;break;case 1:c->cs=v;break;case 2:c->ss=v;break;default:c->ds=v;break;}}
 static unsigned char* frame;
@@ -90,6 +90,88 @@ static void interrupt(Cpu8086* c,unsigned char n){
 }
 static int step(Cpu8086* c){
  unsigned char op=fetch8(c);
+ if(op==0xF6u||op==0xF7u){
+  unsigned char m=fetch8(c);unsigned int mod=m>>6,g=(m>>3)&7u;unsigned short address=mod==3u?0u:ea(c,m);
+  if(op==0xF6u){
+   unsigned int value=get_rm8(c,m,address),result=0,mask=255u;
+   if(g==0u){unsigned int imm=fetch8(c);logic_flags(c,value&imm,mask,0x80u);return 1;}
+   if(g==1u)return 0;
+   if(g==2u){set_rm8(c,m,address,(unsigned char)(~value));return 1;}
+   if(g==3u){result=(0u-value)&mask;logic_flags(c,result,mask,0x80u);if(value)c->flags|=CF;if(value==0x80u)c->flags|=OF;set_rm8(c,m,address,(unsigned char)result);return 1;}
+   if(g==4u||g==5u){
+    c->flags=(unsigned short)(c->flags&~(CF|OF));
+    if(g==4u){
+     unsigned int product=(unsigned int)c->r[0]*value;
+     c->r[0]=(unsigned short)product;c->r[2]=(unsigned short)(product>>16);
+     if(product>0xFFFFu)c->flags|=CF|OF;
+    }else{
+     int product=(int)(short)c->r[0]*(int)(short)value;
+     c->r[0]=(unsigned short)product;c->r[2]=(unsigned short)((unsigned int)product>>16);
+     if(product < -32768 || product > 32767)c->flags|=CF|OF;
+    }
+    return 1;
+   }
+   {
+    unsigned int dividend=((unsigned int)c->r[2]<<16)|c->r[0];
+    if(!value){c->fault=1;return 0;}
+    if(g==6u){
+     unsigned int quotient=dividend/value,remainder=dividend%value;
+     if(quotient>0xFFFFu){c->fault=1;return 0;}
+     c->r[0]=(unsigned short)quotient;c->r[2]=(unsigned short)remainder;return 1;
+    }else{
+     int negative=(dividend&0x80000000u)!=0u;
+     unsigned int magnitude=negative?(~dividend+1u):dividend;
+     int divisor=(short)value;int divisor_negative=divisor<0;
+     unsigned int divisor_magnitude=(unsigned int)(divisor_negative?-divisor:divisor);
+     unsigned int quotient=magnitude/divisor_magnitude,remainder=magnitude%divisor_magnitude;
+     int result_negative=negative!=divisor_negative;
+     if((result_negative&&quotient>32768u)||(!result_negative&&quotient>32767u)){c->fault=1;return 0;}
+     int q=result_negative?-(int)quotient:(int)quotient;
+     int r=negative?-(int)remainder:(int)remainder;
+     c->r[0]=(unsigned short)q;c->r[2]=(unsigned short)r;return 1;
+    }
+   }
+  }
+ }
+ if(op==0xD0u||op==0xD1u||op==0xD2u||op==0xD3u||op==0xC0u||op==0xC1u){
+  unsigned char m=fetch8(c);unsigned int mod=m>>6,g=(m>>3)&7u;int word=(op==0xD1u||op==0xD3u||op==0xC1u);
+  unsigned int count=(op==0xD0u||op==0xD1u)?1u:
+   ((op==0xD2u||op==0xD3u)?reg8(c,1):fetch8(c));
+  unsigned short address=mod==3u?0u:ea(c,m);unsigned int mask=word?0xFFFFu:255u;
+  unsigned int sign=word?0x8000u:0x80u;
+  unsigned int value=word?get_rm16(c,m,address):get_rm8(c,m,address);
+  unsigned int original=value,carry=(c->flags&CF)?1u:0u,overflow=0u;
+  if(count>31u)count=31u;if(!count)return 1;
+  for(unsigned int i=0;i<count;++i){
+   unsigned int next=0u;
+   if(g==0u){next=(value&sign)?1u:0u;value=((value<<1)|next)&mask;}
+   else if(g==1u){next=value&1u;value=(value>>1)|(next?sign:0u);}
+   else if(g==2u){next=(value&sign)?1u:0u;value=((value<<1)|carry)&mask;}
+   else if(g==3u){next=value&1u;value=(value>>1)|(carry?sign:0u);}
+   else if(g==4u||g==6u){next=(value&sign)?1u:0u;value=(value<<1)&mask;}
+   else if(g==5u){next=value&1u;value>>=1;}
+   else{next=value&1u;value=(value>>1)|(value&sign);}
+   carry=next;
+  }
+  if(g<=3u){
+   c->flags=(unsigned short)((c->flags&~(CF|OF))|(carry?CF:0u));
+   if(count==1u){
+    if(g==0u||g==2u)overflow=((value&sign)!=0u)!=((carry!=0u));
+    else if(g==1u||g==3u)overflow=(((value&sign)!=0u)!=((value&(sign>>1))!=0u));
+    if(overflow)c->flags|=OF;
+   }
+  }else{
+   logic_flags(c,value,mask,sign);
+   c->flags=(unsigned short)((c->flags&~CF)|(carry?CF:0u));
+   if(count==1u){
+    if(g==4u||g==6u)overflow=(((value&sign)!=0u)!=(carry!=0u));
+    else if(g==5u)overflow=(original&sign)!=0u;
+    if(overflow)c->flags|=OF;
+   }
+  }
+  if(word)set_rm16(c,m,address,(unsigned short)value);else set_rm8(c,m,address,(unsigned char)value);
+  return 1;
+ }
  if(op==0x06u){push(c,c->es);return 1;}
  if(op==0x07u){c->es=pop(c);return 1;}
  if(op==0x0Eu){push(c,c->cs);return 1;}
@@ -162,7 +244,7 @@ static int run_com(const KixProgramAPI* api,const char* filename){
  ram[0]=0xCDu;ram[1]=0x20u;ram[0x80u]=0;
  if(api->file_read(filename,ram+0x100u,65000u,&length)!=0||!length||length>65000u){out_text("DOS: cannot read COM file or file too large.\n");return 0;}
  c.ip=0x100u;c.cs=0u;c.ds=0u;c.es=0u;c.ss=0u;c.r[4]=0xFFFEu;c.flags=0x0202u;output_length=0;output[0]=0;
- for(unsigned int steps=0;steps<120000u&&!c.halted;++steps){unsigned short at=c.ip;if(!step(&c)){const char hex[]="0123456789ABCDEF";out_text("DOS: unsupported opcode ");out_char(hex[(ram[at]>>4)&15u]);out_char(hex[ram[at]&15u]);out_text(" at ");out_char(hex[(at>>12)&15u]);out_char(hex[(at>>8)&15u]);out_char(hex[(at>>4)&15u]);out_char(hex[at&15u]);out_char('\n');return 0;}}
+ for(unsigned int steps=0;steps<120000u&&!c.halted;++steps){unsigned short at=c.ip;if(!step(&c)){if(c.fault==1){out_text("DOS: divide error (zero divisor or quotient overflow).\n");return 0;}const char hex[]="0123456789ABCDEF";out_text("DOS: unsupported opcode ");out_char(hex[(ram[at]>>4)&15u]);out_char(hex[ram[at]&15u]);out_text(" at ");out_char(hex[(at>>12)&15u]);out_char(hex[(at>>8)&15u]);out_char(hex[(at>>4)&15u]);out_char(hex[at&15u]);out_char('\n');return 0;}}
  if(!c.halted){out_text("DOS: instruction/time limit; program stopped safely.\n");return 0;}
  api->puts("KIXDOSBOX_COM_PASS\n");if(filename[0]=='F'&&filename[1]=='E'&&filename[2]=='A'&&filename[3]=='T'&&filename[4]=='U'&&filename[5]=='R'&&filename[6]=='E'&&filename[7]=='S')api->puts("KIXDOSBOX_EXTENDED_PASS\n");return 1;
 }

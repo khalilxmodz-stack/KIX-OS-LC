@@ -2,7 +2,7 @@
 
 **KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
 
-> **Development snapshot — 8 December 2026 · KIX OS 0.29-dev.** This is an experimental hobby OS. This line adds RGB24 texture mapping, integer 3D ray/AABB collision queries, a raylib-style software-rendering subset, a Ring 3 C++ editor/runtime foundation and heap-integrity tests. Hardware compatibility and application coverage are still evolving.
+> **Development snapshot — 8 December 2026 · KIX OS 0.30-dev.** This is an experimental hobby OS. This line adds bounded AC97 DMA PCM output and a WAV player, a generated Unicode Basic Multilingual Plane bitmap atlas with UTF-8 display, more Ring 3 desktop apps, DOSBox Lite arithmetic/shift coverage, a safer KIXRaylib Lite API and expanded QEMU checks. Hardware compatibility and application coverage are still evolving.
 
 ## Current highlights
 
@@ -13,17 +13,17 @@
 - FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, USB HID keyboard/mouse and Nano-style editing.
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
-- Bounded Ring 3 file copy/move and PC-speaker audio services; expanded DOSBox Lite 8086 .COM runner, shared KIX Audio effects and KIXGL DevGames.
+- Bounded Ring 3 file copy/move, PC-speaker effects and AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
 - Ring 3 Mesh Studio, KIXGL 3D Lab with RGB24 texture mapping, software triangle demo and KixBoy/Game Boy emulator.
-- `kixgl_world.h` ray/AABB picking, nearest-hit queries and minimum-penetration AABB collision resolution; `raylib.h` provides the KIXRaylib Lite software-rendering subset.
+- `kixgl_world.h` ray/AABB picking, nearest-hit queries and minimum-penetration AABB collision resolution; `raylib.h` provides the KIXRaylib Lite software-rendering subset: camera control, textured KIXGL buffers, triangles, cubes, planes, low-poly spheres, AABB checks and ray-vs-box queries. It validates vertex ranges and is not the upstream raylib ABI.
 - Ring 3 C++ Studio (`cppstudio`) and `kix_cpp_runtime.hpp` allocation, output, sleep and a small dynamic `kix::Vector<T>` container.
-- Paint Studio, PNG Viewer, Assembly Studio, KIX BASIC, HTML Viewer (experimental), Pac-Man and Tetris GUI applications.
+- Paint Studio, Ring 3 Nano editor, PNG Viewer, Assembly Studio, KIX BASIC, HTML Viewer (experimental), Pac-Man and Tetris GUI applications.
 - Local account name/password support and selectable desktop wallpapers.
 - Offline-first runtime: networking sources are retained for research, but network initialization and Internet access are disabled in the current boot configuration.
 
 ## Mesh Studio and KIXGL
 
-The desktop terminal uses the existing Basic Latin glyph atlas with a new KIX Smooth coverage-blended 8×12 rendering pass. This smooths the bitmap edges without allocating a large font atlas. The glyph shapes are still based on the original 8×8 set; a separate high-quality scalable typeface and broader Unicode coverage remain future work.
+The desktop can load `KIXUNI.KXF`, a compact KIX glyph-map generated from GNU Unifont 18.0.02. The loader validates offsets, counts, sorted Unicode code points and glyph ranges before activating the atlas. UTF-8 output is decoded to Unicode Basic Multilingual Plane (Plane 0) glyphs and rendered into the existing 8×12 terminal cell. If the font file is absent or invalid, the original Basic Latin 8×8 fallback remains available. The build uses Unifont under the SIL Open Font License 1.1; see `assets/UNIFONT-OFL-1.1.txt`.
 
 Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident editor. It uses the shared KIXGL software renderer for filled triangle meshes, perspective projection, depth testing and lighting. Light calculations run inside KIXGL; Mesh Studio changes light parameters through the API rather than implementing its own shading pipeline.
 
@@ -92,13 +92,13 @@ The following graphical programs already run as Ring 3 KX32 applications:
 - KixBoy (KIXBOY.KX)
 - Calculator (CALC.KX), File Manager (FILES.KX) and Paint Studio (PAINT.KX), using bounded Ring 3 filesystem and GUI system calls.
 
-The legacy desktop launcher and remaining built-in windows — including Task Manager, System Monitor, Nano, PNG Viewer, Assembly Studio, wallpaper settings, HTML Viewer and GUI games — still contain kernel-side UI code. They have not all been migrated. Calculator, File Manager and Paint now have separate Ring 3 KX32 launch paths; their old built-in implementations remain as fallback until their removal is separately validated.
+The launcher still contains kernel-side UI code, but Task Manager, System Monitor and Nano now start isolated Ring 3 KX32 programs (`TASKMGR.KX`, `SYSMON.KX`, `NANO.KX`). The legacy Assembly Studio entry also opens the Ring 3 Nano text editor for `.ASM` files; the former syntax-highlighted kernel editor is no longer the default path. Calculator, File Manager and Paint use their Ring 3 programs. PNG Viewer, wallpaper settings, HTML Viewer and GUI games still contain kernel-side UI code and are not yet fully migrated.
 
 Third-party and experimental KX32 programs are loaded into their own address spaces. A program fault should terminate that process rather than execute the program in Ring 0. The kernel still owns the framebuffer and validates each GUI frame, keyboard event, mouse query and file operation at the syscall boundary.
 
 ## Ring 3 file and audio services
 
-Ring 3 applications have bounded file copy/move and PC-speaker services. File copy/move accepts root-directory FAT32 8.3 filenames, copies files up to 64 KiB, refuses an existing destination, and removes the source only after a successful destination write. Directory traversal and direct hardware I/O are not exposed to applications. The PC-speaker service accepts only 80–4000 Hz tones for 1–300 timer ticks; the kernel stops a tone on timeout, explicit stop, process exit or user-process fault.
+Ring 3 applications have bounded file copy/move and PC-speaker services. File copy/move accepts root-directory FAT32 8.3 filenames, copies files up to 64 KiB, refuses an existing destination, and removes the source only after a successful destination write. Directory traversal and direct hardware I/O are not exposed to applications. The PC-speaker service accepts only 80–4000 Hz tones for 1–300 timer ticks; the kernel stops a tone on timeout, explicit stop, process exit or user-process fault. On systems with an Intel AC97 controller and a ready codec, Ring 3 programs can submit bounded stereo PCM blocks (32 KiB per call) to a kernel-owned bus-master DMA descriptor and buffer. `wav` opens the Ring 3 WAV player. It accepts PCM RIFF/WAVE, 8- or 16-bit mono/stereo files at 8–48 kHz, converts them to signed 16-bit stereo and resamples to 48 kHz for the AC97 output path. Hardware playback requires AC97-compatible hardware; other audio controllers are not supported yet. On systems with an Intel AC97 codec, Ring 3 programs can submit bounded 16-bit stereo PCM blocks (32 KiB maximum per call) to the kernel-owned DMA playback engine. The controller uses its PCI I/O BARs and a kernel-resident DMA buffer descriptor list; QEMU smoke tests attach the emulated ICH AC97 controller with a null audio backend. `wav` opens the Ring 3 WAV player; it accepts PCM RIFF/WAVE, 8- or 16-bit mono/stereo files and converts them to 16-bit stereo before playback. Hardware support remains dependent on a detected AC97-compatible controller and codec.
 
 File Manager supports scrolling plus C (copy) and V (move). It creates a non-overwriting sibling name such as COPY001.TXT or MOVE001.TXT. It currently copies files, not whole directories. Paint adds a circle tool and adjustable brush width. Its PNG exporter streams rows directly from the canvas rather than keeping a second full raw-image buffer; flood fill marks pixels when queued, removing its separate visited map. These changes reduce Paint's static working data by roughly 42 KiB and make the 2× canvas presentation use direct framebuffer writes.
 
@@ -134,21 +134,21 @@ A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker o
 | nano FILE | Edit a text file |
 | apps, taskmgr, calc, monitor, files | Open desktop applications |
 | paint, png FILE.PNG, asm FILE.ASM, wallpaper | Creative and desktop tools |
-| dosbox, sound | Expanded DOS .COM runner and shared sound player |
+| dosbox, sound, wav | Expanded DOS .COM runner, PC speaker effects and AC97 PCM WAV player |
 | devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
 | kixgl | Open the KIXGL texture, raycast and collision lab |
 | cppstudio, cpp | Open the Ring 3 C++ source editor for MAIN.CPP |
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
-| mem, uptime, service list, drivers, pci, usb list | System diagnostics |
+| mem, uptime, service list, drivers, pci, usb list, fonttest | System and Unicode font diagnostics |
 | proctest, restest, pmmtest, heaptest, drivertest, vmtest | Kernel, heap and isolation tests |
 | user NAME, passwd, lock, auth status | Local account settings |
 | windows, close, reboot, halt | Window and power controls |
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, file copy/move, expanded DOSBox Lite instructions and DOS services, shared PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, KIXGL and storage.
+The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID, Ring 3 isolation, file copy/move, expanded DOSBox Lite 8086 arithmetic, multiply/divide and shift instructions with guarded divide errors, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV DMA playback, Unicode font generation and UTF-8 rendering, shared PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, KIXGL and storage.
 
 On Ubuntu 24.04, install the build tools:
 
@@ -159,7 +159,7 @@ sudo apt-get install -y build-essential grub-pc-bin grub-common xorriso \
 sudo env BUILD_JOBS=2 scripts/build.sh
 ~~~
 
-The build script produces build/kix-os.iso, build/kix-os-usb.img and the compiled KX32 sample programs. BUILD_JOBS accepts values from 1 to 4.
+The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 programs and `KIXUNI.KXF`. It fetches the official GNU Unifont 18.0.02 Plane 0 HEX source and converts it into KIX glyph-map format. BUILD_JOBS accepts values from 1 to 4.
 
 ## Hardware target and limitations
 
@@ -171,6 +171,8 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img and the compile
 - KIXGL supports triangle meshes, a depth buffer, directional/point lighting and nearest-sampled RGB24 textures (128×128 maximum per texture). Ray/AABB queries and basic AABB collision resolution are available to Ring 3 code. The renderer remains CPU software rendering: programmable shaders, hardware acceleration, Vulkan and complete OpenGL compatibility are not provided.
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
 - HTML Viewer is experimental and does not execute JavaScript.
+- Unicode rendering currently covers Plane 0; supplementary planes, Arabic shaping, bidirectional layout, combining-mark composition and Unicode keyboard input are not implemented. Unifont itself provides code-point glyphs rather than complex-script shaping.
+- DOSBox Lite is an 8086 `.COM` compatibility subset, not a complete DOSBox emulator. It currently supports a limited instruction set and selected DOS interrupts, with a 64 KiB memory model and execution limit.
 - Networking is disabled in the current offline-first build.
 
 ## Project direction

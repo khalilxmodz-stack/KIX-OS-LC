@@ -33,7 +33,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('**/*.c', '**/*.cpp', '**/*.h', '**/*.hpp', '**/*.S', 'scripts/*.sh', 'linker.ld', 'boot/grub/grub.cfg') }}
+          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('**/*.c', '**/*.cpp', '**/*.h', '**/*.hpp', '**/*.S', 'scripts/*.sh', 'scripts/*.py', 'assets/*', 'linker.ld', 'boot/grub/grub.cfg') }}
           restore-keys: |
             ${{ runner.os }}-kix-ccache-
 
@@ -50,7 +50,9 @@ jobs:
             parted \
             qemu-system-x86 \
             ccache \
-            udev
+            udev \
+            curl \
+            gzip
 
       - name: Build kernel, ISO, and FAT32 USB image
         run: |
@@ -68,6 +70,8 @@ jobs:
           rm -f qemu-monitor.sock qemu-debug.log
           qemu-system-i386 \
             -machine pc -m 128M \
+            -audiodev driver=none,id=audio0 \
+            -device AC97,audiodev=audio0 \
             -cdrom build/kix-os.iso \
             -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
             -device piix3-usb-uhci,id=uhci \
@@ -181,6 +185,8 @@ jobs:
             build/*.KO
             build/*.COM
             build/*.GB
+            build/*.KXF
+            build/*.WAV
             build/kix-os.iso
             build/kix-os-usb.img
           if-no-files-found: error

@@ -7,14 +7,14 @@ USB_IMAGE="$BUILD_DIR/kix-os-usb.img"
 CXX="${CXX:-g++}"
 CC="${CC:-gcc}"
 LD="${LD:-ld}"
-for tool in "$CXX" "$CC" "$LD" as objcopy nm grub-file grub-mkrescue grub-install parted losetup mkfs.vfat mount umount; do
+for tool in "$CXX" "$CC" "$LD" as objcopy nm grub-file grub-mkrescue grub-install parted losetup mkfs.vfat mount umount curl gzip; do
     command -v "$tool" >/dev/null 2>&1 || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
 mkdir -p "$BUILD_DIR" "$ISO_ROOT/boot/grub"
 COMMON_FLAGS=(-m32 -std=gnu++17 -ffreestanding -O2 -Wall -Wextra -Werror
     -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie
     -fno-use-cxa-atexit -fno-threadsafe-statics -fno-builtin
-    -mno-sse -mno-mmx -msoft-float -Wno-misleading-indentation -Ikernel/include -Iinclude)
+    -mno-sse -mno-mmx -msoft-float -Wno-misleading-indentation -Ikernel/include -Iinclude -Idrivers/audio)
 echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
@@ -30,12 +30,12 @@ compile_object() {
 }
 CXX_SOURCES=(
     kernel/src/console kernel/src/keyboard kernel/src/commands kernel/src/shell
-    kernel/src/kernel kernel/src/memory kernel/src/program kernel/src/basic kernel/src/arch
+    kernel/src/kernel kernel/src/memory kernel/src/program kernel/src/basic kernel/src/arch kernel/src/unicode
     kernel/src/paging kernel/src/resource kernel/src/process kernel/src/service
     kernel/src/pci kernel/src/driver kernel/src/storage_driver kernel/src/kmod
     kernel/src/window kernel/src/paint kernel/src/png_viewer kernel/src/auth kernel/src/html_viewer
     drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci
-    drivers/ata/ata filesystem/fat32 editor/nano
+    drivers/audio/ac97 drivers/ata/ata filesystem/fat32 editor/nano
 )
 BUILD_JOBS="${BUILD_JOBS:-2}"
 if [[ ! "$BUILD_JOBS" =~ ^[1-4]$ ]]; then
@@ -70,12 +70,22 @@ bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/files.c" "$BUILD_DIR/FILES
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/paint.c" "$BUILD_DIR/PAINT.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/dosbox.c" "$BUILD_DIR/DOSBOX.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/sound.c" "$BUILD_DIR/SOUND.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/wavplayer.c" "$BUILD_DIR/WAVPLAY.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/nano.c" "$BUILD_DIR/NANO.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/taskmgr.c" "$BUILD_DIR/TASKMGR.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/sysmon.c" "$BUILD_DIR/SYSMON.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/devgames.c" "$BUILD_DIR/KIXGLDG.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/kixgl_lab.c" "$BUILD_DIR/KIXGLAB.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/cppstudio.cpp" "$BUILD_DIR/CPPEDIT.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/fileops_probe.c" "$BUILD_DIR/FILEOP.KX"
 python3 "$ROOT_DIR/scripts/make_gameboy_demo.py" "$BUILD_DIR/GAMEBOY.GB"
 python3 "$ROOT_DIR/scripts/make_dos_demo.py" "$BUILD_DIR/HELLO.COM" "$BUILD_DIR/FEATURES.COM"
+python3 "$ROOT_DIR/scripts/make_wav_demo.py" "$BUILD_DIR/KIXDEMO.WAV"
+curl -fL --retry 3 --retry-delay 2 \
+    "https://unifoundry.com/pub/unifont/unifont-18.0.02/font-builds/unifont-18.0.02.hex.gz" \
+    -o "$BUILD_DIR/unifont.hex.gz"
+gzip -dc "$BUILD_DIR/unifont.hex.gz" > "$BUILD_DIR/unifont.hex"
+python3 "$ROOT_DIR/scripts/make_unifont.py" "$BUILD_DIR/unifont.hex" "$BUILD_DIR/KIXUNI.KXF"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/gui_badbuffer.c" "$BUILD_DIR/GUIPROBE.KX"
 bash "$ROOT_DIR/scripts/kixasm.sh" "$ROOT_DIR/programs/hello_asm.S" "$BUILD_DIR/HELLOASM.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/isolation_victim.c" "$BUILD_DIR/ISOVIC.KX"
@@ -91,7 +101,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/console.o" "$BUILD_DIR/keyboard.o" "$BUILD_DIR/commands.o" \
     "$BUILD_DIR/shell.o" "$BUILD_DIR/memory.o" "$BUILD_DIR/program.o" "$BUILD_DIR/basic.o" \
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/resource.o" "$BUILD_DIR/process.o" \
-    "$BUILD_DIR/service.o" "$BUILD_DIR/auth.o" "$BUILD_DIR/html_viewer.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" \
+    "$BUILD_DIR/service.o" "$BUILD_DIR/auth.o" "$BUILD_DIR/unicode.o" "$BUILD_DIR/html_viewer.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" "$BUILD_DIR/ac97.o" \
     "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
     "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
@@ -127,6 +137,12 @@ cp "$BUILD_DIR/FILES.KX" "$MOUNT_DIR/FILES.KX"
 cp "$BUILD_DIR/PAINT.KX" "$MOUNT_DIR/PAINT.KX"
 cp "$BUILD_DIR/DOSBOX.KX" "$MOUNT_DIR/DOSBOX.KX"
 cp "$BUILD_DIR/SOUND.KX" "$MOUNT_DIR/SOUND.KX"
+cp "$BUILD_DIR/WAVPLAY.KX" "$MOUNT_DIR/WAVPLAY.KX"
+cp "$BUILD_DIR/NANO.KX" "$MOUNT_DIR/NANO.KX"
+cp "$BUILD_DIR/TASKMGR.KX" "$MOUNT_DIR/TASKMGR.KX"
+cp "$BUILD_DIR/SYSMON.KX" "$MOUNT_DIR/SYSMON.KX"
+cp "$BUILD_DIR/KIXDEMO.WAV" "$MOUNT_DIR/KIXDEMO.WAV"
+cp "$BUILD_DIR/KIXUNI.KXF" "$MOUNT_DIR/KIXUNI.KXF"
 cp "$BUILD_DIR/KIXGLDG.KX" "$MOUNT_DIR/KIXGLDG.KX"
 cp "$BUILD_DIR/KIXGLAB.KX" "$MOUNT_DIR/KIXGLAB.KX"
 cp "$BUILD_DIR/CPPEDIT.KX" "$MOUNT_DIR/CPPEDIT.KX"
@@ -169,6 +185,11 @@ echo "  $BUILD_DIR/GLTRI.KX"
 echo "  $BUILD_DIR/KIXBOY.KX"
 echo "  $BUILD_DIR/DOSBOX.KX"
 echo "  $BUILD_DIR/SOUND.KX"
+echo "  $BUILD_DIR/WAVPLAY.KX"
+echo "  $BUILD_DIR/NANO.KX"
+echo "  $BUILD_DIR/TASKMGR.KX"
+echo "  $BUILD_DIR/SYSMON.KX"
+echo "  $BUILD_DIR/KIXUNI.KXF"
 echo "  $BUILD_DIR/KIXGLDG.KX"
 echo "  $BUILD_DIR/KIXGLAB.KX"
 echo "  $BUILD_DIR/CPPEDIT.KX"
