@@ -14,7 +14,7 @@ static void draw_bar(unsigned int x,unsigned int y,unsigned int width,unsigned i
 static void draw(void){
  unsigned int total_mb=snapshot.total_pages/256u,used_mb=snapshot.used_pages/256u;
  unsigned int free_mb=snapshot.free_pages/256u;
- kixui_rect(frame,W,H,0,0,W,H,7,11,22,34);
+ kixui_rect(frame,W,H,0,0,W,H,7,11,22);
  kixui_rect(frame,W,H,0,0,W,22,14,53,78);
  kixui_text(frame,W,H,8,7,"KIX SYSTEM MONITOR - RING 3",158,226,255);
  kixui_text(frame,W,H,10,37,"PHYSICAL MEMORY",135,198,224);

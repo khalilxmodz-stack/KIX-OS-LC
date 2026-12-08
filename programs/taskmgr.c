@@ -12,7 +12,7 @@ static int refresh(const KixProgramAPI* api){
  return 1;
 }
 static void draw(void){
- kixui_rect(frame,W,H,0,0,W,H,7,11,22,34);
+ kixui_rect(frame,W,H,0,0,W,H,7,11,22);
  kixui_rect(frame,W,H,0,0,W,22,14,53,78);
  kixui_text(frame,W,H,8,7,"KIX TASK MANAGER - RING 3",158,226,255);
  kixui_text(frame,W,H,7,29,"PID   STATE   MEMORY PAGES   PROCESS",139,198,222);
