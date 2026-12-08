@@ -72,9 +72,9 @@ try:
 except (socket.timeout, OSError):
     pass
 
-def send_key(key):
+def send_key(key, delay=0.12):
     sock.sendall(("sendkey " + key + "\n").encode("ascii"))
-    time.sleep(0.12)
+    time.sleep(delay)
     previous_timeout = sock.gettimeout()
     sock.setblocking(False)
     try:
@@ -89,11 +89,11 @@ def send_key(key):
     finally:
         sock.settimeout(previous_timeout)
 
-def type_command(text):
+def type_command(text, key_delay=0.12):
     mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore", "/": "slash"}
     for char in text.lower():
-        send_key(mapping.get(char, char))
-    send_key("ret")
+        send_key(mapping.get(char, char), key_delay)
+    send_key("ret", key_delay)
 
 def wait_for(marker, seconds=8):
     end = time.monotonic() + seconds
@@ -653,9 +653,10 @@ if not wait_for("KIXPNG_RING3_READY", 8) or not wait_for("KIXPNG_RING3_LOAD_PASS
 send_key("esc")
 if not wait_for("KIXPNG_RING3_DONE", 8):
     raise SystemExit("QEMU PNG test: Ring 3 viewer did not exit cleanly\\n" + log_text()[-7000:])
-type_command("close")
-
-type_command("wallpaper")
+# The Ring 3 PNG viewer closes its own window. Let the process return to the
+# shell before typing the next command; otherwise early keystrokes can be lost.
+time.sleep(0.5)
+type_command("wallpaper", key_delay=0.22)
 if not wait_for("KIXWALLPAPER_RING3_READY", 8):
     raise SystemExit("QEMU wallpaper test: Ring 3 settings app did not start\\n" + log_text()[-7000:])
 for _ in range(12):
@@ -666,7 +667,8 @@ if not wait_for("KIXWALLPAPER_RING3_APPLY_PASS", 20):
 send_key("esc")
 if not wait_for("KIXWALLPAPER_RING3_DONE", 8):
     raise SystemExit("QEMU wallpaper test: Ring 3 settings app did not close cleanly\\n" + log_text()[-7000:])
-type_command("close")
+# The settings app also releases its own Ring 3 window on Escape.
+time.sleep(0.5)
 
 type_command("games")
 if not wait_for("KIXGAMES_RING3_READY", 8):
