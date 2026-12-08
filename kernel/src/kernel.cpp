@@ -12,6 +12,7 @@
 #include "window.hpp"
 #include "auth.hpp"
 #include "unicode.hpp"
+#include "keyboard.hpp"
 static const u32 MULTIBOOT_BOOTLOADER_MAGIC=0x2BADB002u;
 extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_init();
@@ -28,6 +29,10 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  }
  console_enable_framebuffer(multiboot_info);
  window_manager_init();
+ const bool ps2_mouse_ready=keyboard_init();
+ console_write_line(ps2_mouse_ready?
+  "PS/2 mouse: polling enabled.":
+  "PS/2 mouse: unavailable; USB HID mouse remains supported.");
  console_write_line("KIX OS 0.30-dev - Ring 3 / Unicode / AC97 PCM");
  console_write_line("Offline-first lightweight x86 operating system");
  console_write_line("----------------------------------------------");
@@ -44,7 +49,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  storage_driver_init();
 
  console_write_line("Console: framebuffer GUI with VGA text fallback");
- console_write_line("Keyboard and mouse: PS/2 keyboard, USB HID keyboard/mouse");
+ console_write_line("Keyboard and mouse: PS/2 keyboard/mouse, USB HID keyboard/mouse");
  if(filesystem_init()){
   console_write("FAT32: mounted via ");console_write_line(filesystem_device_name());
   u32 unicode_font_bytes=0;
