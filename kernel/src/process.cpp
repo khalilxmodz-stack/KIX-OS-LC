@@ -121,7 +121,7 @@ void build_user_api(Process& p){
  api->file_touch=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x220u);
  api->file_remove=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x2E0u);
  api->get_ticks=reinterpret_cast<unsigned int(*)(void)>(USER_API_PAGE+0x2F0u);
- emit_stub3(page,0x300u,25u);emit_stub2(page,0x320u,26u);emit_stub4(page,0x340u,27u);
+ emit_stub3(page,0x300u,25u);emit_stub2(page,0x320u,26u);emit_stub4(page,0x340u,27u);emit_stub(page,0x360u,28u);
  api->file_copy=reinterpret_cast<int(*)(const char*,const char*,int)>(USER_API_PAGE+0x300u);
  api->speaker_tone=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x320u);
  api->audio_play_pcm=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int,unsigned int)>(USER_API_PAGE+0x340u);
