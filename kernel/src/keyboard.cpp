@@ -213,9 +213,16 @@ int keyboard_poll_key() {
     console_mouse_update(mouse_dx, mouse_dy, mouse_buttons);
     const int usb_key=usb_hid_get_key();
     if(usb_key)return usb_key;
-    if ((inb(0x64) & 1u) == 0) return -1;
+    const u8 controller_status = inb(0x64u);
+    if ((controller_status & 0x01u) == 0) return -1;
 
-    const u8 raw = inb(0x60);
+    const u8 raw = inb(0x60u);
+    // A mouse packet can arrive after ps2_mouse_poll() ran. Demultiplex the
+    // byte at the actual read point so an AUX byte is never decoded as a key.
+    if (controller_status & 0x20u) {
+        ps2_mouse_consume_byte(raw);
+        return -1;
+    }
     if (raw == 0xE0u) {
         extended_prefix = true;
         return -1;
