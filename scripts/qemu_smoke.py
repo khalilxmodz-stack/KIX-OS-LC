@@ -394,6 +394,13 @@ send_key("ret")
 if not wait_for("KIXDOSBOX_EXTENDED_PASS", 8):
     raise SystemExit("QEMU DOSBox Lite test: new 8086 and DOS INT 21h/40 support failed\\n" + log_text()[-7000:])
 send_key("esc")
+send_key("down")
+send_key("ret")
+if not wait_for("KIXDOSBOX_EXE_PASS", 8):
+    raise SystemExit("QEMU DOSBox EXE test: MZ executable did not launch or exit\\n" + log_text()[-7000:])
+if not wait_for("KIXDOSBOX_BIOS_VIDEO_PASS", 8):
+    raise SystemExit("QEMU DOSBox BIOS test: INT 10h Mode 13h graphics did not render\\n" + log_text()[-7000:])
+send_key("esc")
 send_key("esc")
 if not wait_for("KIXDOSBOX_DONE", 6):
     raise SystemExit("QEMU DOSBox Lite test: emulator did not close cleanly\\n" + log_text()[-7000:])

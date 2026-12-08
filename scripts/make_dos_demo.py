@@ -23,4 +23,31 @@ if len(sys.argv)>2:
     code[28+total_shift]=pos&255;code[29+total_shift]=(pos>>8)&255
     feature.write_bytes(bytes(code)+msg)
     print(f"Created {feature}")
+if len(sys.argv) > 3:
+    exe = Path(sys.argv[3])
+    # Tiny MZ program: switch to BIOS Mode 13h, draw a horizontal pixel line,
+    # then return to DOS. The fixture validates both the MZ loader and INT 10h.
+    code = bytes((
+        0xB8, 0x13, 0x00,       # mov ax, 0013h
+        0xCD, 0x10,             # int 10h: set video mode 13h
+        0xB8, 0x0C, 0x0C,       # mov ax, 0C0Ch (BIOS set pixel, colour 0Ch)
+        0xBB, 0x00, 0x00,       # mov bx, 0 (video page)
+        0xB9, 0x00, 0x00,       # mov cx, 0
+        0xBA, 0x64, 0x00,       # mov dx, 100
+        0xCD, 0x10,             # pixel:
+        0x41,                   # inc cx
+        0x81, 0xF9, 0x40, 0x01, # cmp cx, 320
+        0x72, 0xF7,             # jb pixel
+        0xB8, 0x00, 0x4C,       # mov ax, 4C00h
+        0xCD, 0x21,             # int 21h
+    ))
+    total = 32 + len(code)
+    header = bytearray(32)
+    header[:2] = b"MZ"
+    import struct
+    struct.pack_into("<13H", header, 2,
+                     total & 0x1FF, (total + 511) // 512, 0, 2,
+                     0, 0xFFFF, 0, 0xFFFE, 0, 0, 0, 28, 0)
+    exe.write_bytes(header + code)
+    print(f"Created BIOS graphics fixture {exe}")
 print(f"Created {out}")

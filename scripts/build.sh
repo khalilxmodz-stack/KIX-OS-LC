@@ -83,7 +83,7 @@ bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/wallpaper.c" "$BUILD_DIR/W
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/htmlview.c" "$BUILD_DIR/HTMLVIEW.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/games.c" "$BUILD_DIR/GAMES.KX"
 python3 "$ROOT_DIR/scripts/make_gameboy_demo.py" "$BUILD_DIR/GAMEBOY.GB"
-python3 "$ROOT_DIR/scripts/make_dos_demo.py" "$BUILD_DIR/HELLO.COM" "$BUILD_DIR/FEATURES.COM"
+python3 "$ROOT_DIR/scripts/make_dos_demo.py" "$BUILD_DIR/HELLO.COM" "$BUILD_DIR/FEATURES.COM" "$BUILD_DIR/DOSDEMO.EXE"
 python3 "$ROOT_DIR/scripts/make_wav_demo.py" "$BUILD_DIR/KIXDEMO.WAV"
 curl -fL --retry 3 --retry-delay 2 \
     "https://unifoundry.com/pub/unifont/unifont-18.0.02/font-builds/unifont-18.0.02.hex.gz" \
@@ -157,6 +157,7 @@ cp "$BUILD_DIR/HTMLVIEW.KX" "$MOUNT_DIR/HTMLVIEW.KX"
 cp "$BUILD_DIR/GAMES.KX" "$MOUNT_DIR/GAMES.KX"
 cp "$BUILD_DIR/HELLO.COM" "$MOUNT_DIR/HELLO.COM"
 cp "$BUILD_DIR/FEATURES.COM" "$MOUNT_DIR/FEATURES.COM"
+cp "$BUILD_DIR/DOSDEMO.EXE" "$MOUNT_DIR/DOSDEMO.EXE"
 cp "$BUILD_DIR/GAMEBOY.GB" "$MOUNT_DIR/GAMEBOY.GB"
 cp "$ROOT_DIR/examples/GUESS.BAS" "$MOUNT_DIR/GUESS.BAS"
 cp "$ROOT_DIR/examples/DEMO.BAS" "$MOUNT_DIR/DEMO.BAS"

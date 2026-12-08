@@ -695,7 +695,7 @@ void console_gui_draw_taskbar(){
  draw_text(24u,y+12u,"Apps",pack_rgb(235u,246u,255u));
  fill_rect(84u,y+5u,116u,24u,pack_rgb(terminal_visible?31u:20u,terminal_visible?111u:58u,terminal_visible?150u:82u));
  draw_text(99u,y+12u,"Terminal",pack_rgb(245u,250u,255u));
- if(framebuffer_width>420u)draw_text(framebuffer_width-158u,y+12u,"KIX OS  |  32-bit",pack_rgb(130u,176u,207u));
+ if(framebuffer_width>620u)draw_text(framebuffer_width-270u,y+12u,"KIX OS  |  32-bit",pack_rgb(130u,176u,207u));
  window_taskbar_draw();
  char clock_text[9];make_clock_text(clock_text);
  const u32 clock_x=framebuffer_width>100u?framebuffer_width-82u:8u;

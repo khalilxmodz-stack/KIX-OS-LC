@@ -2,7 +2,7 @@
 
 **KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
 
-> **Development snapshot — 8 December 2026 · KIX OS 0.30-dev.** This is an experimental hobby OS. This line adds bounded AC97 DMA PCM output and a WAV player, a generated Unicode Basic Multilingual Plane bitmap atlas with UTF-8 display, more Ring 3 desktop apps, DOSBox Lite arithmetic/shift coverage, a safer KIXRaylib Lite API and expanded QEMU checks. Hardware compatibility and application coverage are still evolving.
+> **Development snapshot — 8 December 2026 · KIX OS 0.31-dev.** This is an experimental hobby OS. This line adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer. Hardware compatibility and application coverage are still evolving.
 
 ## Current highlights
 
@@ -110,9 +110,9 @@ Mesh Studio now sleeps while idle, redraws after input or scene changes, and cap
 
 ## DOSBox Lite and Sound Player
 
-The `dosbox` command opens a Ring 3 8086 `.COM` runner. The subset now includes register/immediate and ModRM moves, segment-register moves and segment push/pop, LEA, immediate memory stores, XCHG, TEST, common arithmetic/compare, CBW/CWD, LAHF/SAHF, XLAT, conditional branches, LOOP/JCXZ, stack flags, near calls/returns and bounded string instructions. DOS services include INT 21h functions 02h, 09h, 30h, 40h (stdout/stderr write) and 4Ch, plus INT 10h teletype output. Instruction, memory and output budgets stop unsupported or runaway programs safely.
+The `dosbox` command opens a Ring 3 8086 real-mode compatibility runner. It accepts `.COM` programs and small MZ `.EXE` files, relocates MZ images into bounded conventional memory, and models 20-bit segmented addressing, the PSP, segment overrides, far calls/returns and common string instructions. The initial BIOS surface includes INT 10h teletype, mode set/query, and pixel read/write for VGA Mode 13h (320×200 indexed colour); DOS services include INT 21h functions 02h, 09h, 30h, 40h (stdout/stderr write) and 4Ch. Unsupported instructions, malformed EXE headers, out-of-range relocations and runaway execution stop safely.
 
-This remains a KIX OS compatibility subset, **not the upstream DOSBox project**: DOS `.EXE` loading, complete PC BIOS, graphics modes, interactive keyboard input, sound-card emulation and the full DOS API are not implemented. Use small text-mode `.COM` programs; `HELLO.COM` and `FEATURES.COM` are included as smoke-test examples.
+This remains a KIX OS compatibility subset, **not the upstream DOSBox project**. The current MZ loader is intentionally size-bounded, and BIOS graphics support is an initial Mode 13h implementation rather than a complete VGA card or PC BIOS. Interactive DOS keyboard services, disk/file handles beyond the basic console output subset, sound-card emulation and the full DOS API are not implemented. `HELLO.COM`, `FEATURES.COM` and `DOSDEMO.EXE` are included as smoke-test examples.
 
 The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank. Press P for `SONG.KMS`, T for a test tone, 1–7 for coin, jump, laser, alarm, power-up, win and game-over effects, and S to stop. KIXGL DevGames uses the same effects through `SOUND 1..7` or `TONE frequency ticks`. `SONG.KMS` contains one frequency and duration per line, for example:
 
@@ -172,7 +172,7 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 progr
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
 - HTML Viewer is experimental and does not execute JavaScript.
 - Unicode rendering currently covers Plane 0; supplementary planes, Arabic shaping, bidirectional layout, combining-mark composition and Unicode keyboard input are not implemented. Unifont itself provides code-point glyphs rather than complex-script shaping.
-- DOSBox Lite is an 8086 `.COM` compatibility subset, not a complete DOSBox emulator. It currently supports a limited instruction set and selected DOS interrupts, with a 64 KiB memory model and execution limit.
+- DOSBox Lite is an 8086 `.COM` and bounded MZ `.EXE` compatibility subset, not a complete DOSBox emulator. It supports 20-bit real-mode addressing, selected DOS/BIOS interrupts, an initial VGA Mode 13h framebuffer and an instruction limit; it does not provide complete PC BIOS, DOS or VGA compatibility.
 - Networking is disabled in the current offline-first build.
 
 ## Project direction
