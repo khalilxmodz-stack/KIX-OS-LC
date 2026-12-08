@@ -8,6 +8,8 @@ u32 memory_total_pages();
 u32 memory_used_pages();
 u32 memory_heap_reserved_bytes();
 u32 memory_heap_used_bytes();
+bool memory_heap_validate();
+bool memory_heap_self_test();
 u32 pmm_alloc_pages(u32 count);
 u32 pmm_alloc_user_pages(u32 owner, u32 count);
 bool pmm_register_user_owner(u32 owner);

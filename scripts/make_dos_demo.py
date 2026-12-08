@@ -9,10 +9,13 @@ if len(sys.argv)>2:
     feature=Path(sys.argv[2])
     msg=b"KIX DOS EXTENDED PASS\r\n$"
     code=bytearray((0xB8,0,0,0x8E,0xD8,0xB9,3,0,0xBB,0,0,0x43,0xE2,0xFD,0xBA,0,0,0xB4,9,0xCD,0x21,0xBB,1,0,0xB9,0,0,0xBA,0,0,0xB4,0x40,0xCD,0x21,0xB8,0,0x4C,0xCD,0x21))
+    extra=bytes((0x06,0x07,0x0E,0x16,0x17,0x1E,0x1F,0xB0,0x80,0x98,0x99,0x9E,0x9F,0xD7))
+    code[5:5]=extra
     pos=len(code)
-    code[15]=pos&255;code[16]=(pos>>8)&255
-    n=len(msg)-1;code[25]=n&255;code[26]=(n>>8)&255
-    code[28]=pos&255;code[29]=(pos>>8)&255
+    shift=len(extra)
+    code[15+shift]=pos&255;code[16+shift]=(pos>>8)&255
+    n=len(msg)-1;code[25+shift]=n&255;code[26+shift]=(n>>8)&255
+    code[28+shift]=pos&255;code[29+shift]=(pos>>8)&255
     feature.write_bytes(bytes(code)+msg)
     print(f"Created {feature}")
 print(f"Created {out}")

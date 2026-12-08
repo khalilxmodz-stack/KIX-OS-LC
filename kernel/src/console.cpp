@@ -179,7 +179,21 @@ void blend_rect(u32 x,u32 y,u32 width,u32 height,u8 r,u8 g,u8 b,u8 alpha){
 void draw_char(u32 x,u32 y,char character,u32 color){
  if(!framebuffer_active||x+8u>framebuffer_width||y+12u>framebuffer_height)return;
  const u8 ch=(u8)character<128u?(u8)character:(u8)'?';
- for(u32 row=0;row<12u;++row){const u32 source_row=(row*8u)/12u;const u8 bits=kix_font8x8[ch][source_row];for(u32 col=0;col<8u;++col)if(bits&(1u<<col))put_pixel(x+col,y+row,color);}
+ const u8 red=unpack_channel(color,red_size,red_position);
+ const u8 green=unpack_channel(color,green_size,green_position);
+ const u8 blue=unpack_channel(color,blue_size,blue_position);
+ /* KIX Smooth: vertically resample 8x8 glyphs to 8x12 using coverage blending. */
+ for(u32 row=0;row<12u;++row){
+  const u32 sample=(row*7u*256u)/11u,source_row=sample>>8,weight=sample&255u;
+  const u32 next_row=source_row<7u?source_row+1u:source_row;
+  const u8 top=kix_font8x8[ch][source_row],bottom=kix_font8x8[ch][next_row];
+  for(u32 col=0;col<8u;++col){
+   const u32 bit=1u<<col;
+   const u32 a=(top&bit)?255u:0u,b=(bottom&bit)?255u:0u;
+   const u8 coverage=(u8)((a*(256u-weight)+b*weight)/256u);
+   if(coverage)blend_pixel(x+col,y+row,red,green,blue,coverage);
+  }
+ }
 }
 void draw_text(u32 x,u32 y,const char* text,u32 color){
  if(!text)return;

@@ -12,13 +12,14 @@
 #define GL_DEPTH_TEST 0x0B71u
 #define KIXGL_MAX_WIDTH 320
 #define KIXGL_MAX_HEIGHT 240
-typedef struct KixGLVertex{int x,y,z,world_x,world_y,world_z,r,g,b;}KixGLVertex;
+typedef struct KixGLVertex{int x,y,z,world_x,world_y,world_z,r,g,b,u,v;}KixGLVertex;
 typedef struct KixGLContext{
  const KixProgramAPI* api;unsigned char* color;int* depth;unsigned int window;
  int width,height,mode,vertex_count,rotation_x,rotation_y,rotation_z;
  int camera_x,camera_y,camera_z,camera_yaw,camera_pitch,zoom;
  int light_enabled,light_type,light_x,light_y,light_z,light_intensity,light_radius,ambient;
  int red,green,blue,clear_red,clear_green,clear_blue;KixGLVertex vertices[16];
+ const unsigned char* texture_pixels;unsigned int texture_width,texture_height;int texture_enabled,texture_repeat,texture_u,texture_v;
  int ready,depth_test,frames;
 }KixGLContext;
 static inline int kixgl_sin_q10(int d){
@@ -81,10 +82,27 @@ static inline void kixgl_raster_triangle(KixGLContext* c,const KixGLVertex* a,co
  for(y=miny;y<=maxy;++y)for(x=minx;x<=maxx;++x){
   int w0=kixgl_edge(b,d,x,y),w1=kixgl_edge(d,a,x,y),w2=kixgl_edge(a,b,x,y),z,red,green,blue;unsigned int at,index;
   if(area>0){if(w0<0||w1<0||w2<0)continue;}else if(w0>0||w1>0||w2>0)continue;
-  z=(w0*a->z+w1*b->z+w2*d->z)/area;index=(unsigned int)y*(unsigned int)c->width+(unsigned int)x;
+  z=(w0*a->z+w1*b->z+w2*d->z)/area;
+  index=(unsigned int)y*(unsigned int)c->width+(unsigned int)x;
   if(c->depth_test&&z>=c->depth[index])continue;c->depth[index]=z;
-  red=(w0*a->r+w1*b->r+w2*d->r)/area;green=(w0*a->g+w1*b->g+w2*d->g)/area;blue=(w0*a->b+w1*b->b+w2*d->b)/area;at=index*3u;
-  c->color[at]=(unsigned char)kixgl_clamp(red,0,255);c->color[at+1u]=(unsigned char)kixgl_clamp(green,0,255);c->color[at+2u]=(unsigned char)kixgl_clamp(blue,0,255);
+  red=(w0*a->r+w1*b->r+w2*d->r)/area;
+  green=(w0*a->g+w1*b->g+w2*d->g)/area;
+  blue=(w0*a->b+w1*b->b+w2*d->b)/area;
+  if(c->texture_enabled&&c->texture_pixels&&c->texture_width&&c->texture_height){
+   int q0=(w0*256)/area,q1=(w1*256)/area,q2=(w2*256)/area;
+   int u=(q0*a->u+q1*b->u+q2*d->u)/256;
+   int v=(q0*a->v+q1*b->v+q2*d->v)/256;
+   int tx,ty;unsigned int ti;
+   if(c->texture_repeat){u%=65536;v%=65536;if(u<0)u+=65536;if(v<0)v+=65536;}
+   else{u=kixgl_clamp(u,0,65535);v=kixgl_clamp(v,0,65535);}
+   tx=(u*(int)c->texture_width)>>16;ty=(v*(int)c->texture_height)>>16;
+   if(tx>=(int)c->texture_width)tx=(int)c->texture_width-1;
+   if(ty>=(int)c->texture_height)ty=(int)c->texture_height-1;
+   ti=((unsigned int)ty*c->texture_width+(unsigned int)tx)*3u;
+   red=red*c->texture_pixels[ti]/255;green=green*c->texture_pixels[ti+1u]/255;blue=blue*c->texture_pixels[ti+2u]/255;
+  }
+  at=index*3u;c->color[at]=(unsigned char)kixgl_clamp(red,0,255);
+  c->color[at+1u]=(unsigned char)kixgl_clamp(green,0,255);c->color[at+2u]=(unsigned char)kixgl_clamp(blue,0,255);
  }
 }
 static inline int kixglInit(KixGLContext* c,const KixProgramAPI* api,const char* title){
@@ -117,7 +135,14 @@ static inline void kixgl_glClear(KixGLContext* c,unsigned int mask){
 }
 static inline void kixgl_glBegin(KixGLContext* c,unsigned int mode){if(c){c->mode=(int)mode;c->vertex_count=0;}}
 static inline void kixgl_glColor3ub(KixGLContext* c,int r,int g,int b){if(c){c->red=kixgl_clamp(r,0,255);c->green=kixgl_clamp(g,0,255);c->blue=kixgl_clamp(b,0,255);}}
-static inline void kixgl_glVertex3i(KixGLContext* c,int x,int y,int z){KixGLVertex* v;if(!c||(c->mode!=(int)GL_TRIANGLES&&c->mode!=(int)GL_POLYGON)||c->vertex_count>=16)return;v=&c->vertices[c->vertex_count++];v->x=x;v->y=y;v->z=z;v->r=c->red;v->g=c->green;v->b=c->blue;}
+static inline void kixglTexCoord2i(KixGLContext* c,int u,int v){if(c){c->texture_u=kixgl_clamp(u,-65536,131071);c->texture_v=kixgl_clamp(v,-65536,131071);}}
+/* Bind caller-owned RGB24 pixels (nearest sampling, at most 128x128). Keep the buffer alive while bound. */
+static inline int kixglBindTextureRGB24(KixGLContext* c,const unsigned char* pixels,unsigned int width,unsigned int height,int repeat){
+ if(!c||!pixels||!width||!height||width>128u||height>128u||width>16384u/height)return 0;
+ c->texture_pixels=pixels;c->texture_width=width;c->texture_height=height;c->texture_repeat=repeat?1:0;c->texture_enabled=1;return 1;
+}
+static inline void kixglUnbindTexture(KixGLContext* c){if(c){c->texture_pixels=0;c->texture_width=0;c->texture_height=0;c->texture_enabled=0;}}
+static inline void kixgl_glVertex3i(KixGLContext* c,int x,int y,int z){KixGLVertex* v;if(!c||(c->mode!=(int)GL_TRIANGLES&&c->mode!=(int)GL_POLYGON)||c->vertex_count>=16)return;v=&c->vertices[c->vertex_count++];v->x=x;v->y=y;v->z=z;v->r=c->red;v->g=c->green;v->b=c->blue;v->u=c->texture_u;v->v=c->texture_v;}
 static inline void kixgl_submit_triangle(KixGLContext* c,const KixGLVertex* v0,const KixGLVertex* v1,const KixGLVertex* v2){
  KixGLVertex a=*v0,b=*v1,d=*v2;int shade;
  kixgl_transform_model(c,a.x,a.y,a.z,&a.world_x,&a.world_y,&a.world_z);

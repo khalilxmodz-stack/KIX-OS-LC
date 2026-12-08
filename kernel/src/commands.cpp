@@ -34,6 +34,7 @@ void print_help(){
  console_write_line("  help              Show this help");console_write_line("  clear             Clear the console");
  console_write_line("  about             About KIX OS");console_write_line("  version           Show version");console_write_line("  echo TEXT         Print text");
  console_write_line("  cpu               Show CPU target");console_write_line("  mem               Show physical and heap memory");
+ console_write_line("  heaptest          Validate heap splitting, coalescing and reclamation");
  console_write_line("  ls [PATH]         List a FAT32 directory");console_write_line("  cd [PATH]         Change directory");
  console_write_line("  pwd               Show current directory");console_write_line("  mkdir NAME        Create a directory");
  console_write_line("  touch NAME        Create an empty file");console_write_line("  cat NAME          Print a text file");
@@ -52,6 +53,8 @@ void print_help(){
  console_write_line("  cube3d            Start the interactive 3D Lab");
  console_write_line("  gltri             Start the KIXGL software 3D triangle demo");
  console_write_line("  devgames          Open KIXGL DevGames and run/edit KGL 3D games");
+ console_write_line("  kixgl             Open KIXGL texture, raycast and collision lab");
+ console_write_line("  cppstudio         Open the Ring 3 C++ source editor");
  console_write_line("  html FILE.HTML    Open a local HTML page (basic tags, no scripts)");
  console_write_line("  user NAME         Set the local account username");
  console_write_line("  passwd            Set a password (stored as a salted PBKDF2 verifier)");
@@ -156,13 +159,14 @@ void shell_execute(char* line){
  if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS 0.28-dev (KGL 3D games, shared audio effects and expanded DOSBox Lite)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS 0.29-dev (KIXGL textures, 3D world queries and C++ Studio)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
  else if(text_equals(line,"vmtest"))console_write_line(paging_self_test()?"Paging self-test: PASS":"Paging self-test: FAIL");
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
+ else if(text_equals(line,"heaptest"))console_write_line(memory_heap_self_test()?"Heap allocator self-test: PASS":"Heap allocator self-test: FAIL");
  else if(text_equals(line,"proctest"))console_write_line(process_self_test()?"Process lifecycle self-test: PASS":"Process lifecycle self-test: FAIL");
  else if(text_equals(line,"mount")){if(!driver_start("ATA/USB block storage"))console_write_line("mount: storage driver could not be started.");else if(filesystem_init()){console_write("FAT32 mounted via ");console_write_line(filesystem_device_name());}else console_write_line("mount: no mountable FAT32 volume.");}
  else if(text_equals(line,"umount")){if(!filesystem_ready())console_write_line("umount: no volume mounted.");else{filesystem_unmount();console_write_line("FAT32 unmounted. The storage driver can now be stopped.");}}
@@ -181,6 +185,8 @@ void shell_execute(char* line){
  else if(text_equals(line,"dosbox")||text_equals(line,"dos"))program_run("DOSBOX.KX");
  else if(text_equals(line,"sound")||text_equals(line,"audio"))program_run("SOUND.KX");
  else if(text_equals(line,"devgames")||text_equals(line,"kgl"))program_run("KIXGLDG.KX");
+ else if(text_equals(line,"kixgl")||text_equals(line,"kixglab"))program_run("KIXGLAB.KX");
+ else if(text_equals(line,"cppstudio")||text_equals(line,"cpp"))program_run("CPPEDIT.KX");
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);

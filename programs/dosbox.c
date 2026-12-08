@@ -90,6 +90,18 @@ static void interrupt(Cpu8086* c,unsigned char n){
 }
 static int step(Cpu8086* c){
  unsigned char op=fetch8(c);
+ if(op==0x06u){push(c,c->es);return 1;}
+ if(op==0x07u){c->es=pop(c);return 1;}
+ if(op==0x0Eu){push(c,c->cs);return 1;}
+ if(op==0x16u){push(c,c->ss);return 1;}
+ if(op==0x17u){c->ss=pop(c);return 1;}
+ if(op==0x1Eu){push(c,c->ds);return 1;}
+ if(op==0x1Fu){c->ds=pop(c);return 1;}
+ if(op==0x98u){c->r[0]=(unsigned short)(short)(signed char)(c->r[0]&0xFFu);return 1;}
+ if(op==0x99u){c->r[2]=(c->r[0]&0x8000u)?0xFFFFu:0u;return 1;}
+ if(op==0x9Eu){c->flags=(unsigned short)((c->flags&0xFF00u)|(c->r[0]>>8&0xD5u)|2u);return 1;}
+ if(op==0x9Fu){set_reg8(c,4,(unsigned char)((c->flags&0xD5u)|2u));return 1;}
+ if(op==0xD7u){set_reg8(c,0,ram[(unsigned short)(c->r[3]+reg8(c,0))]);return 1;}
  if(op==0x9Cu){push(c,c->flags);return 1;}if(op==0x9Du){c->flags=(unsigned short)(pop(c)|2u);return 1;}
  if(op==0xF8u){c->flags=(unsigned short)(c->flags&~CF);return 1;}if(op==0xF9u){c->flags|=CF;return 1;}
  if(op==0xFCu){c->flags=(unsigned short)(c->flags&~0x0400u);return 1;}if(op==0xFDu){c->flags|=0x0400u;return 1;}

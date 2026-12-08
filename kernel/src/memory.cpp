@@ -106,6 +106,39 @@ void memory_init(u32 info){heap_head=0;heap_reserved=0;heap_used=0;program_area_
 bool memory_is_ready(){return free_frames>=16u&&total_frames>=256u;}
 u32 memory_free_pages(){return free_frames;}u32 memory_total_pages(){return total_frames;}u32 memory_used_pages(){return total_frames-free_frames;}
 u32 memory_heap_reserved_bytes(){return heap_reserved;}u32 memory_heap_used_bytes(){return heap_used;}
+bool memory_heap_validate(){
+ u32 reserved=0,used=0,blocks=0;HeapBlock* previous=0;
+ for(HeapBlock* b=heap_head;b;b=b->next){
+  const u32 address=(u32)b;
+  if((address&15u)||address>=KERNEL_DIRECT_MAP_LIMIT||sizeof(HeapBlock)>KERNEL_DIRECT_MAP_LIMIT-address)return false;
+  if(++blocks>heap_reserved/(u32)sizeof(HeapBlock)+1u)return false;
+  if(b->magic!=HEAP_MAGIC||b->previous!=previous||b->free>1u||
+     (b->size&15u)||b->requested>b->size)return false;
+  if(b->size>0xFFFFFFFFu-(u32)sizeof(HeapBlock)||
+     reserved>0xFFFFFFFFu-(u32)sizeof(HeapBlock)-b->size)return false;
+  reserved+=(u32)sizeof(HeapBlock)+b->size;
+  if(!b->free){if(used>0xFFFFFFFFu-b->requested)return false;used+=b->requested;}
+  if(b->next){
+   const u32 next=(u32)b->next;
+   if((next&15u)||next>=KERNEL_DIRECT_MAP_LIMIT||sizeof(HeapBlock)>KERNEL_DIRECT_MAP_LIMIT-next)return false;
+  }
+  previous=b;
+ }
+ return reserved==heap_reserved&&used==heap_used;
+}
+bool memory_heap_self_test(){
+ const u32 used_before=heap_used;
+ void* a=kmalloc(31u);void* b=kmalloc(4097u);void* c=kmalloc(63u);
+ if(!a||!b||!c){kfree(c);kfree(b);kfree(a);return false;}
+ ((u8*)a)[0]=0xA5u;((u8*)b)[4096u]=0x5Au;((u8*)c)[0]=0x3Cu;
+ if(((u8*)a)[0]!=0xA5u||((u8*)b)[4096u]!=0x5Au||
+    ((u8*)c)[0]!=0x3Cu||!memory_heap_validate()){
+  kfree(c);kfree(b);kfree(a);return false;
+ }
+ kfree(b);if(!memory_heap_validate()){kfree(c);kfree(a);return false;}
+ kfree(a);kfree(c);
+ return heap_used==used_before&&memory_heap_validate();
+}
 u32 memory_program_capacity(){return program_area_supported?PROGRAM_CAPACITY:0;}
 void* memory_program_acquire(u32 size){if(!program_area_supported||program_area_busy||!size||size>PROGRAM_CAPACITY)return 0;program_area_busy=true;return(void*)PROGRAM_BASE;}
 void memory_program_release(){program_area_busy=false;}

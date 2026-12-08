@@ -2,7 +2,7 @@
 
 **KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
 
-> **Development snapshot — 7 December 2026 · KIX OS 0.28-dev.** This is an experimental hobby OS. KIXGL DevGames, KGL scripting, shared PC-speaker effects and a wider 8086 DOS compatibility subset are included in this development line. Hardware compatibility and application coverage are still evolving.
+> **Development snapshot — 8 December 2026 · KIX OS 0.29-dev.** This is an experimental hobby OS. This line adds RGB24 texture mapping, integer 3D ray/AABB collision queries, a raylib-style software-rendering subset, a Ring 3 C++ editor/runtime foundation and heap-integrity tests. Hardware compatibility and application coverage are still evolving.
 
 ## Current highlights
 
@@ -14,12 +14,16 @@
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
 - Bounded Ring 3 file copy/move and PC-speaker audio services; expanded DOSBox Lite 8086 .COM runner, shared KIX Audio effects and KIXGL DevGames.
-- Ring 3 Mesh Studio, KIXGL 3D Lab, software triangle demo and KixBoy/Game Boy emulator.
+- Ring 3 Mesh Studio, KIXGL 3D Lab with RGB24 texture mapping, software triangle demo and KixBoy/Game Boy emulator.
+- `kixgl_world.h` ray/AABB picking, nearest-hit queries and minimum-penetration AABB collision resolution; `raylib.h` provides the KIXRaylib Lite software-rendering subset.
+- Ring 3 C++ Studio (`cppstudio`) and `kix_cpp_runtime.hpp` allocation, output, sleep and a small dynamic `kix::Vector<T>` container.
 - Paint Studio, PNG Viewer, Assembly Studio, KIX BASIC, HTML Viewer (experimental), Pac-Man and Tetris GUI applications.
 - Local account name/password support and selectable desktop wallpapers.
 - Offline-first runtime: networking sources are retained for research, but network initialization and Internet access are disabled in the current boot configuration.
 
 ## Mesh Studio and KIXGL
+
+The desktop terminal uses the existing Basic Latin glyph atlas with a new KIX Smooth coverage-blended 8×12 rendering pass. This smooths the bitmap edges without allocating a large font atlas. The glyph shapes are still based on the original 8×8 set; a separate high-quality scalable typeface and broader Unicode coverage remain future work.
 
 Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident editor. It uses the shared KIXGL software renderer for filled triangle meshes, perspective projection, depth testing and lighting. Light calculations run inside KIXGL; Mesh Studio changes light parameters through the API rather than implementing its own shading pipeline.
 
@@ -48,7 +52,9 @@ Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident e
 | S | Export MODEL.KXM |
 | Esc | Exit Mesh Studio (or leave Preview first) |
 
-KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional lights, point lights, light intensity, radius and ambient contribution. Mesh Studio displays a live FPS counter and paces frames toward a 30 FPS ceiling to reduce unnecessary CPU work; actual FPS depends on the CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
+KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional lights, point lights, light intensity, radius, ambient contribution and nearest-sampled RGB24 texture mapping. Textures are caller-owned buffers limited to 128×128 and use normalized 16-bit UV coordinates (with optional repeat wrapping); the initial mapping path is affine, not perspective-correct. Mesh Studio displays a live FPS counter and paces frames toward a 30 FPS ceiling to reduce unnecessary CPU work; actual FPS depends on the CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
+
+`kixgl_world.h` adds integer-only world queries: ray-vs-AABB intersection (Q10 directions), nearest hit among collider arrays, AABB overlap, translation and minimum-penetration-axis collision resolution. The `kixgl` command opens a Ring 3 test scene that exercises texturing, raycasting and collision. `raylib.h` is a deliberately small KIXRaylib Lite compatibility layer; it is not the upstream raylib library or ABI.
 
 ## KIXGL DevGames and the KGL language
 
@@ -81,6 +87,8 @@ The following graphical programs already run as Ring 3 KX32 applications:
 - Mesh Studio (MODEL3D.KX)
 - 3D Lab (CUBE3D.KX)
 - KIXGL triangle demo (GLTRI.KX)
+- KIXGL texture / raycast / collision lab (KIXGLAB.KX)
+- C++ Studio source editor (CPPEDIT.KX)
 - KixBoy (KIXBOY.KX)
 - Calculator (CALC.KX), File Manager (FILES.KX) and Paint Studio (PAINT.KX), using bounded Ring 3 filesystem and GUI system calls.
 
@@ -96,9 +104,13 @@ File Manager supports scrolling plus C (copy) and V (move). It creates a non-ove
 
 Mesh Studio now sleeps while idle, redraws after input or scene changes, and caps continuous preview/rotation updates at about 30 frames per second. This avoids repainting the software-rendered scene on every idle poll.
 
+## C++ Studio and runtime foundation
+
+`cppstudio` opens a Ring 3 source editor for `MAIN.CPP`. Ctrl+S saves, Ctrl+Q or Escape exits, and the editor supports insertion, deletion and cursor movement. `kix_cpp_runtime.hpp` supplies a freestanding allocator bridge, output helpers, sleep helpers and a dynamic `kix::Vector<T>` for simple data types. This is a small OS runtime foundation, not a hosted C++ standard library: exceptions, RTTI, static global constructors, iostreams and the full STL are not available. The editor saves source; it does not yet compile C++ inside KIX OS.
+
 ## DOSBox Lite and Sound Player
 
-The `dosbox` command opens a Ring 3 8086 `.COM` runner. The subset now includes register/immediate and ModRM moves, segment-register moves, LEA, immediate memory stores, XCHG, TEST, common arithmetic/compare, conditional branches, LOOP/JCXZ, stack flags, near calls/returns and bounded string instructions. DOS services include INT 21h functions 02h, 09h, 30h, 40h (stdout/stderr write) and 4Ch, plus INT 10h teletype output. Instruction, memory and output budgets stop unsupported or runaway programs safely.
+The `dosbox` command opens a Ring 3 8086 `.COM` runner. The subset now includes register/immediate and ModRM moves, segment-register moves and segment push/pop, LEA, immediate memory stores, XCHG, TEST, common arithmetic/compare, CBW/CWD, LAHF/SAHF, XLAT, conditional branches, LOOP/JCXZ, stack flags, near calls/returns and bounded string instructions. DOS services include INT 21h functions 02h, 09h, 30h, 40h (stdout/stderr write) and 4Ch, plus INT 10h teletype output. Instruction, memory and output budgets stop unsupported or runaway programs safely.
 
 This remains a KIX OS compatibility subset, **not the upstream DOSBox project**: DOS `.EXE` loading, complete PC BIOS, graphics modes, interactive keyboard input, sound-card emulation and the full DOS API are not implemented. Use small text-mode `.COM` programs; `HELLO.COM` and `FEATURES.COM` are included as smoke-test examples.
 
@@ -111,7 +123,7 @@ The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank
 0 4
 ~~~
 
-A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker output, not PCM/WAV/MP3 playback; the app cannot access sound hardware ports directly.
+A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker output, not PCM/WAV/MP3 playback; the app cannot access sound hardware ports directly. PCM/WAV playback still needs a DMA-capable audio backend and is not claimed by this release.
 
 ## Useful terminal commands
 
@@ -124,11 +136,13 @@ A duration unit is one timer tick (about 10 ms). This is monophonic PC-speaker o
 | paint, png FILE.PNG, asm FILE.ASM, wallpaper | Creative and desktop tools |
 | dosbox, sound | Expanded DOS .COM runner and shared sound player |
 | devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
+| kixgl | Open the KIXGL texture, raycast and collision lab |
+| cppstudio, cpp | Open the Ring 3 C++ source editor for MAIN.CPP |
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
 | mem, uptime, service list, drivers, pci, usb list | System diagnostics |
-| proctest, restest, pmmtest, drivertest, vmtest | Kernel and isolation tests |
+| proctest, restest, pmmtest, heaptest, drivertest, vmtest | Kernel, heap and isolation tests |
 | user NAME, passwd, lock, auth status | Local account settings |
 | windows, close, reboot, halt | Window and power controls |
 
@@ -154,7 +168,7 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img and the compile
 - A practical target of 1–2 GiB RAM; no dedicated GPU is required.
 - FAT32 on supported ATA or USB mass-storage hardware.
 - Graphics are CPU-rendered and intentionally bounded to keep the kernel and user API small.
-- KIXGL currently supports triangles, a depth buffer and basic directional/point lighting; KGL DevGames adds cubes and low-poly pyramids. No textures, programmable shaders, hardware acceleration, Vulkan or complete OpenGL compatibility are provided.
+- KIXGL supports triangle meshes, a depth buffer, directional/point lighting and nearest-sampled RGB24 textures (128×128 maximum per texture). Ray/AABB queries and basic AABB collision resolution are available to Ring 3 code. The renderer remains CPU software rendering: programmable shaders, hardware acceleration, Vulkan and complete OpenGL compatibility are not provided.
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
 - HTML Viewer is experimental and does not execute JavaScript.
 - Networking is disabled in the current offline-first build.

@@ -150,6 +150,10 @@ type_command("pmmtest")
 if not wait_for("PMM fault-injection self-test: PASS", 6):
     raise SystemExit("QEMU PMM test: allocation/free fault injection or rollback failed\\n" + log_text()[-7000:])
 
+type_command("heaptest")
+if not wait_for("Heap allocator self-test: PASS", 6):
+    raise SystemExit("QEMU heap test: allocator metadata, splitting, coalescing or reclamation failed\n" + log_text()[-7000:])
+
 type_command("vmtest")
 if not wait_for("Paging self-test: PASS", 8):
     raise SystemExit("QEMU smoke test: paging and process-isolation self-test failed\\n" + log_text()[-7000:])
@@ -183,6 +187,14 @@ type_command("run hellocpp.kx")
 if not wait_for("Hello from KIX C++!"):
     raise SystemExit("QEMU smoke test: Ring 3 C++ program did not run\n" + log_text()[-5000:])
 
+cpp_prompt = count_marker("KIX:/>")
+type_command("cppstudio")
+if not wait_for("KIXCPP_EDITOR_READY", 8):
+    raise SystemExit("QEMU C++ Studio test: Ring 3 editor did not start\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXCPP_EDITOR_DONE", 8) or not wait_for_new_marker("KIX:/>", cpp_prompt, 6):
+    raise SystemExit("QEMU C++ Studio test: editor did not close cleanly\n" + log_text()[-7000:])
+
 type_command("run helloasm.kx")
 if not wait_for("Hello from KIX x86 Assembly!"):
     raise SystemExit("QEMU smoke test: Ring 3 Assembly program did not run\n" + log_text()[-5000:])
@@ -211,6 +223,15 @@ if not wait_for_new_marker("KIX:/>", prompt_before_3d, 6):
 type_command("windows")
 if not wait_for("No application windows are open.", 5):
     raise SystemExit("QEMU 3D test: user-owned 3D window was not released\\n" + log_text()[-7000:])
+
+kixgl_prompt = count_marker("KIX:/>")
+type_command("kixgl")
+for marker in ("KIXGL_TEXTURE_MAPPING_PASS", "KIXGL_RAYCAST_COLLISION_PASS", "KIXGL_TEXTURE_FRAME_PASS"):
+    if not wait_for(marker, 8):
+        raise SystemExit("QEMU KIXGL lab test: missing feature marker " + marker + "\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXGL_LAB_DONE", 8) or not wait_for_new_marker("KIX:/>", kixgl_prompt, 6):
+    raise SystemExit("QEMU KIXGL lab test: renderer or application teardown failed\n" + log_text()[-7000:])
 
 type_command("ls")
 if not wait_for("GAMEBOY.GB", 5):
