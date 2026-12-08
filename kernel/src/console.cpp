@@ -199,6 +199,22 @@ void draw_char(u32 x,u32 y,char character,u32 color){
   }
  }
 }
+static u32 utf8_next(const u8** cursor){
+ const u8* p=*cursor;u32 cp=0,need=0,minimum=0;
+ if(!*p)return 0u;
+ if(p[0]<0x80u){*cursor=p+1u;return p[0];}
+ if(p[0]>=0xC2u&&p[0]<=0xDFu){cp=p[0]&0x1Fu;need=1u;minimum=0x80u;}
+ else if(p[0]>=0xE0u&&p[0]<=0xEFu){cp=p[0]&0x0Fu;need=2u;minimum=0x800u;}
+ else if(p[0]>=0xF0u&&p[0]<=0xF4u){cp=p[0]&0x07u;need=3u;minimum=0x10000u;}
+ else{*cursor=p+1u;return 0xFFFDu;}
+ for(u32 i=1u;i<=need;++i){
+  if(!p[i]||(p[i]&0xC0u)!=0x80u){*cursor=p+1u;return 0xFFFDu;}
+  cp=(cp<<6)|(p[i]&0x3Fu);
+ }
+ *cursor=p+need+1u;
+ if(cp<minimum||cp>0x10FFFFu||(cp>=0xD800u&&cp<=0xDFFFu))return 0xFFFDu;
+ return cp;
+}
 void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color){
  if(!framebuffer_active||x>framebuffer_width||y>framebuffer_height)return;
  const u8* glyph=0;u32 glyph_width=0,glyph_height=0,stride=0;
@@ -401,22 +417,6 @@ void scroll_if_needed(){
 }
 }
 
-static u32 utf8_next(const u8** cursor){
- const u8* p=*cursor;u32 cp=0,need=0,minimum=0;
- if(!*p)return 0u;
- if(p[0]<0x80u){*cursor=p+1u;return p[0];}
- if(p[0]>=0xC2u&&p[0]<=0xDFu){cp=p[0]&0x1Fu;need=1u;minimum=0x80u;}
- else if(p[0]>=0xE0u&&p[0]<=0xEFu){cp=p[0]&0x0Fu;need=2u;minimum=0x800u;}
- else if(p[0]>=0xF0u&&p[0]<=0xF4u){cp=p[0]&0x07u;need=3u;minimum=0x10000u;}
- else{*cursor=p+1u;return 0xFFFDu;}
- for(u32 i=1u;i<=need;++i){
-  if(!p[i]||(p[i]&0xC0u)!=0x80u){*cursor=p+1u;return 0xFFFDu;}
-  cp=(cp<<6)|(p[i]&0x3Fu);
- }
- *cursor=p+need+1u;
- if(cp<minimum||cp>0x10FFFFu||(cp>=0xD800u&&cp<=0xDFFFu))return 0xFFFDu;
- return cp;
-}
 
 void console_init(){
  framebuffer_active=false;framebuffer=0;framebuffer_device=0;framebuffer_backbuffer=0;cursor_x=cursor_y=0;
