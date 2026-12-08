@@ -199,9 +199,40 @@ void draw_char(u32 x,u32 y,char character,u32 color){
   }
  }
 }
-void draw_text(u32 x,u32 y,const char* text,u32 color){
- if(!text)return;
- while(*text&&x+8u<=framebuffer_width){draw_char(x,y,*text++,color);x+=8u;}
+void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color){
+ if(!framebuffer_active||x>framebuffer_width||y>framebuffer_height)return;
+ const u8* glyph=0;u32 glyph_width=0,glyph_height=0,stride=0;
+ if(!unicode_font_get_glyph(codepoint,&glyph,&glyph_width,&glyph_height,&stride)){
+  draw_char(x,y,codepoint<128u?(char)codepoint:'?',color);return;
+ }
+ const u8 red=unpack_channel(color,red_size,red_position);
+ const u8 green=unpack_channel(color,green_size,green_position);
+ const u8 blue=unpack_channel(color,blue_size,blue_position);
+ for(u32 row=0;row<12u&&y+row<framebuffer_height;++row){
+  u32 sy0=(row*glyph_height)/12u,sy1=((row+1u)*glyph_height)/12u;
+  if(sy1<=sy0)sy1=sy0+1u;if(sy1>glyph_height)sy1=glyph_height;
+  for(u32 col=0;col<8u&&x+col<framebuffer_width;++col){
+   const u32 sx0=(col*glyph_width)/8u,sx1=((col+1u)*glyph_width)/8u;
+   u32 covered=0,total=0;
+   for(u32 sy=sy0;sy<sy1;++sy)for(u32 sx=sx0;sx<sx1;++sx){
+    if(glyph[sy*stride+(sx>>3)]&(0x80u>>(sx&7u)))++covered;
+    ++total;
+   }
+   if(covered&&total)blend_pixel(x+col,y+row,red,green,blue,(u8)((covered*255u)/total));
+  }
+ }
+}
+u32 draw_text(u32 x,u32 y,const char* text,u32 color){
+ if(!text)return 0u;
+ const u32 start_x=x;const u8* cursor=(const u8*)text;
+ while(*cursor){
+  const u32 cp=utf8_next(&cursor);
+  if(cp=='\r')continue;
+  if(cp=='\n'){x=start_x;y+=12u;continue;}
+  if(x>framebuffer_width||framebuffer_width-x<8u)break;
+  draw_codepoint(x,y,cp,color);x+=8u;
+ }
+ return x>=start_x?x-start_x:0u;
 }
 u32 palette_color(u8 index){
  static const u8 palette[16][3]={
@@ -368,6 +399,23 @@ void scroll_if_needed(){
  cursor_y=terminal_rows-1u;render_body();
  if(framebuffer_active)flush_rect(body_x,body_y,terminal_columns*8u,terminal_rows*12u);
 }
+}
+
+static u32 utf8_next(const u8** cursor){
+ const u8* p=*cursor;u32 cp=0,need=0,minimum=0;
+ if(!*p)return 0u;
+ if(p[0]<0x80u){*cursor=p+1u;return p[0];}
+ if(p[0]>=0xC2u&&p[0]<=0xDFu){cp=p[0]&0x1Fu;need=1u;minimum=0x80u;}
+ else if(p[0]>=0xE0u&&p[0]<=0xEFu){cp=p[0]&0x0Fu;need=2u;minimum=0x800u;}
+ else if(p[0]>=0xF0u&&p[0]<=0xF4u){cp=p[0]&0x07u;need=3u;minimum=0x10000u;}
+ else{*cursor=p+1u;return 0xFFFDu;}
+ for(u32 i=1u;i<=need;++i){
+  if(!p[i]||(p[i]&0xC0u)!=0x80u){*cursor=p+1u;return 0xFFFDu;}
+  cp=(cp<<6)|(p[i]&0x3Fu);
+ }
+ *cursor=p+need+1u;
+ if(cp<minimum||cp>0x10FFFFu||(cp>=0xD800u&&cp<=0xDFFFu))return 0xFFFDu;
+ return cp;
 }
 
 void console_init(){
@@ -645,9 +693,8 @@ void console_gui_blend_rect(u32 x,u32 y,u32 width,u32 height,u32 rgb,u8 alpha){
 }
 void console_gui_draw_text(u32 x,u32 y,const char* text,u32 rgb){
  if(!framebuffer_active||!text)return;
- draw_text(x,y,text,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
- u32 count=0;while(text[count]&&x+count*8u+8u<=framebuffer_width)++count;
- flush_if_unclipped(x,y,count*8u,12u);
+ const u32 width=draw_text(x,y,text,pack_rgb((u8)(rgb>>16),(u8)(rgb>>8),(u8)rgb));
+ flush_if_unclipped(x,y,width,12u);
 }
 void console_gui_draw_char(u32 x,u32 y,char value,u32 rgb){
  if(!framebuffer_active)return;
