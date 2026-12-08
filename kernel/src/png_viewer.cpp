@@ -582,7 +582,7 @@ bool load_file(const char* path) {
     return true;
 }
 
-bool png_viewer_decode_for_process(const char* path,u8* output,u32 capacity,u32* width,u32* height){
+bool decode_png_for_process_impl(const char* path,u8* output,u32 capacity,u32* width,u32* height){
     if(!path||!*path||!output||!width||!height||!filesystem_ready())return false;
     u32 file_size=0,bytes_read=0;
     if(!filesystem_file_size(path,&file_size)||!file_size||file_size>=sizeof(file_data))return false;
@@ -675,6 +675,10 @@ void draw_loaded_image(u32 x, u32 y, u32 width, u32 height) {
     console_gui_draw_text(x, y + height - 24u, dimension_text, 0x8CB8D4u);
     console_gui_draw_text(x + 155u, y + height - 24u, "+/- Zoom  W BG  E Paint  B Files", 0x8CB8D4u);
 }
+}
+
+bool png_viewer_decode_for_process(const char* path,u8* output,u32 capacity,u32* width,u32* height){
+    return decode_png_for_process_impl(path,output,capacity,width,height);
 }
 
 bool png_viewer_open(const char* requested_filename) {
