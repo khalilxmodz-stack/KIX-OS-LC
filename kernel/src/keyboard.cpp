@@ -32,6 +32,23 @@ namespace {
     i32 ps2_mouse_pending_dx = 0;
     i32 ps2_mouse_pending_dy = 0;
     u32 ps2_mouse_reports = 0;
+    u8 ps2_deferred_scancodes[16] = {};
+    u8 ps2_deferred_read = 0;
+    u8 ps2_deferred_write = 0;
+
+    void ps2_defer_scancode(u8 value) {
+        const u8 next = (u8)((ps2_deferred_write + 1u) % sizeof(ps2_deferred_scancodes));
+        if (next == ps2_deferred_read) return;
+        ps2_deferred_scancodes[ps2_deferred_write] = value;
+        ps2_deferred_write = next;
+    }
+
+    bool ps2_pop_deferred_scancode(u8* value) {
+        if (!value || ps2_deferred_read == ps2_deferred_write) return false;
+        *value = ps2_deferred_scancodes[ps2_deferred_read];
+        ps2_deferred_read = (u8)((ps2_deferred_read + 1u) % sizeof(ps2_deferred_scancodes));
+        return true;
+    }
 
     bool ps2_wait_input_empty() {
         for (u32 spin = 0; spin < PS2_WAIT_LIMIT; ++spin) {
@@ -58,23 +75,42 @@ namespace {
         return false;
     }
 
-    bool ps2_send_mouse_command(u8 command) {
-        if (!ps2_wait_input_empty()) return false;
-        outb(0x64u, 0xD4u);
-        if (!ps2_wait_input_empty()) return false;
-        outb(0x60u, command);
-
+    bool ps2_read_aux_byte(u8* value) {
+        if (!value) return false;
         for (u32 spin = 0; spin < PS2_WAIT_LIMIT; ++spin) {
             const u8 status = inb(0x64u);
             if (status & 0x01u) {
-                const u8 response = inb(0x60u);
-                return response == 0xFAu;
+                const u8 byte = inb(0x60u);
+                if (status & 0x20u) { *value = byte; return true; }
+                ps2_defer_scancode(byte);
             }
-            asm volatile ("pause");
+            if (!(spin & 0x3FFu)) asm volatile ("pause");
         }
         return false;
     }
 
+    bool ps2_send_mouse_command(u8 command) {
+        for (u32 attempt = 0; attempt < 3u; ++attempt) {
+            if (!ps2_wait_input_empty()) return false;
+            outb(0x64u, 0xD4u);
+            if (!ps2_wait_input_empty()) return false;
+            outb(0x60u, command);
+            bool resend = false;
+            for (u32 spin = 0; spin < PS2_WAIT_LIMIT; ++spin) {
+                const u8 status = inb(0x64u);
+                if (status & 0x01u) {
+                    const u8 response = inb(0x60u);
+                    if (!(status & 0x20u)) { ps2_defer_scancode(response); continue; }
+                    if (response == 0xFAu) return true;
+                    if (response == 0xFEu) { resend = true; break; }
+                    if (response == 0xFCu || response == 0xFDu) return false;
+                }
+                if (!(spin & 0x3FFu)) asm volatile ("pause");
+            }
+            if (!resend) return false;
+        }
+        return false;
+    }
     void ps2_mouse_consume_byte(u8 value) {
         if (ps2_mouse_packet_index == 0u && (value & 0x08u) == 0) return;
         ps2_mouse_packet[ps2_mouse_packet_index++] = value;
@@ -322,25 +358,47 @@ bool keyboard_init() {
     ps2_mouse_buttons = 0;
     ps2_mouse_pending_dx = ps2_mouse_pending_dy = 0;
     ps2_mouse_reports = 0;
+    ps2_deferred_read = ps2_deferred_write = 0;
+
+    // Drain stale controller bytes without losing keyboard scan codes.
+    for (u32 drain = 0; drain < 64u; ++drain) {
+        const u8 status = inb(0x64u);
+        if (!(status & 0x01u)) break;
+        const u8 byte = inb(0x60u);
+        if (!(status & 0x20u)) ps2_defer_scancode(byte);
+    }
 
     if (!ps2_wait_input_empty()) return false;
-    outb(0x64u, 0xA8u); // Enable the 8042 auxiliary (PS/2 mouse) port.
+    outb(0x64u, 0xA8u);
     if (!ps2_wait_input_empty()) return false;
     ps2_aux_enabled = true;
 
-    // Enable the auxiliary clock but keep IRQ12 disabled: input is polled,
-    // just like the existing PS/2 keyboard path.
+    // Enable the auxiliary clock, keep IRQ12 masked because input is polled.
     outb(0x64u, 0x20u);
     u8 command_byte = 0;
-    if (!ps2_read_controller_byte(&command_byte)) return false;
+    if (!ps2_read_controller_byte(&command_byte)) { ps2_aux_enabled = false; return false; }
     command_byte = (u8)(command_byte & (u8)~0x22u);
-    if (!ps2_wait_input_empty()) return false;
+    if (!ps2_wait_input_empty()) { ps2_aux_enabled = false; return false; }
     outb(0x64u, 0x60u);
-    if (!ps2_wait_input_empty()) return false;
+    if (!ps2_wait_input_empty()) { ps2_aux_enabled = false; return false; }
     outb(0x60u, command_byte);
+    if (!ps2_wait_input_empty()) { ps2_aux_enabled = false; return false; }
 
-    if (!ps2_send_mouse_command(0xF6u)) return false; // Set defaults.
-    if (!ps2_send_mouse_command(0xF4u)) return false; // Enable data reporting.
+    // Reset is attempted first; devices that omit the BAT response can still
+    // be initialized by the defaults and stream-enable commands below.
+    if (ps2_send_mouse_command(0xFFu)) {
+        u8 bat = 0, device_id = 0;
+        (void)ps2_read_aux_byte(&bat);
+        if (bat == 0xAAu) (void)ps2_read_aux_byte(&device_id);
+    }
+    if (!ps2_send_mouse_command(0xF6u)) {
+        ps2_aux_enabled = false;
+        return false;
+    }
+    if (!ps2_send_mouse_command(0xF4u)) {
+        ps2_aux_enabled = false;
+        return false;
+    }
     ps2_mouse_streaming = true;
     return true;
 }
@@ -370,17 +428,23 @@ int keyboard_poll_key() {
     ps2_mouse_pending_dy = 0;
     mouse_buttons = (u8)(mouse_buttons | ps2_mouse_buttons);
     console_mouse_update(mouse_dx, mouse_dy, mouse_buttons);
-    const int usb_key=usb_hid_get_key();
-    if(usb_key)return usb_key;
-    const u8 controller_status = inb(0x64u);
-    if ((controller_status & 0x01u) == 0) return -1;
+    const int usb_key = usb_hid_get_key();
+    if (usb_key) return usb_key;
+    if (deferred_unicode_key) {
+        const int value = deferred_unicode_key;
+        deferred_unicode_key = 0;
+        return value;
+    }
 
-    const u8 raw = inb(0x60u);
-    // A mouse packet can arrive after ps2_mouse_poll() ran. Demultiplex the
-    // byte at the actual read point so an AUX byte is never decoded as a key.
-    if (controller_status & 0x20u) {
-        ps2_mouse_consume_byte(raw);
-        return -1;
+    u8 raw = 0;
+    if (!ps2_pop_deferred_scancode(&raw)) {
+        const u8 controller_status = inb(0x64u);
+        if ((controller_status & 0x01u) == 0) return -1;
+        raw = inb(0x60u);
+        if (controller_status & 0x20u) {
+            ps2_mouse_consume_byte(raw);
+            return -1;
+        }
     }
     if (raw == 0xE0u) {
         extended_prefix = true;
@@ -397,6 +461,11 @@ int keyboard_poll_key() {
     }
     if (code == 0x1Du) {
         control_pressed = !released;
+        extended_prefix = false;
+        return -1;
+    }
+    if (code == 0x38u) {
+        if (extended_prefix) altgr_pressed = !released;
         extended_prefix = false;
         return -1;
     }
