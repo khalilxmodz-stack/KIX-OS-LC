@@ -229,6 +229,18 @@ type_command("run demo.bas")
 if not wait_for("BASIC PASS", 8) or not wait_for("KIX BASIC finished.", 8):
     raise SystemExit("QEMU BASIC test: run DEMO.BAS did not execute expressions, loops and IF statements\\n" + log_text()[-7000:])
 
+basic_prompt = count_marker("KIX:/>")
+type_command("basicstudio basictst.bas")
+if not wait_for("KIXBASIC_EDITOR_READY", 8):
+    raise SystemExit("QEMU BASIC Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
+send_key("ctrl-r")
+for marker in ("BASIC FEATURE PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
+    if not wait_for(marker, 10):
+        raise SystemExit("QEMU BASIC Studio test failed at " + marker + "\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXBASIC_EDITOR_DONE", 8) or not wait_for_new_marker("KIX:/>", basic_prompt, 6):
+    raise SystemExit("QEMU BASIC Studio test: editor did not close cleanly\\n" + log_text()[-7000:])
+
 type_command("drivers")
 if not wait_for("ATA/USB block storage", 4):
     raise SystemExit("QEMU smoke test: unified driver registry did not report block storage\\n" + log_text()[-7000:])
