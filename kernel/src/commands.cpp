@@ -55,7 +55,7 @@ void print_help(){
  console_write_line("  wav               Open the AC97 PCM WAV Player");
  console_write_line("  fonttest          Check the Unicode BMP font atlas");
  console_write_line("  games             Open Pac-Man and Tetris (GUI)");
- console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");
+ console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");console_write_line("  basicstudio [FILE.BAS]  Edit, save and run BASIC in the GUI");
  console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
  console_write_line("  run NAME.KX       Run a Ring 3 program; .BAS files use KIX BASIC");
  console_write_line("  mesh              Open the KIX Mesh Studio 3D model editor");
