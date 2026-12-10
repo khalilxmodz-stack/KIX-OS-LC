@@ -2,7 +2,7 @@
 
 **KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
 
-> **Development snapshot — 10 December 2026 · KIX OS 0.31-dev.** This is an experimental hobby OS. This line adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer. Hardware compatibility and application coverage are still evolving.
+> **Development snapshot — 10 December 2026 · KIX OS 0.31-dev.** KIX OS has successfully booted on a real physical computer (maintainer-reported hardware milestone). The project remains experimental and under active development; this milestone does not mean every device, driver or feature is fully supported. This line also adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer.
 
 ## Current highlights
 
@@ -10,8 +10,8 @@
 - 32-bit protected-mode kernel, GDT/TSS, IDT exceptions, timer interrupts and int 0x80 system calls.
 - Paging with separate user address spaces, read-only user code/API mappings, bounded user-pointer copies and process-owned memory.
 - Process handles with generation checks, Resource Objects, owner-aware cleanup and failure-injection tests.
-- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, PS/2 mouse polling and USB HID boot keyboard/mouse. Keyboard layouts are selectable between English QWERTY and French AZERTY; accented French input is stored as UTF-8 in the shell, Nano and C++ Studio.
-- Blue, terminal-first desktop with draggable, resizable and minimizable windows.
+- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, PS/2 mouse (standard, wheel and five-button Explorer negotiation) and USB HID boot keyboard/mouse. Multiple USB mice can contribute motion/buttons; compatible extended mouse reports may provide wheel data. Keyboard layouts are selectable between English QWERTY and French AZERTY; accented French input is stored as UTF-8 in the shell, Nano and C++ Studio.
+- Blue, terminal-first desktop with draggable, resizable and minimizable windows; the Apps launcher accepts Enter, numeric shortcuts, keypad Enter/digits and EN/FR AZERTY number-row shortcuts.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
 - Bounded Ring 3 file copy/move, PC-speaker effects and AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
 - Ring 3 Mesh Studio, KIXGL 3D Lab with cached transforms, incremental triangle rasterization, optional perspective-correct textures and backface culling, software triangle demo and KixBoy/Game Boy emulator.
@@ -131,7 +131,13 @@ The active keyboard layout starts as English QWERTY on each boot. Use `keymap fr
 
 The French mapping includes the AZERTY letter positions, number-row symbols, `é`, `è`, `à`, `ç`, `ù`, AltGr symbols and common circumflex/diaeresis compositions such as `â`, `ê`, `î`, `ô`, `û`, `ä`, `ë`, `ï`, `ö` and `ü`. UTF-8 input is handled by the terminal command line, kernel Nano, Ring 3 Nano and C++ Studio. The small Ring 3 UI font approximates supported French accent marks; it is not a complete proportional Unicode font or a complete French keyboard standard.
 
-USB keyboard and mouse support currently targets USB HID boot-protocol devices through UHCI/EHCI. xHCI-only USB 3 controllers and arbitrary vendor-specific HID report layouts are not supported. PS/2 mouse initialization is hardware-dependent; use `mouse stats`, `usb list` and `usb stats` to inspect detected devices and reports.
+## Mouse and launcher input
+
+The `apps` launcher accepts Up/Down selection, Enter (LF or CR), number-row shortcuts and numeric-keypad digits/Enter. Shortcuts understand the English number row and unshifted French AZERTY symbols. A failed launch is shown in the launcher instead of silently passing the key to the shell. Run `appstest` for the built-in shortcut mapping check.
+
+PS/2 mouse initialization negotiates the standard three-byte protocol and attempts IntelliMouse wheel (ID 3) and Explorer five-button (ID 4) modes when the device supports them. USB support currently handles HID boot-protocol mice on UHCI/EHCI, keeps button state per device, combines movement from multiple connected mice, and accepts a fourth wheel byte when a device sends one. The wheel can scroll the Apps launcher, File Manager and HTML Viewer. Run `mouse stats` for device/report information and `mouse test` for parser/aggregation self-tests.
+
+These improvements broaden common mouse compatibility but do not mean every vendor-specific mouse is supported. xHCI-only USB 3 controllers, arbitrary HID report descriptors, wireless receiver special features and vendor-specific buttons remain outside the current implementation. A mouse can still fall back to standard three-byte PS/2 or three-byte USB boot reports when extended features are not negotiated or reported.
 
 ## Useful terminal commands
 
@@ -151,13 +157,15 @@ USB keyboard and mouse support currently targets USB HID boot-protocol devices t
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
 | mem, uptime, service list, drivers, pci, usb list, mouse stats, fonttest | System, input and Unicode diagnostics |
 | `keymap`, `keymap en`, `keymap fr`, `keymap test` | Show/switch English and French keyboard layouts and run mapping tests |
+| `appstest` | Test Apps launcher Enter, number row, keypad and EN/FR shortcuts |
+| `mouse stats`, `mouse test` | Show PS/2/USB mouse IDs, reports and buttons; test PS/2/USB mouse packet handling |
 | proctest, restest, pmmtest, heaptest, drivertest, vmtest | Kernel, heap and isolation tests |
 | user NAME, passwd, lock, auth status | Local account settings |
 | windows, close, reboot, halt | Window and power controls |
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, English/French keyboard layout translation and accent composition, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
+The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, English/French keyboard layout translation and accent composition, Apps launcher Enter/numeric-keypad/EN-FR shortcuts, PS/2 mouse motion and PS/2/USB extended-mouse parser tests, multi-USB-mouse aggregation, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
 
 On Ubuntu 24.04, install the build tools:
 
@@ -176,6 +184,9 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 progr
 - Legacy BIOS, MBR and GRUB 2; UEFI boot is not currently provided.
 - A practical target of 1–2 GiB RAM; no dedicated GPU is required.
 - FAT32 on supported ATA or USB mass-storage hardware.
+- Real-hardware boot is reported by the maintainer; hardware coverage is still limited and must be validated model by model.
+- USB HID boot keyboards/mice are currently enumerated through UHCI/EHCI. xHCI-only USB 3 controllers and arbitrary vendor-defined HID report descriptors are not implemented.
+- PS/2 mouse wheel/five-button support depends on the device accepting the IntelliMouse/Explorer sample-rate negotiation. Standard PS/2 three-byte packets remain the fallback.
 - Graphics are CPU-rendered and intentionally bounded to keep the kernel and user API small.
 - KIXGL supports triangle meshes, a depth buffer, directional/point lighting and nearest-sampled RGB24 textures (128×128 maximum per texture). Ray/AABB queries and basic AABB collision resolution are available to Ring 3 code. The renderer remains CPU software rendering: programmable shaders, hardware acceleration, Vulkan and complete OpenGL compatibility are not provided.
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
