@@ -28,7 +28,7 @@ bool map_controller(u32* mapped,u32* physical){
  const u32 type=(bar>>1)&3u;
  if(type==1u||type==3u||(type==2u&&controller.bars[1]!=0u))return false;
  const u32 address=bar&0xFFFFFFF0u;
- if(!address||(address&0xFFFFu)||address>0xFFFF0000u)return false;
+ if(!address||(address&0xFFFu)||address>0xFFFF0000u)return false;
  if(!driver_resource_map_mmio(address,XHCI_MMIO_WINDOW,mapped))return false;
  *physical=address;
  return true;
