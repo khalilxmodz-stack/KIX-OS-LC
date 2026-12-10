@@ -38,7 +38,7 @@ CXX_SOURCES=(
     kernel/src/paging kernel/src/resource kernel/src/process kernel/src/service
     kernel/src/pci kernel/src/driver kernel/src/storage_driver kernel/src/kmod
     kernel/src/window kernel/src/paint kernel/src/png_viewer kernel/src/auth kernel/src/html_viewer
-    drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci drivers/usb/xhci
+    drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci
     drivers/audio/ac97 drivers/ata/ata filesystem/fat32 editor/nano
 )
 BUILD_JOBS="${BUILD_JOBS:-2}"
@@ -120,7 +120,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/resource.o" "$BUILD_DIR/process.o" \
     "$BUILD_DIR/service.o" "$BUILD_DIR/auth.o" "$BUILD_DIR/unicode.o" "$BUILD_DIR/html_viewer.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" "$BUILD_DIR/ac97.o" \
     "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
-    "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/xhci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
+    "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
 sed "s/@KIX_VERSION@/${KIX_VERSION}/g" "$ROOT_DIR/boot/grub/grub.cfg" > "$ISO_ROOT/boot/grub/grub.cfg"

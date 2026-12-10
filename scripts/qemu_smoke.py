@@ -13,7 +13,6 @@ usb_only = "--usb-only" in sys.argv[3:]
 expect_companion = "--expect-ehci-companion" in sys.argv[3:]
 expect_hid = "--expect-hid" in sys.argv[3:]
 expect_hid_hotplug = "--expect-hid-hotplug" in sys.argv[3:]
-xhci_only = "--xhci-only" in sys.argv[3:]
 
 def log_text():
     try:
@@ -36,12 +35,6 @@ else:
 for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready"):
     if marker not in log_text():
         raise SystemExit("QEMU smoke test: missing boot marker: " + marker + "\n" + log_text()[-5000:])
-
-if xhci_only:
-    if "USB xHCI: capability probe OK" not in log_text():
-        raise SystemExit("QEMU xHCI test: controller capability discovery failed or was not logged\\n" + log_text()[-7000:])
-    print("QEMU xHCI capability-discovery smoke test passed.")
-    raise SystemExit(0)
 
 if "FAT32: mounted via USB " not in log_text():
     raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\n" + log_text()[-5000:])
