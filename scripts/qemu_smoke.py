@@ -157,6 +157,11 @@ if not any(re.search(r"PS/2 mouse reports: [1-9][0-9]*", line) for line in log_t
     raise SystemExit("QEMU mouse test: no PS/2 movement packets reached the kernel\\n" + log_text()[-7000:])
 print("QEMU PS/2 mouse movement test passed.")
 
+type_command("mouse test")
+if not wait_for("Mouse protocol self-test: PASS", 5):
+    raise SystemExit("QEMU mouse protocol test: PS/2 wheel/explorer or multi-USB mouse handling failed\\n" + log_text()[-7000:])
+print("QEMU PS/2 wheel/Explorer and USB multi-mouse tests passed.")
+
 type_command("keymap test")
 if not wait_for("Keyboard layout self-test: PASS", 5):
     raise SystemExit("QEMU keyboard test: English/French layout translation or accent composition failed\\n" + log_text()[-7000:])
