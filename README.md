@@ -2,7 +2,7 @@
 
 **KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
 
-> **Development snapshot — 8 December 2026 · KIX OS 0.31-dev.** This is an experimental hobby OS. This line adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer. Hardware compatibility and application coverage are still evolving.
+> **Development snapshot — 10 December 2026 · KIX OS 0.31-dev.** This is an experimental hobby OS. This line adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer. Hardware compatibility and application coverage are still evolving.
 
 ## Current highlights
 
@@ -125,10 +125,6 @@ The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank
 
 A duration unit is one timer tick (about 10 ms). These effects use the bounded monophonic PC-speaker service. Separately, `wav` plays PCM RIFF/WAVE files through the kernel-owned AC97 DMA path when a compatible AC97 controller and codec are present; this is hardware-dependent and does not imply MP3 or other compressed-audio support.
 
-## Keyboard layouts
-
-Use `keymap en` for English QWERTY or `keymap fr` for French AZERTY. The selection is shared by USB HID and PS/2 keyboards for the current session. French layout includes direct `é`, `è`, `à`, `ç`, `ù` input plus circumflex and diaeresis dead-key composition. The shell stores UTF-8 input; `keymap test` runs built-in translation checks.
-
 ## Keyboard layouts and text input
 
 The active keyboard layout starts as English QWERTY on each boot. Use `keymap fr` for French AZERTY or `keymap en` to return to English; `keymap` displays the active layout and `keymap test` runs the built-in translation and accent-composition checks. The setting currently lasts for the running session and resets on reboot.
@@ -161,7 +157,7 @@ USB keyboard and mouse support currently targets USB HID boot-protocol devices t
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
+The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, English/French keyboard layout translation and accent composition, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
 
 On Ubuntu 24.04, install the build tools:
 
@@ -184,7 +180,7 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 progr
 - KIXGL supports triangle meshes, a depth buffer, directional/point lighting and nearest-sampled RGB24 textures (128×128 maximum per texture). Ray/AABB queries and basic AABB collision resolution are available to Ring 3 code. The renderer remains CPU software rendering: programmable shaders, hardware acceleration, Vulkan and complete OpenGL compatibility are not provided.
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
 - HTML Viewer is experimental and does not execute JavaScript.
-- Unicode rendering currently covers Plane 0; supplementary planes, Arabic shaping, bidirectional layout, combining-mark composition and Unicode keyboard input are not implemented. Unifont itself provides code-point glyphs rather than complex-script shaping.
+- Unicode rendering currently covers Plane 0; supplementary planes, Arabic shaping, bidirectional layout, combining-mark composition and general-purpose Unicode keyboard entry are not implemented. Keyboard input currently provides the EN/FR layouts and their supported Latin accented characters. Unifont itself provides code-point glyphs rather than complex-script shaping.
 - DOSBox Lite is an 8086 `.COM` and bounded MZ `.EXE` compatibility subset, not a complete DOSBox emulator. It supports 20-bit real-mode addressing, selected DOS/BIOS interrupts, an initial VGA Mode 13h framebuffer and an instruction limit; it does not provide complete PC BIOS, DOS or VGA compatibility.
 - Networking is disabled in the current offline-first build.
 
