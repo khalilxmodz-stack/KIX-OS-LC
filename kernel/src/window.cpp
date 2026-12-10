@@ -641,7 +641,7 @@ bool launcher_launch_key(Window& window, u32 selected) {
     if (!started) {
         copy_text(window.status, sizeof(window.status),
             "Launch failed. Check the app image and FAT32 volume.");
-        redraw_window_region(window);
+        window_render_all();
     } else {
         window.status[0] = '\0';
     }
@@ -649,22 +649,6 @@ bool launcher_launch_key(Window& window, u32 selected) {
     return true;
 }
 
-bool window_launcher_key_self_test() {
-    return launcher_digit_value('1') == 1 &&
-        launcher_digit_value('9') == 9 &&
-        launcher_digit_value('0') == 0 &&
-        launcher_digit_value('&') == 1 &&
-        launcher_digit_value(0x00E9) == 2 &&
-        launcher_digit_value('"') == 3 &&
-        launcher_digit_value('\'') == 4 &&
-        launcher_digit_value('(') == 5 &&
-        launcher_digit_value('-') == 6 &&
-        launcher_digit_value(0x00E8) == 7 &&
-        launcher_digit_value('_') == 8 &&
-        launcher_digit_value(0x00E7) == 9 &&
-        launcher_digit_value(0x00E0) == 0 &&
-        launcher_digit_value('x') == -1;
-}
 
 const u32 WALLPAPER_PRESET_COUNT = 12u;
 const u32 WALLPAPER_IMAGE_COUNT = 4u;
@@ -1207,6 +1191,23 @@ bool point_inside(const Window& window, u32 x, u32 y) {
     return x >= window.x && y >= window.y &&
         x < window.x + window.width && y < window.y + window.height;
 }
+}
+
+bool window_launcher_key_self_test() {
+    return launcher_digit_value('1') == 1 &&
+        launcher_digit_value('9') == 9 &&
+        launcher_digit_value('0') == 0 &&
+        launcher_digit_value('&') == 1 &&
+        launcher_digit_value(0x00E9) == 2 &&
+        launcher_digit_value('"') == 3 &&
+        launcher_digit_value('\'') == 4 &&
+        launcher_digit_value('(') == 5 &&
+        launcher_digit_value('-') == 6 &&
+        launcher_digit_value(0x00E8) == 7 &&
+        launcher_digit_value('_') == 8 &&
+        launcher_digit_value(0x00E7) == 9 &&
+        launcher_digit_value(0x00E0) == 0 &&
+        launcher_digit_value('x') == -1;
 }
 
 void window_manager_init() {
