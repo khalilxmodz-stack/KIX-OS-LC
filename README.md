@@ -10,7 +10,7 @@
 - 32-bit protected-mode kernel, GDT/TSS, IDT exceptions, timer interrupts and int 0x80 system calls.
 - Paging with separate user address spaces, read-only user code/API mappings, bounded user-pointer copies and process-owned memory.
 - Process handles with generation checks, Resource Objects, owner-aware cleanup and failure-injection tests.
-- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, PS/2 mouse polling, USB HID keyboard/mouse and Nano-style editing.
+- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, PS/2 mouse polling and USB HID boot keyboard/mouse. Keyboard layouts are selectable between English QWERTY and French AZERTY; accented French input is stored as UTF-8 in the shell, Nano and C++ Studio.
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
 - Bounded Ring 3 file copy/move, PC-speaker effects and AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
@@ -129,6 +129,14 @@ A duration unit is one timer tick (about 10 ms). These effects use the bounded m
 
 Use `keymap en` for English QWERTY or `keymap fr` for French AZERTY. The selection is shared by USB HID and PS/2 keyboards for the current session. French layout includes direct `é`, `è`, `à`, `ç`, `ù` input plus circumflex and diaeresis dead-key composition. The shell stores UTF-8 input; `keymap test` runs built-in translation checks.
 
+## Keyboard layouts and text input
+
+The active keyboard layout starts as English QWERTY on each boot. Use `keymap fr` for French AZERTY or `keymap en` to return to English; `keymap` displays the active layout and `keymap test` runs the built-in translation and accent-composition checks. The setting currently lasts for the running session and resets on reboot.
+
+The French mapping includes the AZERTY letter positions, number-row symbols, `é`, `è`, `à`, `ç`, `ù`, AltGr symbols and common circumflex/diaeresis compositions such as `â`, `ê`, `î`, `ô`, `û`, `ä`, `ë`, `ï`, `ö` and `ü`. UTF-8 input is handled by the terminal command line, kernel Nano, Ring 3 Nano and C++ Studio. The small Ring 3 UI font approximates supported French accent marks; it is not a complete proportional Unicode font or a complete French keyboard standard.
+
+USB keyboard and mouse support currently targets USB HID boot-protocol devices through UHCI/EHCI. xHCI-only USB 3 controllers and arbitrary vendor-specific HID report layouts are not supported. PS/2 mouse initialization is hardware-dependent; use `mouse stats`, `usb list` and `usb stats` to inspect detected devices and reports.
+
 ## Useful terminal commands
 
 | Command | Purpose |
@@ -146,6 +154,7 @@ Use `keymap en` for English QWERTY or `keymap fr` for French AZERTY. The selecti
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
 | mem, uptime, service list, drivers, pci, usb list, mouse stats, fonttest | System, input and Unicode diagnostics |
+| `keymap`, `keymap en`, `keymap fr`, `keymap test` | Show/switch English and French keyboard layouts and run mapping tests |
 | proctest, restest, pmmtest, heaptest, drivertest, vmtest | Kernel, heap and isolation tests |
 | user NAME, passwd, lock, auth status | Local account settings |
 | windows, close, reboot, halt | Window and power controls |
