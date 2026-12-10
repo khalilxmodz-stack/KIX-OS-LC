@@ -307,7 +307,7 @@ void basic_run(const char* filename) {
             }
             continue;
         } else if (word_equal(statement, "GOSUB")) {
-            if (!parse_target(after_word(statement), &target) || (target = find_line(target)) >= line_count || gosub_depth >= 8u) {
+            if (!parse_target(after_word(statement), &target) || (target = find_line(target)) >= line_count || gosub_depth >= 16u) {
                 report_error(current_line, "invalid GOSUB target or stack overflow."); return;
             }
             gosub_stack[gosub_depth++] = pc + 1u; pc = target; continue;
