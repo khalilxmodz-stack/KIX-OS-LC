@@ -11,6 +11,7 @@
 typedef struct Mesh {int vertex[MAX_VERTICES][3];unsigned char edge[MAX_EDGES][2],face[MAX_FACES][3],vertex_color[MAX_VERTICES];unsigned int vertex_count,edge_count,face_count,kind,selected,axis;}Mesh;
 typedef struct ModelState {
  KixGLContext gl;Mesh mesh;
+ Mesh undo_history[8],redo_history[8];unsigned int undo_count,redo_count,snap_enabled;
  int angle_x,angle_y,angle_z,zoom,auto_rotate,show_wire,show_grid,show_axes;
  int preview,camera_x,camera_y,camera_z,camera_yaw,camera_pitch,move_speed,camera_moves;
  int mouse_x,mouse_y,mouse_buttons,last_mouse_x,last_mouse_y,drag_vertex,drag_light;
@@ -31,6 +32,15 @@ static int absolute(int v){return v<0?-v:v;}
 static void add_edge(ModelState* s,unsigned int a,unsigned int b){if(s->mesh.edge_count<MAX_EDGES){unsigned int n=s->mesh.edge_count++;s->mesh.edge[n][0]=(unsigned char)a;s->mesh.edge[n][1]=(unsigned char)b;}}
 static void add_face(ModelState* s,unsigned int a,unsigned int b,unsigned int c){if(s->mesh.face_count<MAX_FACES){unsigned int n=s->mesh.face_count++;s->mesh.face[n][0]=(unsigned char)a;s->mesh.face[n][1]=(unsigned char)b;s->mesh.face[n][2]=(unsigned char)c;}}
 static void set_vertex(ModelState* s,unsigned int n,int x,int y,int z){s->mesh.vertex[n][0]=x;s->mesh.vertex[n][1]=y;s->mesh.vertex[n][2]=z;s->mesh.vertex_color[n]=0;}
+static void push_snapshot(Mesh history[8],unsigned int* count,const Mesh* mesh){
+ if(*count>=8u){for(unsigned int i=1;i<8u;++i)history[i-1u]=history[i];*count=7u;}
+ history[(*count)++]=*mesh;
+}
+static void record_mesh(ModelState* s){push_snapshot(s->undo_history,&s->undo_count,&s->mesh);s->redo_count=0;}
+static void clamp_selection(Mesh* mesh){if(!mesh->vertex_count)mesh->vertex_count=1u;if(mesh->selected>=mesh->vertex_count)mesh->selected=mesh->vertex_count-1u;}
+static int undo_mesh(ModelState* s){if(!s->undo_count)return 0;push_snapshot(s->redo_history,&s->redo_count,&s->mesh);s->mesh=s->undo_history[--s->undo_count];clamp_selection(&s->mesh);return 1;}
+static int redo_mesh(ModelState* s){if(!s->redo_count)return 0;push_snapshot(s->undo_history,&s->undo_count,&s->mesh);s->mesh=s->redo_history[--s->redo_count];clamp_selection(&s->mesh);return 1;}
+static int snap_value(int value){return value>=0?((value+2)/5)*5:-(((-value)+2)/5)*5;}
 static void create_mesh(ModelState* s,unsigned int kind){
  s->mesh.kind=kind;s->mesh.selected=0;s->mesh.axis=0;s->mesh.edge_count=0;s->mesh.face_count=0;
  if(kind==0u){
@@ -64,11 +74,29 @@ static void create_mesh(ModelState* s,unsigned int kind){
    unsigned int a=faces[i][0],b=faces[i][1],c=faces[i][2];
    add_face(s,a,b,c);add_edge(s,a,b);add_edge(s,b,c);add_edge(s,c,a);
   }
- }else{
+ }else if(kind==3u){
   static const int rx[8]={0,28,40,28,0,-28,-40,-28},rz[8]={40,28,0,-28,-40,-28,0,28};
   s->mesh.vertex_count=16;for(unsigned int i=0;i<8;++i){set_vertex(s,i,rx[i],-38,rz[i]);set_vertex(s,i+8,rx[i],38,rz[i]);}
   for(unsigned int i=0;i<8;++i){unsigned int n=(i+1u)&7u;add_edge(s,i,n);add_edge(s,i+8,n+8);add_edge(s,i,i+8);add_face(s,i,n,n+8);add_face(s,i,n+8,i+8);}
   for(unsigned int i=1;i<7;++i){add_face(s,8,8+i,8+i+1);add_face(s,0,i+1,i);}
+ }else if(kind==5u){
+  s->mesh.vertex_count=4u;
+  set_vertex(s,0,-48,0,-48);set_vertex(s,1,48,0,-48);set_vertex(s,2,48,0,48);set_vertex(s,3,-48,0,48);
+  add_edge(s,0,1);add_edge(s,1,2);add_edge(s,2,3);add_edge(s,3,0);
+  add_face(s,0,1,2);add_face(s,0,2,3);
+ }else if(kind==6u){
+  static const int cx[8]={0,28,40,28,0,-28,-40,-28},cz[8]={40,28,0,-28,-40,-28,0,28};
+  s->mesh.vertex_count=9u;
+  for(unsigned int i=0;i<8u;++i)set_vertex(s,i,cx[i],-38,cz[i]);
+  set_vertex(s,8,0,48,0);
+  for(unsigned int i=0;i<8u;++i){unsigned int next=(i+1u)&7u;add_edge(s,i,next);add_edge(s,i,8u);add_face(s,i,next,8u);}
+  for(unsigned int i=1;i<7u;++i)add_face(s,0,i+1u,i);
+ }else{
+  static const int ox[8]={0,34,48,34,0,-34,-48,-34},oz[8]={48,34,0,-34,-48,-34,0,34};
+  static const int ix[8]={0,17,24,17,0,-17,-24,-17},iz[8]={24,17,0,-17,-24,-17,0,17};
+  s->mesh.vertex_count=16u;
+  for(unsigned int i=0;i<8u;++i){set_vertex(s,i,ox[i],0,oz[i]);set_vertex(s,i+8u,ix[i],0,iz[i]);}
+  for(unsigned int i=0;i<8u;++i){unsigned int next=(i+1u)&7u;add_edge(s,i,next);add_edge(s,i+8u,next+8u);add_edge(s,i,i+8u);add_face(s,i,next,next+8u);add_face(s,i,next+8u,i+8u);}
  }
 }
 static void set_gl_state(ModelState* s){
@@ -119,15 +147,15 @@ static void draw_overlay(ModelState* s){
  draw_line(gl,sx-6,sy,sx+6,sy,255,210,86);draw_line(gl,sx,sy-6,sx,sy+6,255,210,86);
  fill_rect(gl,0,0,VIEW_W,17,7,24,42);fill_rect(gl,0,VIEW_H-34,VIEW_W,34,7,22,38);
  draw_text(gl,7,6,"KIX MESH STUDIO KIXGL",130,220,255);
- draw_text(gl,7,22,s->mesh.kind==0?"CUBE":(s->mesh.kind==1?"PYRAMID":(s->mesh.kind==2?"OCTAHEDRON":(s->mesh.kind==4?"SPHERE":"CYLINDER"))),229,242,255);
+ draw_text(gl,7,22,s->mesh.kind==0?"CUBE":(s->mesh.kind==1?"PYRAMID":(s->mesh.kind==2?"OCTAHEDRON":(s->mesh.kind==4?"SPHERE":(s->mesh.kind==5?"PLANE":(s->mesh.kind==6?"CONE":(s->mesh.kind==7?"TORUS":"CYLINDER")))))),229,242,255);
  draw_text(gl,100,22,"V",140,195,220);draw_number(gl,108,22,s->mesh.vertex_count,255,226,90);
  draw_text(gl,144,22,"SEL",140,195,220);draw_number(gl,160,22,s->mesh.selected,255,226,90);
  draw_text(gl,205,22,s->preview?"PREVIEW":"EDIT",130,220,230);draw_text(gl,265,6,"FPS",150,205,235);draw_number(gl,286,6,(unsigned int)s->fps,255,226,90);
  if(s->light_mode){draw_text(gl,7,VIEW_H-27,"LIGHT EDIT X Y Z + - MOVE",255,211,94);draw_text(gl,7,VIEW_H-19,"T TYPE K ENABLE L EXIT",193,218,240);}
  else if(s->preview){draw_text(gl,7,VIEW_H-27,"WASD MOVE Q E UP DOWN",176,212,234);draw_text(gl,7,VIEW_H-19,"ARROWS LOOK +/- SPEED P EDIT",255,226,92);}
- else{draw_text(gl,7,VIEW_H-27,"1-5 SHAPE ARROWS ORBIT +/- ZOOM",176,212,234);draw_text(gl,7,VIEW_H-19,"L LIGHT C PAINT P RUN S SAVE ESC EXIT",255,226,92);}
+ else{draw_text(gl,7,VIEW_H-27,"1-8 SHAPES ARROWS ORBIT +/- ZOOM",176,212,234);draw_text(gl,7,VIEW_H-19,"U UNDO Y REDO O LOAD N SNAP S SAVE",255,226,92);}
  draw_text(gl,7,VIEW_H-9,s->light_enabled?"LIGHT ON":"LIGHT OFF",s->light_enabled?120:240,s->light_enabled?225:110,160);
- draw_text(gl,86,VIEW_H-9,s->light_type?"POINT":"DIRECTION",150,205,235);draw_text(gl,205,VIEW_H-9,"POWER",150,205,235);
+ draw_text(gl,86,VIEW_H-9,s->light_type?"POINT":"DIRECTION",150,205,235);draw_text(gl,205,VIEW_H-9,s->snap_enabled?"SNAP ON":"SNAP OFF",150,205,235);
  draw_number(gl,245,VIEW_H-9,(unsigned int)s->light_intensity,255,226,90);
 }
 static void render(ModelState* s){
@@ -148,6 +176,70 @@ static unsigned int append_number(char* out,unsigned int n,int value){
  char digits[12];unsigned int count=0,mag;if(value<0){if(n<3000u)out[n++]='-';mag=(unsigned int)(-(value+1))+1u;}else mag=(unsigned int)value;
  do{digits[count++]=(char)('0'+mag%10u);mag/=10u;}while(mag&&count<sizeof(digits));while(count&&n<3000u)out[n++]=digits[--count];return n;
 }
+
+static int mesh_space(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
+static int mesh_read_int(const char** cursor,const char* end,int* value){
+ const char* p=*cursor;while(p<end&&mesh_space(*p))++p;int sign=1;
+ if(p<end&&(*p=='-'||*p=='+')){if(*p=='-')sign=-1;++p;}
+ if(p>=end||*p<'0'||*p>'9')return 0;
+ unsigned int number=0;
+ while(p<end&&*p>='0'&&*p<='9'){
+  unsigned int digit=(unsigned int)(*p-'0');
+  if(number>214748364u||(number==214748364u&&digit>(sign<0?8u:7u)))return 0;
+  number=number*10u+digit;++p;
+ }
+ *value=sign<0?(number==2147483648u?(-2147483647-1):-(int)number):(int)number;*cursor=p;return 1;
+}
+static int mesh_expect(const char** cursor,const char* end,const char* word){
+ const char* p=*cursor;while(p<end&&mesh_space(*p))++p;unsigned int i=0;
+ const unsigned int remaining=(unsigned int)(end-p);
+ while(word[i]&&i<remaining&&p[i]==word[i])++i;
+ if(word[i]||(i<remaining&&!mesh_space(p[i])))return 0;*cursor=p+i;return 1;
+}
+static unsigned int nearest_palette(int r,int g,int b){
+ unsigned int best=0,best_distance=0xFFFFFFFFu;
+ for(unsigned int i=0;i<6u;++i){int dr=r-(int)palette[i][0],dg=g-(int)palette[i][1],db=b-(int)palette[i][2];unsigned int d=(unsigned int)(dr*dr+dg*dg+db*db);if(d<best_distance){best=i;best_distance=d;}}
+ return best;
+}
+static int load_model(const KixProgramAPI* api,ModelState* s){
+ unsigned char* data=(unsigned char*)api->alloc(4096u);
+ if(!data){api->puts("KIXMESH: load allocation failed.\n");return 0;}
+ unsigned int bytes=0;int ok=api->file_read&&api->file_read("MODEL.KXM",data,4095u,&bytes)==0&&bytes>0u&&bytes<4095u;
+ if(!ok){api->free(data);api->puts("KIXMESH: MODEL.KXM unavailable or too large.\n");return 0;}
+ data[bytes]=0;const char* p=(const char*)data;const char* end=p+bytes;int version=0,value=0;
+ Mesh loaded={0};int light[8]={0};
+ ok=mesh_expect(&p,end,"KIXMESH")&&mesh_read_int(&p,end,&version)&&version==3;
+ if(ok)ok=mesh_expect(&p,end,"LIGHT");
+ for(unsigned int i=0;i<8u&&ok;++i)ok=mesh_read_int(&p,end,&light[i]);
+ if(ok)ok=mesh_expect(&p,end,"PRIMITIVE")&&mesh_read_int(&p,end,&value)&&value>=0&&value<=7;
+ if(ok)loaded.kind=(unsigned int)value;
+ if(ok)ok=mesh_expect(&p,end,"VERTICES")&&mesh_read_int(&p,end,&value)&&value>0&&value<=MAX_VERTICES;
+ if(ok)loaded.vertex_count=(unsigned int)value;
+ for(unsigned int i=0;i<loaded.vertex_count&&ok;++i){
+  int x=0,y=0,z=0,r=0,g=0,b=0;
+  ok=mesh_read_int(&p,end,&x)&&mesh_read_int(&p,end,&y)&&mesh_read_int(&p,end,&z)&&mesh_read_int(&p,end,&r)&&mesh_read_int(&p,end,&g)&&mesh_read_int(&p,end,&b);
+  if(ok&&(x< -1000||x>1000||y< -1000||y>1000||z< -1000||z>1000||r<0||r>255||g<0||g>255||b<0||b>255))ok=0;
+  if(ok){loaded.vertex[i][0]=x;loaded.vertex[i][1]=y;loaded.vertex[i][2]=z;loaded.vertex_color[i]=(unsigned char)nearest_palette(r,g,b);}
+ }
+ if(ok)ok=mesh_expect(&p,end,"EDGES")&&mesh_read_int(&p,end,&value)&&value>=0&&value<=MAX_EDGES;
+ if(ok)loaded.edge_count=(unsigned int)value;
+ for(unsigned int i=0;i<loaded.edge_count&&ok;++i){
+  int a=0,b=0;ok=mesh_read_int(&p,end,&a)&&mesh_read_int(&p,end,&b)&&a>=0&&b>=0&&a<(int)loaded.vertex_count&&b<(int)loaded.vertex_count&&a!=b;
+  if(ok){loaded.edge[i][0]=(unsigned char)a;loaded.edge[i][1]=(unsigned char)b;}
+ }
+ if(ok)ok=mesh_expect(&p,end,"FACES")&&mesh_read_int(&p,end,&value)&&value>=0&&value<=MAX_FACES;
+ if(ok)loaded.face_count=(unsigned int)value;
+ for(unsigned int i=0;i<loaded.face_count&&ok;++i){
+  int a=0,b=0,c=0;ok=mesh_read_int(&p,end,&a)&&mesh_read_int(&p,end,&b)&&mesh_read_int(&p,end,&c)&&a>=0&&b>=0&&c>=0&&a<(int)loaded.vertex_count&&b<(int)loaded.vertex_count&&c<(int)loaded.vertex_count&&a!=b&&b!=c&&a!=c;
+  if(ok){loaded.face[i][0]=(unsigned char)a;loaded.face[i][1]=(unsigned char)b;loaded.face[i][2]=(unsigned char)c;}
+ }
+ while(p<end&&mesh_space(*p))++p;if(p!=end)ok=0;
+ if(ok&&(light[0]<0||light[0]>1||light[1]<0||light[1]>1||light[2]<-240||light[2]>240||light[3]<-240||light[3]>240||light[4]<-240||light[4]>240||light[5]<0||light[5]>255||light[6]<1||light[6]>1000||light[7]<0||light[7]>255))ok=0;
+ if(ok){record_mesh(s);s->mesh=loaded;s->light_enabled=light[0];s->light_type=light[1];s->light_x=light[2];s->light_y=light[3];s->light_z=light[4];s->light_intensity=light[5];s->light_radius=light[6];s->ambient=light[7];s->preview=0;s->dirty=1;api->puts("KIXMESH_LOAD_PASS\n");}
+ else api->puts("KIXMESH: invalid or unsupported MODEL.KXM; current mesh kept.\n");
+ api->free(data);return ok;
+}
+
 static void save_model(const KixProgramAPI* api,const ModelState* s){
  char* data=(char*)api->alloc(4096u);unsigned int n=0;if(!data){api->puts("KIXMESH: export allocation failed.\n");return;}
  n=append_text(data,n,"KIXMESH 3\nLIGHT ");
@@ -188,6 +280,10 @@ static void handle_key(const KixProgramAPI* api,ModelState* s,int key,int* done)
  if(key=='l'||key=='L'){s->light_mode=!s->light_mode;s->drag_light=0;api->puts(s->light_mode?"KIXMESH_LIGHT_MODE_PASS\n":"KIXMESH_LIGHT_MODE_OFF_PASS\n");return;}
  if(key=='t'||key=='T'){s->light_type=!s->light_type;api->puts("KIXMESH_LIGHT_TYPE_PASS\n");return;}
  if(key=='k'||key=='K'){s->light_enabled=!s->light_enabled;api->puts("KIXMESH_LIGHT_TOGGLE_PASS\n");return;}
+ if(key=='u'||key=='U'){if(undo_mesh(s))api->puts("KIXMESH_UNDO_PASS\n");return;}
+ if(key=='y'||key=='Y'){if(redo_mesh(s))api->puts("KIXMESH_REDO_PASS\n");return;}
+ if(key=='o'||key=='O'){(void)load_model(api,s);return;}
+ if(key=='n'||key=='N'){s->snap_enabled=!s->snap_enabled;api->puts(s->snap_enabled?"KIXMESH_SNAP_ON_PASS\n":"KIXMESH_SNAP_OFF_PASS\n");return;}
  if(s->light_mode){
   if(key=='x'||key=='X')s->mesh.axis=0;else if(key=='y'||key=='Y')s->mesh.axis=1;else if(key=='z'||key=='Z')s->mesh.axis=2;
   else if(key=='a'||key=='A')move_light(s,(int)s->mesh.axis,-5);else if(key=='d'||key=='D')move_light(s,(int)s->mesh.axis,5);
@@ -202,15 +298,16 @@ static void handle_key(const KixProgramAPI* api,ModelState* s,int key,int* done)
  if(key==KIX_KEY_LEFT)s->angle_y-=2;else if(key==KIX_KEY_RIGHT)s->angle_y+=2;else if(key==KIX_KEY_UP)s->angle_x-=2;else if(key==KIX_KEY_DOWN)s->angle_x+=2;
  else if(key=='q'||key=='Q')s->angle_z-=2;else if(key=='e'||key=='E')s->angle_z+=2;
  else if(key=='+'||key=='=')s->zoom=clampi(s->zoom+10,100,360);else if(key=='-')s->zoom=clampi(s->zoom-10,100,360);
- else if(key=='1')create_mesh(s,0);else if(key=='2')create_mesh(s,1);else if(key=='3')create_mesh(s,2);else if(key=='4'){create_mesh(s,3);api->puts("KIXMESH_CYLINDER_PASS\n");}else if(key=='5'){create_mesh(s,4);api->puts("KIXMESH_SPHERE_PASS\n");}
+ else if(key>='1'&&key<='8'){record_mesh(s);create_mesh(s,(unsigned int)(key-'1'));if(key=='4')api->puts("KIXMESH_CYLINDER_PASS\n");api->puts("KIXMESH_PRIMITIVE_PASS\n");}
  else if(key==9)s->mesh.selected=(s->mesh.selected+1u)%s->mesh.vertex_count;
  else if(key=='x'||key=='X')s->mesh.axis=0;else if(key=='y'||key=='Y')s->mesh.axis=1;else if(key=='z'||key=='Z')s->mesh.axis=2;
- else if(key=='a'||key=='A'){int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v-2,-150,150);}
- else if(key=='d'||key=='D'){int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v+2,-150,150);}
+ else if(key=='a'||key=='A'){record_mesh(s);int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v-2,-150,150);if(s->snap_enabled)*v=snap_value(*v);}
+ else if(key=='d'||key=='D'){record_mesh(s);int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v+2,-150,150);if(s->snap_enabled)*v=snap_value(*v);}
  else if(key=='w'||key=='W')s->show_wire=!s->show_wire;else if(key=='g'||key=='G')s->show_grid=!s->show_grid;else if(key=='h'||key=='H')s->show_axes=!s->show_axes;
  else if(key=='c'||key=='C'){s->paint_mode=!s->paint_mode;api->puts(s->paint_mode?"KIXMESH_PAINT_MODE_PASS\n":"KIXMESH_EDIT_TOOLS_PASS\n");}
- else if(key=='[')s->paint_color=(s->paint_color+5)%6;else if(key==']')s->paint_color=(s->paint_color+1)%6;else if(key==' ')s->auto_rotate=!s->auto_rotate;
- else if(key=='r'||key=='R'){create_mesh(s,s->mesh.kind);s->angle_x=s->angle_y=s->angle_z=0;s->zoom=250;}
+ else if(key=='['||key==']'){if(s->paint_mode)s->paint_color=(s->paint_color+(key=='['?5:1))%6;else{record_mesh(s);for(unsigned int i=0;i<s->mesh.vertex_count;++i)for(unsigned int a=0;a<3u;++a)s->mesh.vertex[i][a]=clampi(s->mesh.vertex[i][a]*(key=='['?95:105)/100,-150,150);}}
+ else if(key==' ')s->auto_rotate=!s->auto_rotate;
+ else if(key=='r'||key=='R'){record_mesh(s);create_mesh(s,s->mesh.kind);s->angle_x=s->angle_y=s->angle_z=0;s->zoom=250;}
  else if(key=='s'||key=='S')save_model(api,s);
 }
 static int poll_mouse(const KixProgramAPI* api,ModelState* s){
@@ -234,12 +331,12 @@ static int poll_mouse(const KixProgramAPI* api,ModelState* s){
      int distance=(px-s->mouse_x)*(px-s->mouse_x)+(py-s->mouse_y)*(py-s->mouse_y);
      if(distance<best_dist){best=(int)i;best_dist=distance;}
     }
-    if(best>=0){s->mesh.selected=(unsigned int)best;s->drag_vertex=1;if(s->paint_mode)s->mesh.vertex_color[best]=(unsigned char)s->paint_color;}
+    if(best>=0){record_mesh(s);s->mesh.selected=(unsigned int)best;s->drag_vertex=1;if(s->paint_mode)s->mesh.vertex_color[best]=(unsigned char)s->paint_color;}
    }
   }else if(s->light_mode&&s->drag_light){s->light_x=clampi(s->light_x+dx*2,-240,240);s->light_y=clampi(s->light_y-dy*2,-240,240);}
   else if(s->drag_vertex&&!s->preview){
    if(s->paint_mode)s->mesh.vertex_color[s->mesh.selected]=(unsigned char)s->paint_color;
-   else{int* v=s->mesh.vertex[s->mesh.selected];if(s->mesh.axis==0)v[0]=clampi(v[0]+dx*2,-150,150);else if(s->mesh.axis==1)v[1]=clampi(v[1]-dy*2,-150,150);else v[2]=clampi(v[2]+dx*2,-150,150);}
+   else{int* v=s->mesh.vertex[s->mesh.selected];if(s->mesh.axis==0)v[0]=clampi(v[0]+dx*2,-150,150);else if(s->mesh.axis==1)v[1]=clampi(v[1]-dy*2,-150,150);else v[2]=clampi(v[2]+dx*2,-150,150);if(s->snap_enabled){v[0]=snap_value(v[0]);v[1]=snap_value(v[1]);v[2]=snap_value(v[2]);}}
   }
  }else{s->drag_vertex=0;s->drag_light=0;}
  s->mouse_buttons=(int)buttons;s->last_mouse_x=s->mouse_x;s->last_mouse_y=s->mouse_y;
@@ -247,13 +344,13 @@ static int poll_mouse(const KixProgramAPI* api,ModelState* s){
 }
 void _start(const KixProgramAPI* api){
  ModelState* s;int done=0,first=1;
- if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->gui_poll_mouse||!api->file_write||!api->sleep)return;
+ if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->gui_poll_mouse||!api->file_write||!api->file_read||!api->sleep)return;
  s=(ModelState*)api->alloc((unsigned int)sizeof(ModelState));if(!s){api->puts("KIXMESH: state allocation failed.\n");return;}
  unsigned char* raw=(unsigned char*)s;for(unsigned int i=0;i<sizeof(*s);++i)raw[i]=0;
  create_mesh(s,0);s->zoom=250;s->show_wire=1;s->show_grid=1;s->show_axes=1;s->move_speed=5;s->dirty=1;
  s->light_enabled=1;s->light_type=1;s->light_x=70;s->light_y=80;s->light_z=110;s->light_intensity=235;s->light_radius=300;s->ambient=45;
  if(!kixglInit(&s->gl,api,"KIX Mesh Studio - KIXGL 3D Editor")){api->puts("KIXMESH: KIXGL framebuffer allocation failed.\n");api->free(s);return;}
- api->puts("KIXMESH_KIXGL_LIGHTING_PASS\n");api->puts("KIXMESH: KIXGL 320x240 polygon renderer, 30 FPS target; L edits light, T switches type, K toggles light.\n");
+ api->puts("KIXMESH_KIXGL_LIGHTING_PASS\n");api->puts("KIXMESH: 8 primitives, sculpt/paint, undo/redo, validated MODEL.KXM load/save, snap and light tools.\n");
  {unsigned int mx=0,my=0,buttons=0;if(api->gui_poll_mouse(s->gl.window,&mx,&my,&buttons)==0)api->puts("KIXMESH_MOUSE_API_PASS\n");}
  unsigned int last_frame_tick=api->get_ticks?api->get_ticks():0u,last_rotate_tick=last_frame_tick;
  while(!done){int key,changed=0;while((key=api->gui_poll_key(s->gl.window))!=-1){handle_key(api,s,key,&done);changed=1;}if(done)break;if(poll_mouse(api,s))changed=1;

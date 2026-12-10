@@ -4,6 +4,10 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/build"
 ISO_ROOT="$BUILD_DIR/iso-root"
 USB_IMAGE="$BUILD_DIR/kix-os-usb.img"
+VERSION_FILE="$ROOT_DIR/VERSION"
+if [[ ! -s "$VERSION_FILE" ]]; then echo "Missing VERSION file." >&2; exit 2; fi
+KIX_VERSION="$(tr -d '\r\n' < "$VERSION_FILE")"
+if [[ ! "$KIX_VERSION" =~ ^[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then echo "Invalid VERSION value: $KIX_VERSION" >&2; exit 2; fi
 CXX="${CXX:-g++}"
 CC="${CC:-gcc}"
 LD="${LD:-ld}"
@@ -14,7 +18,7 @@ mkdir -p "$BUILD_DIR" "$ISO_ROOT/boot/grub"
 COMMON_FLAGS=(-m32 -std=gnu++17 -ffreestanding -O2 -Wall -Wextra -Werror
     -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie
     -fno-use-cxa-atexit -fno-threadsafe-statics -fno-builtin
-    -mno-sse -mno-mmx -msoft-float -Wno-misleading-indentation -Ikernel/include -Iinclude -Idrivers/audio)
+    -mno-sse -mno-mmx -msoft-float -Wno-misleading-indentation -DKIX_VERSION=\"${KIX_VERSION}\" -Ikernel/include -Iinclude -Idrivers/audio)
 echo "[1/7] Assembling Multiboot and interrupt entry code..."
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/boot/boot.S" -o "$BUILD_DIR/boot.o"
 "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$ROOT_DIR/kernel/src/interrupts.S" -o "$BUILD_DIR/interrupts.o"
@@ -78,7 +82,7 @@ bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/devgames.c" "$BUILD_DIR/KI
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/kixgl_lab.c" "$BUILD_DIR/KIXGLAB.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/cppstudio.cpp" "$BUILD_DIR/CPPEDIT.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/fileops_probe.c" "$BUILD_DIR/FILEOP.KX"
-bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/pngview.c" "$BUILD_DIR/PNGVIEW.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/pngview.cpp" "$BUILD_DIR/PNGVIEW.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/wallpaper.c" "$BUILD_DIR/WALLPAP.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/htmlview.c" "$BUILD_DIR/HTMLVIEW.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/games.c" "$BUILD_DIR/GAMES.KX"
@@ -117,7 +121,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
-cp "$ROOT_DIR/boot/grub/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
+sed "s/@KIX_VERSION@/${KIX_VERSION}/g" "$ROOT_DIR/boot/grub/grub.cfg" > "$ISO_ROOT/boot/grub/grub.cfg"
 echo "[5/7] Creating BIOS ISO..."
 grub-mkrescue -o "$BUILD_DIR/kix-os.iso" "$ISO_ROOT" >/dev/null 2>&1
 echo "[6/7] Creating MBR/FAT32 USB image..."
@@ -136,7 +140,7 @@ mkfs.vfat -F 32 -n KIXOS "$PART_DEVICE" >/dev/null
 mount "$PART_DEVICE" "$MOUNT_DIR"
 mkdir -p "$MOUNT_DIR/boot/grub"
 cp "$BUILD_DIR/kernel.elf" "$MOUNT_DIR/boot/kernel.elf"
-cp "$ROOT_DIR/boot/grub/grub.cfg" "$MOUNT_DIR/boot/grub/grub.cfg"
+sed "s/@KIX_VERSION@/${KIX_VERSION}/g" "$ROOT_DIR/boot/grub/grub.cfg" > "$MOUNT_DIR/boot/grub/grub.cfg"
 cp "$BUILD_DIR/HELLO.KX" "$MOUNT_DIR/HELLO.KX"
 cp "$BUILD_DIR/HELLOCPP.KX" "$MOUNT_DIR/HELLOCPP.KX"
 cp "$BUILD_DIR/CUBE3D.KX" "$MOUNT_DIR/CUBE3D.KX"

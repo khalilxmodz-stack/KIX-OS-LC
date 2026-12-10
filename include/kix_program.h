@@ -52,10 +52,9 @@ typedef struct KixProgramAPI {
     int (*audio_play_pcm)(const unsigned char* samples,unsigned int byte_count,unsigned int sample_rate,unsigned int channels);
     /* Read-only kernel diagnostics: bounded memory and process snapshot. */
     int (*system_info)(KixSystemInfo* output);
-    /* Desktop services: selected wallpaper and bounded PNG decode. */
+    /* Desktop services: selected wallpaper theme and decoded RGB24 image. */
     int (*wallpaper_set_theme)(unsigned int theme);
     int (*wallpaper_set_rgb24)(const unsigned char* rgb24,unsigned int width,unsigned int height);
-    int (*png_decode)(const char* path,unsigned char* rgb24,unsigned int capacity,unsigned int* dimensions);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u

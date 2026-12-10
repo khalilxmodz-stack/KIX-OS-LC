@@ -34,7 +34,7 @@ const u32 APP_TETRIS = WINDOW_APP_TETRIS;
 const u32 USER_SURFACE_MAX_WIDTH = 320u;
 const u32 USER_SURFACE_MAX_HEIGHT = 240u;
 const u32 USER_SURFACE_BYTES = USER_SURFACE_MAX_WIDTH * USER_SURFACE_MAX_HEIGHT * 3u;
-const u32 APP_LAUNCHER_COUNT = 11u;
+const u32 APP_LAUNCHER_COUNT = 24u;
 const u32 FILE_CLIPBOARD_MAX = 65536u;
 u8 file_clipboard[FILE_CLIPBOARD_MAX + 1u];
 u32 file_clipboard_size = 0u;
@@ -547,10 +547,32 @@ void draw_launcher_icon(u32 kind,u32 x,u32 y) {
         launcher_icon_line(x+10u,y+5u,x+5u,y+12u,white);launcher_icon_line(x+5u,y+12u,x+10u,y+19u,white);
         launcher_icon_line(x+14u,y+5u,x+19u,y+12u,accent);launcher_icon_line(x+19u,y+12u,x+14u,y+19u,accent);
         launcher_icon_line(x+12u,y+4u,x+12u,y+20u,white);
-    }else{
+    }else if(kind==10u){
         console_gui_fill_rect(x+3u,y+8u,20u,11u,white);console_gui_fill_rect(x+6u,y+11u,8u,3u,dark);
         console_gui_fill_rect(x+8u,y+9u,3u,7u,dark);console_gui_fill_rect(x+16u,y+11u,3u,3u,accent);
         console_gui_fill_rect(x+19u,y+14u,2u,2u,0xE85D75u);
+    }else if(kind>=11u&&kind<=14u){
+        launcher_icon_line(x+12u,y+2u,x+22u,y+8u,white);launcher_icon_line(x+22u,y+8u,x+12u,y+22u,accent);
+        launcher_icon_line(x+12u,y+22u,x+2u,y+15u,white);launcher_icon_line(x+2u,y+15u,x+12u,y+2u,accent);
+        launcher_icon_line(x+2u,y+15u,x+12u,y+9u,white);launcher_icon_line(x+22u,y+8u,x+12u,y+9u,white);
+    }else if(kind==15u){
+        launcher_icon_line(x+9u,y+4u,x+4u,y+12u,white);launcher_icon_line(x+4u,y+12u,x+9u,y+20u,white);
+        launcher_icon_line(x+15u,y+4u,x+20u,y+12u,accent);launcher_icon_line(x+20u,y+12u,x+15u,y+20u,accent);
+    }else if(kind==16u){
+        console_gui_fill_rect(x+4u,y+2u,16u,20u,dark);console_gui_fill_rect(x+6u,y+4u,12u,10u,accent);
+        console_gui_fill_rect(x+9u,y+17u,6u,2u,white);
+    }else if(kind==17u){
+        console_gui_fill_rect(x+2u,y+4u,22u,14u,dark);console_gui_fill_rect(x+5u,y+7u,16u,8u,accent);
+        console_gui_fill_rect(x+7u,y+20u,12u,2u,white);
+    }else if(kind==18u){
+        console_gui_fill_rect(x+4u,y+8u,5u,9u,white);launcher_icon_line(x+10u,y+7u,x+17u,y+3u,accent);
+        launcher_icon_line(x+10u,y+12u,x+20u,y+12u,accent);launcher_icon_line(x+10u,y+17u,x+17u,y+21u,accent);
+    }else if(kind==19u){
+        launcher_icon_line(x+2u,y+13u,x+7u,y+13u,white);launcher_icon_line(x+7u,y+13u,x+11u,y+5u,accent);
+        launcher_icon_line(x+11u,y+5u,x+16u,y+19u,white);launcher_icon_line(x+16u,y+19u,x+22u,y+9u,accent);
+    }else{
+        console_gui_fill_rect(x+3u,y+5u,18u,14u,dark);launcher_icon_line(x+4u,y+15u,x+12u,y+8u,white);
+        launcher_icon_line(x+12u,y+8u,x+20u,y+15u,accent);console_gui_fill_rect(x+9u,y+19u,7u,2u,white);
     }
 }
 
@@ -558,18 +580,29 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
     static const char* names[APP_LAUNCHER_COUNT] = {
         "Task Manager", "Calculator", "System Monitor", "File Manager",
         "Nano Editor", "Paint Studio", "PNG Image Viewer",
-        "Assembly Studio", "Wallpaper Settings", "HTML Viewer", "Games"
+        "Assembly Studio", "Wallpaper Settings", "HTML Viewer", "Games",
+        "Mesh Studio", "3D Lab", "KIXGL Triangle", "KIXGL Lab",
+        "C++ Studio", "KixBoy Emulator", "DOSBox Lite", "Sound Player",
+        "WAV Player", "KIXGL DevGames", "C Program Demo", "C++ Program Demo", "Assembly Demo"
     };
     static const char* details[APP_LAUNCHER_COUNT] = {
         "Processes and task control", "Integer and expression calculator",
         "Memory, heap and uptime metrics", "Browse, create and manage files",
-        "Edit text documents", "Draw and save BMP artwork",
-        "Open and set PNG backgrounds", "Write x86 Assembly source code",
-        "Choose a built-in or PNG background", "Render a local HTML page", "Pac-Man and Tetris GUI games"
+        "Edit text documents", "Draw and save bitmap artwork",
+        "Open, zoom and apply PNG images", "Write x86 Assembly source code",
+        "Choose a built-in or PNG background", "Render a local HTML page", "Pac-Man and Tetris GUI games",
+        "3D sculpt, paint and export models", "Interactive 3D model viewer",
+        "Software-rendered triangle demo", "KIXGL texture and world lab",
+        "Freestanding C++ source editor", "Run a local Game Boy ROM",
+        "Run bounded DOS COM and EXE files", "PC speaker sound effects",
+        "Play PCM WAV audio files", "Create and preview KGL scenes", "Run the native C sample", "Run the native C++ sample", "Run the x86 Assembly sample"
     };
     static const u32 icon_colors[APP_LAUNCHER_COUNT] = {
         0x287DADu,0x2E9A78u,0x426CA8u,0xB17A34u,0x557CBAu,
-        0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u,0x2F9E9Au
+        0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u,0x2F9E9Au,
+        0x287DADu,0x426CA8u,0x2E9A78u,0x376A9Au,0x557CBAu,
+        0xA94F82u,0xB17A34u,0x2F9E9Au,0x426CA8u,0x6757A8u,
+        0x2E9A78u,0x557CBAu,0x9A6839u
     };
     /* Each launcher tile has a small pictogram drawn from primitives, not text initials. */
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
@@ -610,10 +643,25 @@ WindowApplication launcher_application(u32 selected) {
     }
 }
 bool launch_launcher_app(u32 selected){
- if(selected==1u)return program_run("CALC.KX");
- if(selected==3u)return program_run("FILES.KX");
- if(selected==5u)return program_run("PAINT.KX");
- return window_open_app(launcher_application(selected),"");
+ switch(selected){
+  case 1u:return program_run("CALC.KX");
+  case 3u:return program_run("FILES.KX");
+  case 5u:return program_run("PAINT.KX");
+  case 11u:return program_run("MODEL3D.KX");
+  case 12u:return program_run("CUBE3D.KX");
+  case 13u:return program_run("GLTRI.KX");
+  case 14u:return program_run("KIXGLAB.KX");
+  case 15u:return program_run("CPPEDIT.KX");
+  case 16u:return window_open_app(WINDOW_APP_FILE_MANAGER,"GAMEBOY");
+  case 17u:return program_run("DOSBOX.KX");
+  case 18u:return program_run("SOUND.KX");
+  case 19u:return program_run("WAVPLAY.KX");
+  case 20u:return program_run("KIXGLDG.KX");
+  case 21u:return program_run("HELLO.KX");
+  case 22u:return program_run("HELLOCPP.KX");
+  case 23u:return program_run("HELLOASM.KX");
+  default:return selected<11u&&window_open_app(launcher_application(selected),"");
+ }
 }
 
 int launcher_digit_value(int key) {
@@ -1651,8 +1699,15 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                     (void)paint_app_mouse(mouse_x, mouse_y, buttons);
                 } else if (top.application == APP_LAUNCHER) {
                     const u32 content_top=top.y+41u;
-                    if(mouse_y>=content_top+46u){const u32 row=(mouse_y-(content_top+46u))/32u;const u32 selected=top.offset+row;
-                     if(selected<APP_LAUNCHER_COUNT){top.selected=selected;(void)launcher_launch_key(top,selected);}}
+                    const u32 visible=top.height>150u?(top.height-145u)/32u:1u;
+                    if(mouse_x>=top.x+10u&&mouse_x<top.x+top.width-10u&&
+                       mouse_y>=content_top+46u&&mouse_y<content_top+46u+visible*32u){
+                        const u32 row=(mouse_y-(content_top+46u))/32u;
+                        const u32 selected=top.offset+row;
+                        if(row<visible&&selected<APP_LAUNCHER_COUNT){
+                            top.selected=selected;(void)launcher_launch_key(top,selected);
+                        }
+                    }
                 } else if (top.application == APP_GAMES) {
                     const u32 cx=top.x+14u, cy=top.y+41u;
                     if(mouse_y>=cy+68u&&mouse_y<cy+160u){

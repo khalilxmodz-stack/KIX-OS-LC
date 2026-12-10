@@ -1,3 +1,6 @@
+#ifndef KIX_VERSION
+#error "KIX_VERSION must be supplied from VERSION by scripts/build.sh"
+#endif
 #include "console.hpp"
 #include "filesystem.hpp"
 #include "memory.hpp"
@@ -33,7 +36,7 @@ extern "C" void kernel_main(u32 boot_magic,u32 multiboot_info){
  console_write_line(ps2_mouse_ready?
   "PS/2 mouse: polling enabled.":
   "PS/2 mouse: unavailable; USB HID mouse remains supported.");
- console_write_line("KIX OS 0.30-dev - Ring 3 / Unicode / AC97 PCM");
+ console_write_line("KIX OS " KIX_VERSION " - Ring 3 / Unicode / AC97 PCM");
  console_write_line("Offline-first lightweight x86 operating system");
  console_write_line("----------------------------------------------");
  if(boot_magic!=MULTIBOOT_BOOTLOADER_MAGIC)console_write_line("Warning: unexpected Multiboot boot magic.");

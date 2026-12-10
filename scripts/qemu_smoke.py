@@ -341,7 +341,27 @@ if not wait_for("KIXMESH_EDIT_PASS", 6):
     raise SystemExit("QEMU mesh preview test: returning to Edit mode failed\\n" + log_text()[-7000:])
 send_key("s")
 if not wait_for("KIXMESH_SAVE_PASS", 8):
-    raise SystemExit("QEMU mesh test: model export failed\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU mesh test: model export failed\n" + log_text()[-7000:])
+primitive_count = count_marker("KIXMESH_PRIMITIVE_PASS")
+send_key("8")
+if not wait_for_new_marker("KIXMESH_PRIMITIVE_PASS", primitive_count, 5):
+    raise SystemExit("QEMU mesh test: torus primitive selection failed\n" + log_text()[-7000:])
+save_count = count_marker("KIXMESH_SAVE_PASS")
+send_key("s")
+if not wait_for_new_marker("KIXMESH_SAVE_PASS", save_count, 8):
+    raise SystemExit("QEMU mesh test: saving the edited torus failed\n" + log_text()[-7000:])
+send_key("o")
+if not wait_for("KIXMESH_LOAD_PASS", 8):
+    raise SystemExit("QEMU mesh test: validated MODEL.KXM reload failed\n" + log_text()[-7000:])
+send_key("u")
+if not wait_for("KIXMESH_UNDO_PASS", 5):
+    raise SystemExit("QEMU mesh test: undo operation failed\n" + log_text()[-7000:])
+send_key("y")
+if not wait_for("KIXMESH_REDO_PASS", 5):
+    raise SystemExit("QEMU mesh test: redo operation failed\n" + log_text()[-7000:])
+send_key("n")
+if not wait_for("KIXMESH_SNAP_ON_PASS", 5):
+    raise SystemExit("QEMU mesh test: vertex snap toggle failed\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXMESH_DONE", 8):
     raise SystemExit("QEMU mesh test: Escape did not close the editor\\n" + log_text()[-7000:])
@@ -457,6 +477,8 @@ if not wait_for("PAINT.PNG", 6):
     raise SystemExit("QEMU Paint test: PAINT.PNG is missing from FAT32 after saving\n" + log_text()[-7000:])
 png_prompt_before_open = count_marker("KIX:/>")
 type_command("png PAINT.PNG")
+if not wait_for("KIXPNG_RING3_DECODE_PASS", 45):
+    raise SystemExit("QEMU PNG isolation test: Ring 3 PNG decoder did not run\n" + log_text()[-7000:])
 if not wait_for("KIXPNG_RING3_LOAD_PASS", 45):
     raise SystemExit("QEMU Paint test: exported PNG could not be reopened by the image viewer\n" + log_text()[-7000:])
 

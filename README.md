@@ -1,8 +1,8 @@
 # KIX OS
 
-**KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3.
+**KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3. The release label is stored once in `VERSION`; the build injects it into the kernel and substitutes it into the GRUB menu.
 
-> **Development snapshot — 10 December 2026 · KIX OS 0.31-dev.** KIX OS has successfully booted on a real physical computer (maintainer-reported hardware milestone). The project remains experimental and under active development; this milestone does not mean every device, driver or feature is fully supported. This line also adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer.
+> **Development snapshot — 10 December 2026 · KIX OS 0.32-dev.** KIX OS has successfully booted on a real physical computer (maintainer-reported hardware milestone). The project remains experimental and under active development; this milestone does not mean every device, driver or feature is fully supported. This line also adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer.
 
 ## Current highlights
 
@@ -25,19 +25,19 @@
 
 The desktop can load `KIXUNI.KXF`, a compact KIX glyph-map generated from GNU Unifont 18.0.02. Boot checks that the file is present but defers its 2.3 MiB read until the first non-ASCII output or the `fonttest` command, keeping initial startup fast. The loader validates offsets, counts, sorted Unicode code points and glyph ranges before activating the atlas. UTF-8 output is decoded to Unicode Basic Multilingual Plane (Plane 0) glyphs and rendered into the existing 8×12 terminal cell. If the font file is absent or invalid, the original Basic Latin 8×8 fallback remains available. The build uses Unifont under the SIL Open Font License 1.1; see `assets/UNIFONT-OFL-1.1.txt`.
 
-Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident editor. It uses the shared KIXGL software renderer for filled triangle meshes, perspective projection, depth testing and lighting. Light calculations run inside KIXGL; Mesh Studio changes light parameters through the API rather than implementing its own shading pipeline.
+Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident editor. It uses the shared KIXGL software renderer for filled triangle meshes, perspective projection, depth testing and lighting. It supports eight primitives (cube, pyramid, octahedron, cylinder, sphere, plane, cone and low-poly torus), per-vertex sculpting and palette painting, whole-model scaling, optional five-unit snapping, bounded undo/redo history, validated `MODEL.KXM` import/export and editable directional/point lighting. Loading parses into a temporary mesh, validates counts and indices, and replaces the active model only after the complete file is accepted.
 
 ### Editor controls
 
 | Input | Action |
 |---|---|
-| 1–5 | Cube, pyramid, octahedron, cylinder or low-poly sphere |
+| 1–8 | Cube, pyramid, octahedron, cylinder, sphere, plane, cone or low-poly torus |
 | Arrow keys / Q / E | Orbit the model |
 | Mouse right-drag | Orbit the model; in Preview, look around |
 | Mouse left-drag | Move a selected vertex along the active axis |
 | Tab | Select the next vertex |
 | X / Y / Z, then A / D | Choose an axis and move the selected vertex |
-| C, [ / ] | Toggle vertex painting and choose a palette color |
+| C, [ / ] | Toggle vertex painting and choose a palette color; outside paint mode, [ / ] scale the whole mesh |
 | W / G / H | Wireframe, grid and axes |
 | Space | Toggle automatic rotation |
 | + / - | Zoom |
@@ -49,7 +49,9 @@ Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident e
 | In light mode: [ / ] | Change ambient light |
 | P | Enter/leave free-camera Preview |
 | In Preview: W/A/S/D, Q/E, arrows | Move and look around |
-| S | Export MODEL.KXM |
+| S / O | Save MODEL.KXM / load a validated MODEL.KXM file |
+| U / Y | Undo / redo mesh edits |
+| N | Toggle five-unit vertex snapping |
 | Esc | Exit Mesh Studio (or leave Preview first) |
 
 KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional and point lights, ambient contribution and nearest-sampled RGB24 textures (128×128 maximum). Rotation and camera trigonometry are cached until angles change; triangle edge functions advance incrementally across each scanline instead of being recomputed for every pixel. Perspective-correct texture interpolation and backface culling are optional switches, preserving a low-cost affine path on weak CPUs. Mesh Studio still caps continuous updates near 30 FPS; actual performance depends on CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
@@ -92,7 +94,7 @@ The following graphical programs run as Ring 3 KX32 applications:
 - KixBoy (KIXBOY.KX)
 - Calculator (CALC.KX), File Manager (FILES.KX), Paint Studio (PAINT.KX), PNG Viewer (PNGVIEW.KX), Wallpaper Settings (WALLPAP.KX), HTML Viewer (HTMLVIEW.KX) and Games (GAMES.KX), using bounded Ring 3 filesystem, image and GUI calls.
 
-The launcher itself remains kernel-managed, but PNG Viewer (`PNGVIEW.KX`), Wallpaper Settings (`WALLPAP.KX`), HTML Viewer (`HTMLVIEW.KX`) and Pac-Man/Tetris (`GAMES.KX`) now own their windows, drawing loops and input handling in Ring 3. The kernel retains bounded syscalls for wallpaper changes and PNG decoding: compressed PNG parsing/decompression stays in a kernel service, which returns copied RGB24 pixels to the isolated viewer rather than exposing kernel pointers.
+The launcher itself remains kernel-managed, but PNG Viewer (`PNGVIEW.KX`), Wallpaper Settings (`WALLPAP.KX`), HTML Viewer (`HTMLVIEW.KX`) and Pac-Man/Tetris (`GAMES.KX`) own their windows, drawing loops and input handling in Ring 3. PNG parsing, chunk validation, CRC checking, DEFLATE decompression, row filters and RGB conversion run inside the isolated PNG Viewer process. It reads compressed bytes through bounded FAT32 `file_read`; the kernel never parses PNG chunks or attacker-controlled compressed streams. The wallpaper syscall accepts only a bounded RGB24 buffer after decoding.
 
 Third-party and experimental KX32 programs are loaded into their own address spaces. A program fault should terminate that process rather than execute the program in Ring 0. The kernel still owns the framebuffer and validates each GUI frame, keyboard event, mouse query and file operation at the syscall boundary.
 
@@ -133,7 +135,7 @@ The French mapping includes the AZERTY letter positions, number-row symbols, `é
 
 ## Mouse and launcher input
 
-The `apps` launcher accepts Up/Down selection, Enter (LF or CR), number-row shortcuts and numeric-keypad digits/Enter. Shortcuts understand the English number row and unshifted French AZERTY symbols. A failed launch is shown in the launcher instead of silently passing the key to the shell. Run `appstest` for the built-in shortcut mapping check.
+The `apps` launcher lists all 24 user-facing applications shipped in the FAT32 image, including Mesh Studio, 3D Lab, KIXGL tools, C++ Studio, KixBoy, DOSBox Lite and audio players. Items launch by mouse click or keyboard; Up/Down, Home/End, Page Up/Down, wheel scrolling, Enter and the original EN/FR digit shortcuts are supported. A failed launch is shown in the launcher instead of silently passing the key to the shell. Run `appstest` for the built-in shortcut mapping check.
 
 PS/2 mouse initialization negotiates the standard three-byte protocol and attempts IntelliMouse wheel (ID 3) and Explorer five-button (ID 4) modes when the device supports them. USB support currently handles HID boot-protocol mice on UHCI/EHCI, keeps button state per device, combines movement from multiple connected mice, and accepts a fourth wheel byte when a device sends one. The wheel can scroll the Apps launcher, File Manager and HTML Viewer. Run `mouse stats` for device/report information and `mouse test` for parser/aggregation self-tests.
 
@@ -146,7 +148,8 @@ These improvements broaden common mouse compatibility but do not mean every vend
 | help, about, version | System information |
 | ls, cd, pwd, mkdir, touch, cat, rm | FAT32 files and directories |
 | nano FILE | Edit a text file |
-| apps, taskmgr, calc, monitor, files | Open desktop applications |
+| apps | Browse and launch all 24 desktop applications with keyboard or mouse |
+| taskmgr, calc, monitor, files | Open common desktop applications |
 | paint, png FILE.PNG, asm FILE.ASM, wallpaper | Creative and desktop tools |
 | dosbox, sound, wav | Expanded DOS .COM runner, PC speaker effects and AC97 PCM WAV player |
 | devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
@@ -165,7 +168,7 @@ These improvements broaden common mouse compatibility but do not mean every vend
 
 ## Build
 
-The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, English/French keyboard layout translation and accent composition, Apps launcher Enter/numeric-keypad/EN-FR shortcuts, PS/2 mouse motion and PS/2/USB extended-mouse parser tests, multi-USB-mouse aggregation, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
+The `VERSION` file is the single version source: `scripts/build.sh` validates it, injects `KIX_VERSION` into kernel compilation and renders the same value into both ISO and USB GRUB menus. The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, English/French keyboard layout translation and accent composition, Apps launcher Enter/numeric-keypad/EN-FR shortcuts, PS/2 mouse motion and PS/2/USB extended-mouse parser tests, multi-USB-mouse aggregation, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
 
 On Ubuntu 24.04, install the build tools:
 

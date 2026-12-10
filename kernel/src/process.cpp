@@ -10,7 +10,6 @@
 #include "ac97.hpp"
 #include "service.hpp"
 #include "window.hpp"
-#include "png_viewer.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
 const u32 MAX_PUTS_LENGTH=2048u,MAX_PROCESS_GENERATION=0x00FFFFFFu;
@@ -129,10 +128,9 @@ void build_user_api(Process& p){
  api->speaker_tone=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x320u);
  api->audio_play_pcm=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int,unsigned int)>(USER_API_PAGE+0x340u);
  api->system_info=reinterpret_cast<int(*)(KixSystemInfo*)>(USER_API_PAGE+0x360u);
- emit_stub(page,0x380u,29u);emit_stub3(page,0x3A0u,30u);emit_stub4(page,0x3C0u,31u);
+ emit_stub(page,0x380u,29u);emit_stub3(page,0x3A0u,30u);
  api->wallpaper_set_theme=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x380u);
  api->wallpaper_set_rgb24=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int)>(USER_API_PAGE+0x3A0u);
- api->png_decode=reinterpret_cast<int(*)(const char*,unsigned char*,unsigned int,unsigned int*)>(USER_API_PAGE+0x3C0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -679,26 +677,6 @@ TrapFrame* process_syscall(TrapFrame* frame){
     frame->eax=0xFFFFFFFFu;return frame;
    }
    console_gui_set_wallpaper_image(user_image_staging,width,height);frame->eax=0u;return frame;
-  }
-  case 31u:{
-   char path[64];bool terminated=false;u32 width=0,height=0;
-   const u32 path_address=frame->ebx,output_address=frame->ecx,capacity=frame->edx,dimensions_address=frame->esi;
-   if(!path_address||!output_address||!capacity||capacity>USER_IMAGE_BYTES||!dimensions_address||
-      !paging_user_range(&p.space,output_address,capacity)||
-      !paging_user_range(&p.space,dimensions_address,2u*sizeof(u32))){frame->eax=0xFFFFFFFFu;return frame;}
-   for(u32 i=0;i<sizeof(path);++i){
-    char value=0;if(path_address>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&value,path_address+i,1u))break;
-    path[i]=value;if(!value){terminated=true;break;}
-   }
-   if(!terminated||!path[0]||
-      !png_viewer_decode_for_process(path,user_image_staging,capacity,&width,&height)||
-      !width||!height||width>USER_IMAGE_MAX_WIDTH||height>USER_IMAGE_MAX_HEIGHT||
-      !paging_copy_to_user(&p.space,output_address,user_image_staging,width*height*3u)){
-    frame->eax=0xFFFFFFFFu;return frame;
-   }
-   const u32 dimensions[2]={width,height};
-   if(!paging_copy_to_user(&p.space,dimensions_address,dimensions,sizeof(dimensions))){frame->eax=0xFFFFFFFFu;return frame;}
-   frame->eax=0u;return frame;
   }
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
