@@ -6,12 +6,17 @@
 
 namespace {
 const u32 BASIC_MAX_SOURCE=32768u,BASIC_MAX_LINES=256u,BASIC_LINE_BYTES=160u,BASIC_MAX_STEPS=500000u;
-const u32 BASIC_ARRAY_ITEMS=64u,BASIC_STRING_BYTES=64u;
+const u32 BASIC_ARRAY_ITEMS=64u,BASIC_STRING_BYTES=64u,BASIC_STRING_ARRAY_ITEMS=16u;
+const u32 BASIC_MAX_DATA=256u,BASIC_FN_BODY=128u;
 struct BasicLine{u32 number;char text[BASIC_LINE_BYTES];};
 struct Expression{const char* cursor;const i32* variables;bool valid;};
 struct ForFrame{u32 line_index;char variable;i32 limit;i32 step;};
+struct BasicFunction{bool defined;char parameter;char body[BASIC_FN_BODY];};
+struct BasicData{bool is_string;i32 number;u32 line_number;char text[BASIC_STRING_BYTES];};
 BasicLine lines[BASIC_MAX_LINES];char source[BASIC_MAX_SOURCE+1u];i32 variables[26];
 i32 arrays[26][BASIC_ARRAY_ITEMS];u32 array_sizes[26];char string_variables[26][BASIC_STRING_BYTES];
+char string_arrays[26][BASIC_STRING_ARRAY_ITEMS][BASIC_STRING_BYTES];u32 string_array_sizes[26];
+BasicFunction user_functions[26];BasicData data_items[BASIC_MAX_DATA];u32 data_count,data_index,function_depth;
 ForFrame for_stack[16];u32 for_depth;u32 gosub_stack[16];u32 gosub_depth;
 u32 while_stack[16],while_depth,random_state=0x4B495842u;
 
@@ -56,6 +61,7 @@ bool checked_mul(i32 a, i32 b, i32* out) {
 }
 void skip_expression_spaces(Expression& e) { while (*e.cursor == ' ' || *e.cursor == '\t') ++e.cursor; }
 i32 parse_expression_sum(Expression& e);
+bool parse_string_expression(const char** cursor,char* output,u32 capacity);
 i32 integer_sqrt(i32 value){
  if(value<0)return 0;u32 n=(u32)value,root=0u,bit=1u<<30;
  while(bit>n)bit>>=2;while(bit){if(n>=root+bit){n-=root+bit;root=(root>>1)+bit;}else root>>=1;bit>>=2;}return(i32)root;
@@ -64,38 +70,80 @@ i32 parse_expression_atom(Expression& e){
  skip_expression_spaces(e);bool negative=false;
  if(*e.cursor=='+'||*e.cursor=='-'){negative=*e.cursor=='-';++e.cursor;skip_expression_spaces(e);}
  i32 value=0;
- if(*e.cursor=='('){++e.cursor;value=parse_expression_sum(e);skip_expression_spaces(e);if(*e.cursor!=')')e.valid=false;else ++e.cursor;}
- else if(upper(*e.cursor)>='A'&&upper(*e.cursor)<='Z'){
+ if(*e.cursor=='('){
+  ++e.cursor;value=parse_expression_sum(e);skip_expression_spaces(e);
+  if(*e.cursor!=')')e.valid=false;else ++e.cursor;
+ }else if(upper(*e.cursor)>='A'&&upper(*e.cursor)<='Z'){
   char name[8]={0};u32 length=0;
-  while(upper(*e.cursor)>='A'&&upper(*e.cursor)<='Z'){if(length+1u>=sizeof(name)){e.valid=false;return 0;}name[length++]=upper(*e.cursor++);}
+  while(upper(*e.cursor)>='A'&&upper(*e.cursor)<='Z'){
+   if(length+1u>=sizeof(name)){e.valid=false;return 0;}
+   name[length++]=upper(*e.cursor++);
+  }
   skip_expression_spaces(e);
   if(*e.cursor=='('){
-   ++e.cursor;const i32 first=parse_expression_sum(e);if(!e.valid)return 0;skip_expression_spaces(e);
-   if(length==1u){
-    if(*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
-    const u32 slot=(u32)(name[0]-'A'),index=first<0?BASIC_ARRAY_ITEMS:(u32)first;
-    if(!array_sizes[slot]||index>=array_sizes[slot]){e.valid=false;return 0;}value=arrays[slot][index];
-   }else if(length==3u&&((name[0]=='M'&&name[1]=='I'&&name[2]=='N')||(name[0]=='M'&&name[1]=='A'&&name[2]=='X'))){
-    if(*e.cursor!=','){e.valid=false;return 0;}++e.cursor;const i32 second=parse_expression_sum(e);skip_expression_spaces(e);
-    if(!e.valid||*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
-    value=name[1]=='I'?(first<second?first:second):(first>second?first:second);
+   ++e.cursor;
+   if(length==3u&&((name[0]=='L'&&name[1]=='E'&&name[2]=='N')||
+                   (name[0]=='A'&&name[1]=='S'&&name[2]=='C')||
+                   (name[0]=='V'&&name[1]=='A'&&name[2]=='L'))){
+    char text[BASIC_STRING_BYTES];
+    if(!parse_string_expression(&e.cursor,text,sizeof(text))){e.valid=false;return 0;}
+    skip_expression_spaces(e);if(*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
+    if(name[0]=='L'){u32 n=0;while(text[n])++n;value=(i32)n;}
+    else if(name[0]=='A')value=(unsigned char)text[0];
+    else{
+     const char* q=text;bool neg=false;if(*q=='+'||*q=='-'){neg=*q=='-';++q;}
+     if(*q<'0'||*q>'9'){e.valid=false;return 0;}
+     u32 n=0,limit=neg?2147483648u:2147483647u;
+     while(*q>='0'&&*q<='9'){u32 d=(u32)(*q++-'0');if(n>(limit-d)/10u){e.valid=false;return 0;}n=n*10u+d;}
+     if(*skip_spaces(q)){e.valid=false;return 0;}
+     value=neg?(n==2147483648u?(-2147483647-1):-(i32)n):(i32)n;
+    }
    }else{
-    if(*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
-    if(length==3u&&name[0]=='A'&&name[1]=='B'&&name[2]=='S'){if(first==(-2147483647-1)){e.valid=false;return 0;}value=first<0?-first:first;}
-    else if(length==3u&&name[0]=='S'&&name[1]=='G'&&name[2]=='N')value=first<0?-1:(first>0?1:0);
-    else if(length==3u&&name[0]=='S'&&name[1]=='Q'&&name[2]=='R')value=integer_sqrt(first);
-    else if(length==3u&&name[0]=='R'&&name[1]=='N'&&name[2]=='D'){if(first<=0){e.valid=false;return 0;}random_state=random_state*1664525u+1013904223u;value=(i32)((random_state>>1)%(u32)first);}
-    else{e.valid=false;return 0;}
+    const i32 first=parse_expression_sum(e);if(!e.valid)return 0;skip_expression_spaces(e);
+    if(length==1u){
+     if(*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
+     const u32 slot=(u32)(name[0]-'A'),index=first<0?BASIC_ARRAY_ITEMS:(u32)first;
+     if(!array_sizes[slot]||index>=array_sizes[slot]){e.valid=false;return 0;}
+     value=arrays[slot][index];
+    }else if(length==3u&&name[0]=='M'&&name[1]=='I'&&(name[2]=='N'||name[2]=='X')){
+     if(*e.cursor!=','){e.valid=false;return 0;}++e.cursor;
+     const i32 second=parse_expression_sum(e);skip_expression_spaces(e);
+     if(!e.valid||*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
+     value=name[2]=='N'?(first<second?first:second):(first>second?first:second);
+    }else if(length==3u&&name[0]=='F'&&name[1]=='N'&&name[2]>='A'&&name[2]<='Z'){
+     const u32 fn_index=(u32)(name[2]-'A');
+     if(*e.cursor!=')'||!user_functions[fn_index].defined||function_depth>=8u){e.valid=false;return 0;}
+     ++e.cursor;const BasicFunction& fn=user_functions[fn_index];i32 local_variables[26];
+     for(u32 i=0;i<26u;++i)local_variables[i]=e.variables[i];
+     local_variables[(u32)(fn.parameter-'A')]=first;
+     Expression inner={fn.body,local_variables,true};++function_depth;
+     value=parse_expression_sum(inner);skip_expression_spaces(inner);--function_depth;
+     if(!inner.valid||*inner.cursor){e.valid=false;return 0;}
+    }else{
+     if(*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;
+     if(length==3u&&name[0]=='A'&&name[1]=='B'&&name[2]=='S'){
+      if(first==(-2147483647-1)){e.valid=false;return 0;}value=first<0?-first:first;
+     }else if(length==3u&&name[0]=='S'&&name[1]=='G'&&name[2]=='N')value=first<0?-1:(first>0?1:0);
+     else if(length==3u&&name[0]=='S'&&name[1]=='Q'&&name[2]=='R')value=integer_sqrt(first);
+     else if(length==3u&&name[0]=='R'&&name[1]=='N'&&name[2]=='D'){
+      if(first<=0){e.valid=false;return 0;}random_state=random_state*1664525u+1013904223u;
+      value=(i32)((random_state>>1)%(u32)first);
+     }else{e.valid=false;return 0;}
+    }
    }
   }else if(length==1u)value=e.variables[(u32)(name[0]-'A')];
   else{e.valid=false;return 0;}
  }else{
   if(*e.cursor<'0'||*e.cursor>'9'){e.valid=false;return 0;}
   const u32 limit=negative?2147483648u:2147483647u;u32 n=0;
-  while(*e.cursor>='0'&&*e.cursor<='9'){const u32 d=(u32)(*e.cursor-'0');if(n>(limit-d)/10u){e.valid=false;return 0;}n=n*10u+d;++e.cursor;}
+  while(*e.cursor>='0'&&*e.cursor<='9'){
+   const u32 d=(u32)(*e.cursor-'0');if(n>(limit-d)/10u){e.valid=false;return 0;}
+   n=n*10u+d;++e.cursor;
+  }
   return negative?(n==2147483648u?(-2147483647-1):-(i32)n):(i32)n;
  }
- if(negative){if(value==(-2147483647-1)){e.valid=false;return 0;}value=-value;}return value;
+ if(negative){if(value==(-2147483647-1)){e.valid=false;return 0;}value=-value;}
+ return value;
 }
 i32 parse_expression_power(Expression& e){
  i32 value=parse_expression_atom(e);skip_expression_spaces(e);
@@ -200,20 +248,89 @@ bool parse_assignment(const char* p,char* variable,i32* value){
  else variables[(u32)(*variable-'A')]=*value;
  return true;
 }
+bool parse_string_atom(const char** cursor,char* output,u32 capacity){
+ if(!cursor||!output||capacity<2u)return false;
+ const char* p=skip_spaces(*cursor);u32 n=0;output[0]=0;
+ if(*p=='"'){
+  ++p;
+  while(*p){
+   if(*p=='"'){
+    if(p[1]=='"'){if(n+1u>=capacity)return false;output[n++]='"';p+=2;continue;}
+    ++p;output[n]=0;*cursor=p;return true;
+   }
+   if(n+1u>=capacity)return false;output[n++]=*p++;
+  }
+  return false;
+ }
+ char name[8]={0};u32 length=0;
+ while(upper(*p)>='A'&&upper(*p)<='Z'){
+  if(length+1u>=sizeof(name))return false;name[length++]=upper(*p++);
+ }
+ if(!length||*p!='$')return false;++p;p=skip_spaces(p);
+ if(length==1u){
+  const u32 slot=(u32)(name[0]-'A');
+  if(*p=='('){
+   ++p;i32 index=0;if(!evaluate(&p,&index)||index<0||(u32)index>=string_array_sizes[slot])return false;
+   p=skip_spaces(p);if(*p++!=')')return false;
+   const char* value=string_arrays[slot][(u32)index];
+   while(value[n]&&n+1u<capacity)output[n]=value[n],++n;
+   if(value[n])return false;
+  }else{
+   const char* value=string_variables[slot];
+   while(value[n]&&n+1u<capacity)output[n]=value[n],++n;
+   if(value[n])return false;
+  }
+  output[n]=0;*cursor=p;return true;
+ }
+ if(*p!='(')return false;++p;
+ if(length==3u&&name[0]=='C'&&name[1]=='H'&&name[2]=='R'){
+  i32 code=0;if(!evaluate(&p,&code)||code<0||code>255)return false;
+  p=skip_spaces(p);if(*p++!=')')return false;
+  if(code){output[0]=(char)code;output[1]=0;}*cursor=p;return true;
+ }
+ if(length==3u&&name[0]=='S'&&name[1]=='T'&&name[2]=='R'){
+  i32 value=0;if(!evaluate(&p,&value))return false;p=skip_spaces(p);if(*p++!=')')return false;
+  char digits[12];u32 count=0;bool neg=value<0;u32 magnitude=neg?(u32)(-(value+1))+1u:(u32)value;
+  do{digits[count++]=(char)('0'+magnitude%10u);magnitude/=10u;}while(magnitude&&count<sizeof(digits));
+  if(neg)output[n++]='-';while(count&&n+1u<capacity)output[n++]=digits[--count];output[n]=0;*cursor=p;return true;
+ }
+ return false;
+}
+bool parse_string_expression(const char** cursor,char* output,u32 capacity){
+ if(!parse_string_atom(cursor,output,capacity))return false;
+ const char* p=*cursor;
+ for(;;){
+  p=skip_spaces(p);if(*p!='+')break;++p;char right[BASIC_STRING_BYTES];
+  if(!parse_string_atom(&p,right,sizeof(right)))return false;
+  u32 left_length=0,right_length=0;while(output[left_length])++left_length;while(right[right_length])++right_length;
+  if(left_length+right_length>=capacity)return false;
+  for(u32 i=0;i<right_length;++i)output[left_length+i]=right[i];
+  output[left_length+right_length]=0;
+ }
+ *cursor=p;return true;
+}
 bool parse_string_assignment(const char* p){
  char variable=0;if(!parse_variable(&p,&variable)||*p++!='$')return false;
- p=skip_spaces(p);if(*p++!='=')return false;p=skip_spaces(p);if(*p++!='"')return false;
- char value[BASIC_STRING_BYTES];u32 n=0;while(*p&&*p!='"'){if(n+1u>=sizeof(value))return false;value[n++]=*p++;}
- if(*p++!='"'||*skip_spaces(p))return false;value[n]=0;
- for(u32 i=0;i<sizeof(value);++i)string_variables[(u32)(variable-'A')][i]=value[i];return true;
+ p=skip_spaces(p);bool indexed=false;u32 index=0;const u32 slot=(u32)(variable-'A');
+ if(*p=='('){
+  ++p;i32 parsed=0;if(!evaluate(&p,&parsed)||parsed<0||(u32)parsed>=string_array_sizes[slot])return false;
+  p=skip_spaces(p);if(*p++!=')')return false;indexed=true;index=(u32)parsed;
+ }
+ p=skip_spaces(p);if(*p++!='=')return false;
+ char value[BASIC_STRING_BYTES];if(!parse_string_expression(&p,value,sizeof(value))||*skip_spaces(p))return false;
+ char* destination=indexed?string_arrays[slot][index]:string_variables[slot];
+ for(u32 i=0;i<BASIC_STRING_BYTES;++i)destination[i]=value[i];return true;
 }
 bool print_statement(const char* p){
  bool newline=true;
- for(;;){p=skip_spaces(p);if(!*p)break;
-  if(*p=='"'){++p;while(*p&&*p!='"')console_put_char(*p++);if(*p!='"')return false;++p;}
-  else if(upper(*p)>='A'&&upper(*p)<='Z'&&p[1]=='$'){const u32 index=(u32)(upper(*p)-'A');p+=2;console_write(string_variables[index]);}
-  else{i32 value=0;if(!evaluate(&p,&value))return false;print_integer(value);}
-  p=skip_spaces(p);if(*p==';'||*p==','){newline=false;++p;continue;}if(*p)return false;newline=true;break;
+ for(;;){
+  p=skip_spaces(p);if(!*p)break;
+  if(*p=='"'||(upper(*p)>='A'&&upper(*p)<='Z'&&p[1]=='$')){
+   char value[BASIC_STRING_BYTES];if(!parse_string_expression(&p,value,sizeof(value)))return false;
+   console_write(value);
+  }else{i32 value=0;if(!evaluate(&p,&value))return false;print_integer(value);}
+  p=skip_spaces(p);if(*p==';'||*p==','){newline=false;++p;continue;}
+  if(*p)return false;newline=true;break;
  }
  if(newline)console_put_char('\n');return true;
 }
@@ -228,9 +345,16 @@ bool input_statement(const char* p){
  p=skip_spaces(p);
  if(*p=='"'){++p;while(*p&&*p!='"')console_put_char(*p++);if(*p!='"')return false;++p;p=skip_spaces(p);if(*p==';'||*p==',')++p;}else console_write("? ");
  char variable=0;if(!parse_variable(&p,&variable))return false;
- if(*p=='$'){++p;if(*skip_spaces(p))return false;return read_string_input(string_variables[(u32)(variable-'A')],BASIC_STRING_BYTES);}
+ const u32 slot=(u32)(variable-'A');
+ if(*p=='$'){
+  ++p;p=skip_spaces(p);bool indexed=false;u32 index=0;
+  if(*p=='('){++p;i32 parsed=0;if(!evaluate(&p,&parsed)||parsed<0||(u32)parsed>=string_array_sizes[slot])return false;
+   p=skip_spaces(p);if(*p++!=')')return false;indexed=true;index=(u32)parsed;}
+  if(*skip_spaces(p))return false;
+  return read_string_input(indexed?string_arrays[slot][index]:string_variables[slot],BASIC_STRING_BYTES);
+ }
  if(*skip_spaces(p))return false;i32 value=0;if(!read_integer_input(&value))return false;
- variables[(u32)(variable-'A')]=value;return true;
+ variables[slot]=value;return true;
 }
 bool load_program(const char* filename, u32* count) {
     u32 length = 0;
@@ -276,6 +400,35 @@ bool load_program(const char* filename, u32* count) {
         }
         lines[insert] = item; ++*count;
     }
+    data_count=0u;data_index=0u;
+    for(u32 i=0;i<*count;++i){
+        if(!word_equal(lines[i].text,"DATA"))continue;
+        const char* p=after_word(lines[i].text);
+        while(*p){
+            p=skip_spaces(p);if(!*p)break;
+            if(data_count>=BASIC_MAX_DATA){console_write_line("BASIC: DATA table limit is 256 values.");return false;}
+            BasicData item={};item.line_number=lines[i].number;
+            if(*p=='"'){
+                ++p;u32 n=0;bool closed=false;
+                while(*p){
+                    if(*p=='"'){
+                        if(p[1]=='"'){if(n+1u>=sizeof(item.text))return false;item.text[n++]='"';p+=2;continue;}
+                        ++p;closed=true;break;
+                    }
+                    if(n+1u>=sizeof(item.text))return false;item.text[n++]=*p++;
+                }
+                if(!closed)return false;item.text[n]=0;item.is_string=true;
+            }else{
+                bool negative=false;if(*p=='+'||*p=='-'){negative=*p=='-';++p;}
+                if(*p<'0'||*p>'9')return false;
+                u32 n=0,limit=negative?2147483648u:2147483647u;
+                while(*p>='0'&&*p<='9'){u32 d=(u32)(*p++-'0');if(n>(limit-d)/10u)return false;n=n*10u+d;}
+                item.number=negative?(n==2147483648u?(-2147483647-1):-(i32)n):(i32)n;
+            }
+            data_items[data_count++]=item;p=skip_spaces(p);
+            if(!*p)break;if(*p++!=',')return false;
+        }
+    }
     return *count != 0;
 }
 }
@@ -283,9 +436,12 @@ bool load_program(const char* filename, u32* count) {
 void basic_run(const char* filename) {
     u32 line_count = 0;
     if (!load_program(filename, &line_count)) return;
-    for(u32 i=0;i<26u;++i){variables[i]=0;array_sizes[i]=0u;string_variables[i][0]=0;
-        for(u32 j=0;j<BASIC_ARRAY_ITEMS;++j)arrays[i][j]=0;}
-    for_depth=gosub_depth=while_depth=0u;random_state=0x4B495842u;
+    for(u32 i=0;i<26u;++i){
+        variables[i]=0;array_sizes[i]=0u;string_array_sizes[i]=0u;string_variables[i][0]=0;user_functions[i]={};
+        for(u32 j=0;j<BASIC_ARRAY_ITEMS;++j)arrays[i][j]=0;
+        for(u32 j=0;j<BASIC_STRING_ARRAY_ITEMS;++j)string_arrays[i][j][0]=0;
+    }
+    for_depth=gosub_depth=while_depth=function_depth=0u;random_state=0x4B495842u;data_index=0u;
     console_write("KIX BASIC running "); console_write_line(filename);
     u32 pc = 0, steps = 0;
     while (pc < line_count && steps++ < BASIC_MAX_STEPS) {
@@ -299,6 +455,119 @@ void basic_run(const char* filename) {
             if (!input_statement(after_word(statement))) { report_error(current_line, "INPUT expects a variable and a numeric value."); return; }
         } else if (word_equal(statement, "CLS")) {
             console_clear();
+        } else if (word_equal(statement,"DATA")) {
+            // DATA constants are collected when the source file is loaded.
+        } else if (word_equal(statement,"READ")) {
+            const char* p=after_word(statement);
+            for(;;){
+                char variable=0;if(!parse_variable(&p,&variable)||data_index>=data_count){report_error(current_line,"READ has no matching DATA value.");return;}
+                const u32 slot=(u32)(variable-'A');p=skip_spaces(p);bool string_type=false,indexed=false;u32 index=0;
+                if(*p=='$'){string_type=true;++p;}
+                p=skip_spaces(p);
+                if(*p=='('){
+                    ++p;i32 parsed=0;if(!evaluate(&p,&parsed)||parsed<0){report_error(current_line,"invalid READ array index.");return;}
+                    p=skip_spaces(p);if(*p++!=')'){report_error(current_line,"invalid READ array syntax.");return;}
+                    indexed=true;index=(u32)parsed;
+                    if(string_type){if(index>=string_array_sizes[slot]){report_error(current_line,"READ string array is not dimensioned.");return;}}
+                    else if(!array_sizes[slot]||index>=array_sizes[slot]){report_error(current_line,"READ numeric array is not dimensioned.");return;}
+                }
+                const BasicData& item=data_items[data_index++];
+                if(string_type!=item.is_string){report_error(current_line,"READ variable type does not match DATA.");return;}
+                if(string_type){
+                    char* out=indexed?string_arrays[slot][index]:string_variables[slot];
+                    for(u32 j=0;j<BASIC_STRING_BYTES;++j)out[j]=item.text[j];
+                }else if(indexed)arrays[slot][index]=item.number;else variables[slot]=item.number;
+                p=skip_spaces(p);if(!*p)break;if(*p++!=','){report_error(current_line,"READ expects comma-separated variables.");return;}
+            }
+        } else if (word_equal(statement,"RESTORE")) {
+            const char* p=after_word(statement);
+            if(!*p)data_index=0u;
+            else{u32 line=0;if(!parse_target(p,&line)){report_error(current_line,"RESTORE expects a line number.");return;}
+                data_index=0u;while(data_index<data_count&&data_items[data_index].line_number<line)++data_index;}
+        } else if (word_equal(statement,"RANDOMIZE")) {
+            const char* p=after_word(statement);i32 seed=0;
+            if(!evaluate(&p,&seed)||*skip_spaces(p)){report_error(current_line,"RANDOMIZE expects an integer expression.");return;}
+            random_state=(u32)seed^0x4B495842u;
+        } else if (word_equal(statement,"ON")) {
+            const char* p=after_word(statement);i32 choice=0;
+            if(!evaluate(&p,&choice)){report_error(current_line,"ON expects a selector expression.");return;}
+            p=skip_spaces(p);bool gosub=false;
+            if(word_equal(p,"GOTO"))p=after_word(p);
+            else if(word_equal(p,"GOSUB")){gosub=true;p=after_word(p);}
+            else{report_error(current_line,"ON requires GOTO or GOSUB.");return;}
+            u32 selected=0,index=0;
+            for(;;){
+                u32 destination=0;if(!parse_target(p,&destination)){report_error(current_line,"ON target list is invalid.");return;}
+                ++index;if(choice>0&&index==(u32)choice)selected=destination;
+                while(*p>='0'&&*p<='9')++p;p=skip_spaces(p);
+                if(!*p)break;if(*p++!=','){report_error(current_line,"ON targets must be comma separated.");return;}p=skip_spaces(p);
+            }
+            if(selected){
+                target=find_line(selected);if(target>=line_count){report_error(current_line,"ON target does not exist.");return;}
+                if(gosub){if(gosub_depth>=16u){report_error(current_line,"GOSUB stack overflow.");return;}gosub_stack[gosub_depth++]=pc+1u;}
+                pc=target;continue;
+            }
+        } else if (word_equal(statement,"DEF")) {
+            const char* p=after_word(statement);char name[4]={0};u32 n=0;
+            while(upper(*p)>='A'&&upper(*p)<='Z'&&n<3u)name[n++]=upper(*p++);
+            if(n!=3u||name[0]!='F'||name[1]!='N'||name[2]<'A'||name[2]>'Z'){report_error(current_line,"DEF syntax: DEF FNA(X)=expression.");return;}
+            p=skip_spaces(p);if(*p++!='('){report_error(current_line,"DEF requires a parameter in parentheses.");return;}
+            char parameter=0;if(!parse_variable(&p,&parameter)){report_error(current_line,"DEF parameter must be A..Z.");return;}
+            p=skip_spaces(p);if(*p++!=')'){report_error(current_line,"DEF parameter list is invalid.");return;}
+            p=skip_spaces(p);if(*p++!='='){report_error(current_line,"DEF requires '=' before the expression.");return;}
+            p=skip_spaces(p);u32 length=0;while(p[length]&&length+1u<BASIC_FN_BODY)++length;
+            if(!length||p[length]){report_error(current_line,"DEF function body is empty or too long.");return;}
+            BasicFunction& fn=user_functions[(u32)(name[2]-'A')];fn.defined=true;fn.parameter=parameter;
+            for(u32 j=0;j<=length;++j)fn.body[j]=p[j];
+        } else if (word_equal(statement,"SAVE") || word_equal(statement,"LOAD") ||
+                   word_equal(statement,"SAVE$") || word_equal(statement,"LOAD$")) {
+            const bool loading=word_equal(statement,"LOAD")||word_equal(statement,"LOAD$");
+            const bool string_mode=word_equal(statement,"SAVE$")||word_equal(statement,"LOAD$");
+            const char* p=after_word(statement);char filename[13]={0};u32 fn=0;
+            if(*p++!='"'){report_error(current_line,"file statement expects a quoted 8.3 filename.");return;}
+            while(*p&&*p!='"'&&fn<12u)filename[fn++]=*p++;
+            if(*p++!='"'||!fn||fn>12u){report_error(current_line,"invalid BASIC data filename.");return;}
+            p=skip_spaces(p);if(*p++!=','){report_error(current_line,"file statement expects a variable after the filename.");return;}
+            p=skip_spaces(p);char variable=0;if(!parse_variable(&p,&variable)){report_error(current_line,"file statement expects a variable.");return;}
+            const u32 slot=(u32)(variable-'A');p=skip_spaces(p);bool indexed=false;u32 index=0;
+            if(string_mode){
+                if(*p++!='$'){report_error(current_line,"SAVE$/LOAD$ requires a string variable.");return;}
+                if(*p=='('){++p;i32 parsed=0;if(!evaluate(&p,&parsed)||parsed<0||(u32)parsed>=string_array_sizes[slot]){report_error(current_line,"invalid string array index.");return;}
+                    p=skip_spaces(p);if(*p++!=')'){report_error(current_line,"invalid string array syntax.");return;}indexed=true;index=(u32)parsed;}
+            }else if(*p=='('){
+                ++p;i32 parsed=0;if(!evaluate(&p,&parsed)||parsed<0||!array_sizes[slot]||(u32)parsed>=array_sizes[slot]){report_error(current_line,"invalid numeric array index.");return;}
+                p=skip_spaces(p);if(*p++!=')'){report_error(current_line,"invalid numeric array syntax.");return;}indexed=true;index=(u32)parsed;
+            }
+            if(*skip_spaces(p)){report_error(current_line,"unexpected text after file statement.");return;}
+            if(string_mode){
+                char* value=indexed?string_arrays[slot][index]:string_variables[slot];
+                if(loading){
+                    char buffer[BASIC_STRING_BYTES]={0};u32 length=0;
+                    if(!filesystem_read_file(filename,buffer,sizeof(buffer)-1u,&length)||length>=sizeof(buffer)){report_error(current_line,"LOAD$ could not read the file or file is too large.");return;}
+                    buffer[length]=0;for(u32 j=0;j<sizeof(buffer);++j)value[j]=buffer[j];
+                }else{
+                    u32 length=0;while(value[length])++length;
+                    if(!filesystem_write_file(filename,value,length)){report_error(current_line,"SAVE$ could not write the file.");return;}
+                }
+            }else{
+                i32 number=indexed?arrays[slot][index]:variables[slot];
+                if(loading){
+                    char buffer[24]={0};u32 length=0;
+                    if(!filesystem_read_file(filename,buffer,sizeof(buffer)-1u,&length)){report_error(current_line,"LOAD could not read the file.");return;}
+                    buffer[length]=0;const char* q=buffer;bool neg=false;if(*q=='+'||*q=='-'){neg=*q=='-';++q;}
+                    if(*q<'0'||*q>'9'){report_error(current_line,"LOAD file does not contain an integer.");return;}
+                    u32 parsed=0,limit=neg?2147483648u:2147483647u;
+                    while(*q>='0'&&*q<='9'){u32 d=(u32)(*q++-'0');if(parsed>(limit-d)/10u){report_error(current_line,"LOAD integer is out of range.");return;}parsed=parsed*10u+d;}
+                    if(*skip_spaces(q)){report_error(current_line,"LOAD file contains extra data.");return;}
+                    number=neg?(parsed==2147483648u?(-2147483647-1):-(i32)parsed):(i32)parsed;
+                    if(indexed)arrays[slot][index]=number;else variables[slot]=number;
+                }else{
+                    char buffer[16];u32 count=0;bool neg=number<0;u32 magnitude=neg?(u32)(-(number+1))+1u:(u32)number;
+                    char digits[12];u32 dn=0;do{digits[dn++]=(char)('0'+magnitude%10u);magnitude/=10u;}while(magnitude&&dn<sizeof(digits));
+                    if(neg)buffer[count++]='-';while(dn)buffer[count++]=digits[--dn];
+                    if(!filesystem_write_file(filename,buffer,count)){report_error(current_line,"SAVE could not write the file.");return;}
+                }
+            }
         } else if (word_equal(statement, "END") || word_equal(statement, "STOP")) {
             break;
         } else if (word_equal(statement, "GOTO")) {
@@ -315,32 +584,48 @@ void basic_run(const char* filename) {
             if (!gosub_depth) { report_error(current_line, "RETURN without GOSUB."); return; }
             pc = gosub_stack[--gosub_depth]; continue;
         } else if (word_equal(statement, "IF")) {
-            const char* p = after_word(statement); i32 left = 0, right = 0;
-            if (!evaluate(&p, &left)) { report_error(current_line, "invalid IF expression."); return; }
-            p = skip_spaces(p); char comparison[3] = {0,0,0};
-            if (*p == '=' || *p == '<' || *p == '>' || *p == '!') {
-                comparison[0] = *p++;
-                if (*p == '=' || (comparison[0] == '<' && *p == '>')) comparison[1] = *p++;
-            } else { report_error(current_line, "IF requires =, <>, !=, <, <=, > or >=."); return; }
-            if (!evaluate(&p, &right)) { report_error(current_line, "invalid IF right-hand expression."); return; }
-            p = skip_spaces(p); if (!word_equal(p, "THEN")) { report_error(current_line, "IF requires THEN line-number."); return; }
-            if (*comparison == '=' ? left == right :
-                comparison[0] == '!' ? left != right :
-                comparison[0] == '<' ? (comparison[1] == '=' ? left <= right : comparison[1] == '>' ? left != right : left < right) :
-                (comparison[1] == '=' ? left >= right : left > right)) {
-                if (!parse_target(after_word(p), &target) || (pc = find_line(target)) >= line_count) {
-                    report_error(current_line, "THEN target does not exist."); return;
-                }
-                continue;
+            const char* p=after_word(statement);char op[3]={0,0,0};bool string_mode=false,condition=false;
+            const char* probe=skip_spaces(p);string_mode=(*probe=='"'||(upper(*probe)>='A'&&upper(*probe)<='Z'&&probe[1]=='$'));
+            if(string_mode){
+                char left[BASIC_STRING_BYTES],right[BASIC_STRING_BYTES];
+                if(!parse_string_expression(&p,left,sizeof(left))){report_error(current_line,"invalid IF string expression.");return;}
+                p=skip_spaces(p);if(*p=='='||*p=='<'||*p=='>'||*p=='!'){op[0]=*p++;if(*p=='='||(op[0]=='<'&&*p=='>'))op[1]=*p++;}
+                else{report_error(current_line,"IF requires a comparison operator.");return;}
+                if(!parse_string_expression(&p,right,sizeof(right))){report_error(current_line,"invalid IF right-hand string.");return;}
+                u32 i=0;while(left[i]&&right[i]&&left[i]==right[i])++i;
+                const int cmp=(unsigned char)left[i]<(unsigned char)right[i]?-1:
+                              ((unsigned char)left[i]>(unsigned char)right[i]?1:0);
+                condition=op[0]=='='?cmp==0:op[0]=='!'?cmp!=0:
+                    op[0]=='<'?(op[1]=='='?cmp<=0:op[1]=='>'?cmp!=0:cmp<0):
+                    (op[1]=='='?cmp>=0:cmp>0);
+            }else{
+                i32 left=0,right=0;if(!evaluate(&p,&left)){report_error(current_line,"invalid IF expression.");return;}
+                p=skip_spaces(p);if(*p=='='||*p=='<'||*p=='>'||*p=='!'){op[0]=*p++;if(*p=='='||(op[0]=='<'&&*p=='>'))op[1]=*p++;}
+                else{report_error(current_line,"IF requires a comparison operator.");return;}
+                if(!evaluate(&p,&right)){report_error(current_line,"invalid IF right-hand expression.");return;}
+                condition=op[0]=='='?left==right:op[0]=='!'?left!=right:
+                    op[0]=='<'?(op[1]=='='?left<=right:op[1]=='>'?left!=right:left<right):
+                    (op[1]=='='?left>=right:left>right);
             }
+            p=skip_spaces(p);if(!word_equal(p,"THEN")){report_error(current_line,"IF requires THEN line-number.");return;}
+            p=after_word(p);if(!parse_target(p,&target)){report_error(current_line,"IF THEN target is invalid.");return;}
+            while(*p>='0'&&*p<='9')++p;p=skip_spaces(p);u32 alternate=0;bool has_else=false;
+            if(word_equal(p,"ELSE")){p=after_word(p);if(!parse_target(p,&alternate)){report_error(current_line,"IF ELSE target is invalid.");return;}
+                has_else=true;while(*p>='0'&&*p<='9')++p;p=skip_spaces(p);}
+            if(*p){report_error(current_line,"unexpected text after IF branch.");return;}
+            if(condition){pc=find_line(target);if(pc>=line_count){report_error(current_line,"THEN target does not exist.");return;}continue;}
+            if(has_else){pc=find_line(alternate);if(pc>=line_count){report_error(current_line,"ELSE target does not exist.");return;}continue;}
         } else if (word_equal(statement, "DIM")) {
             const char* p=after_word(statement);char variable=0;
-            if(!parse_variable(&p,&variable)){report_error(current_line,"DIM syntax: DIM A(size).");return;}
+            if(!parse_variable(&p,&variable)){report_error(current_line,"DIM syntax: DIM A(size) or DIM A$(size).");return;}
+            p=skip_spaces(p);bool string_type=false;if(*p=='$'){string_type=true;++p;}
             p=skip_spaces(p);if(*p++!='('){report_error(current_line,"DIM requires an array size.");return;}
-            i32 size=0;if(!evaluate(&p,&size)||size<1||size>(i32)BASIC_ARRAY_ITEMS){report_error(current_line,"array size must be 1..64.");return;}
+            i32 size=0;const i32 maximum=string_type?(i32)BASIC_STRING_ARRAY_ITEMS:(i32)BASIC_ARRAY_ITEMS;
+            if(!evaluate(&p,&size)||size<1||size>maximum){report_error(current_line,"array size is outside the supported range.");return;}
             p=skip_spaces(p);if(*p++!=')'||*skip_spaces(p)){report_error(current_line,"invalid DIM syntax.");return;}
-            const u32 slot=(u32)(variable-'A');array_sizes[slot]=(u32)size;
-            for(u32 j=0;j<BASIC_ARRAY_ITEMS;++j)arrays[slot][j]=0;
+            const u32 slot=(u32)(variable-'A');
+            if(string_type){string_array_sizes[slot]=(u32)size;for(u32 j=0;j<BASIC_STRING_ARRAY_ITEMS;++j)string_arrays[slot][j][0]=0;}
+            else{array_sizes[slot]=(u32)size;for(u32 j=0;j<BASIC_ARRAY_ITEMS;++j)arrays[slot][j]=0;}
         } else if (word_equal(statement, "WHILE")) {
             const char* p=after_word(statement);i32 left=0,right=0;
             if(!evaluate(&p,&left)){report_error(current_line,"invalid WHILE expression.");return;}
