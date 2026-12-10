@@ -335,7 +335,7 @@ int keyboard_translate_hid_key(u8 usage, u8 modifiers, bool caps_lock_state) {
 bool keyboard_layout_self_test() {
     const KeyboardLayout original = active_layout;
     static const char english[26] = "abcdefghijklmnopqrstuvwxyz";
-    static const char french[27] = "qbcdefghijkl,noparstuvwxyz";
+    static const char french[27] = "qbcdefghijkl,noparstuvzxyw";
     bool ok = true;
 
     pending_dead_key = 0;
