@@ -334,19 +334,47 @@ int keyboard_translate_hid_key(u8 usage, u8 modifiers, bool caps_lock_state) {
 
 bool keyboard_layout_self_test() {
     const KeyboardLayout original = active_layout;
+    static const char english[26] = "abcdefghijklmnopqrstuvwxyz";
+    static const char french[27] = "qbcdefghijkl,noparstuvwxyz";
+    bool ok = true;
+
     pending_dead_key = 0;
     deferred_unicode_key = 0;
     keyboard_set_layout(KEYBOARD_LAYOUT_EN);
-    bool ok = keyboard_translate_hid_key(0x04u,0u,false) == 'a' &&
-        keyboard_translate_hid_key(0x1Eu,0u,false) == '1' &&
-        keyboard_translate_hid_key(0x04u,0x02u,false) == 'A';
+    for (u32 i = 0; i < 26u; ++i) {
+        const int lower = keyboard_translate_hid_key((u8)(0x04u + i), 0u, false);
+        const int upper = keyboard_translate_hid_key((u8)(0x04u + i), 0x02u, false);
+        const int expected = (unsigned char)english[i];
+        const int expected_upper = expected >= 'a' && expected <= 'z'
+            ? expected - ('a' - 'A') : expected;
+        if (lower != expected || upper != expected_upper) ok = false;
+    }
+    ok = ok && keyboard_translate_hid_key(0x1Eu,0u,false) == '1' &&
+         keyboard_translate_hid_key(0x1Eu,0x02u,false) == '!' &&
+         keyboard_translate_hid_key(0x27u,0x02u,false) == ')';
+
     keyboard_set_layout(KEYBOARD_LAYOUT_FR);
-    ok = ok && keyboard_translate_hid_key(0x04u,0u,false) == 'q' &&
-        keyboard_translate_hid_key(0x14u,0u,false) == 'a' &&
-        keyboard_translate_hid_key(0x1Eu,0u,false) == '&' &&
-        keyboard_translate_hid_key(0x1Fu,0u,false) == 0x00E9 &&
-        keyboard_translate_hid_key(0x2Fu,0u,false) == 0 &&
-        keyboard_translate_hid_key(0x08u,0u,false) == 0x00EA;
+    for (u32 i = 0; i < 26u; ++i) {
+        const int lower = keyboard_translate_hid_key((u8)(0x04u + i), 0u, false);
+        const int upper = keyboard_translate_hid_key((u8)(0x04u + i), 0x02u, false);
+        const int expected = (unsigned char)french[i];
+        const int expected_upper = expected >= 'a' && expected <= 'z'
+            ? expected - ('a' - 'A') : expected;
+        if (lower != expected || upper != expected_upper) ok = false;
+    }
+    ok = ok && keyboard_translate_hid_key(0x1Eu,0u,false) == '&' &&
+         keyboard_translate_hid_key(0x1Fu,0u,false) == 0x00E9 &&
+         keyboard_translate_hid_key(0x26u,0u,false) == 0x00E8 &&
+         keyboard_translate_hid_key(0x27u,0u,false) == 0x00E0 &&
+         keyboard_translate_hid_key(0x08u,0x40u,false) == 0x20AC;
+
+    pending_dead_key = 0;
+    ok = ok && keyboard_translate_hid_key(0x2Fu,0u,false) == 0 &&
+         keyboard_translate_hid_key(0x08u,0u,false) == 0x00EA;
+    pending_dead_key = 0;
+    ok = ok && keyboard_translate_hid_key(0x2Fu,0x02u,false) == 0 &&
+         keyboard_translate_hid_key(0x08u,0u,false) == 0x00EB;
+
     keyboard_set_layout(original);
     return ok;
 }
