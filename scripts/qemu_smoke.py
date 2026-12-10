@@ -829,7 +829,7 @@ if not usb_only:
     if not wait_for("touch: failed.", 5):
         raise SystemExit("QEMU USB unplug test: FAT32 write was not rejected after removal\\n" + log_text()[-7000:])
     delete_reply = monitor_command("device_del usbdrive_dev")
-    if re.search(r"(^|\\n)\\s*(Error|Could not|Failed)", delete_reply, re.IGNORECASE):
+    if re.search(r"(^|\n)\s*(Error|Could not|Failed)", delete_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected device removal: " + delete_reply)
     disconnected = count_marker("USB hot-plug: UHCI device disconnected")
     if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", disconnected, 8):
@@ -849,7 +849,7 @@ if not usb_only:
         raise SystemExit("QEMU USB unplug test: could not unmount stale volume\\n" + log_text()[-7000:])
     connected = count_marker("USB hot-plug: UHCI device connected")
     reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive")
-    if re.search(r"(^|\\n)\\s*(Error|Could not|Failed)", reconnect_reply, re.IGNORECASE):
+    if re.search(r"(^|\n)\s*(Error|Could not|Failed)", reconnect_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
     if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
         usb_listing = monitor_command("info usb")
