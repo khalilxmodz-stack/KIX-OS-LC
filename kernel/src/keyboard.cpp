@@ -446,6 +446,41 @@ bool keyboard_layout_self_test() {
     return ok;
 }
 
+
+bool keyboard_mouse_protocol_self_test() {
+    const u8 saved_id=ps2_mouse_id;
+    const u8 saved_packet_size=ps2_mouse_packet_size;
+    const u8 saved_packet_index=ps2_mouse_packet_index;
+    const u8 saved_buttons=ps2_mouse_buttons;
+    const u8 saved_packet[4]={ps2_mouse_packet[0],ps2_mouse_packet[1],
+        ps2_mouse_packet[2],ps2_mouse_packet[3]};
+    const i32 saved_dx=ps2_mouse_pending_dx,saved_dy=ps2_mouse_pending_dy;
+    const i32 saved_wheel=ps2_mouse_pending_wheel;
+    const u32 saved_reports=ps2_mouse_reports,saved_wheel_reports=ps2_mouse_wheel_reports;
+
+    ps2_mouse_id=3u;ps2_mouse_packet_size=4u;ps2_mouse_packet_index=0u;
+    ps2_mouse_buttons=0u;ps2_mouse_pending_dx=ps2_mouse_pending_dy=ps2_mouse_pending_wheel=0;
+    ps2_mouse_reports=ps2_mouse_wheel_reports=0u;
+    const u8 wheel_packet[4]={0x09u,5u,0xFCu,2u};
+    for(u32 i=0;i<4u;++i)ps2_mouse_consume_byte(wheel_packet[i]);
+    bool ok=ps2_mouse_reports==1u&&ps2_mouse_buttons==1u&&
+        ps2_mouse_pending_dx==5&&ps2_mouse_pending_dy==4&&
+        ps2_mouse_pending_wheel==2&&ps2_mouse_wheel_reports==1u;
+
+    ps2_mouse_id=4u;ps2_mouse_packet_size=4u;ps2_mouse_packet_index=0u;
+    const u8 explorer_packet[4]={0x08u,0u,0u,0x30u};
+    for(u32 i=0;i<4u;++i)ps2_mouse_consume_byte(explorer_packet[i]);
+    ok=ok&&ps2_mouse_reports==2u&&ps2_mouse_buttons==0x18u;
+
+    ps2_mouse_id=saved_id;ps2_mouse_packet_size=saved_packet_size;
+    ps2_mouse_packet_index=saved_packet_index;ps2_mouse_buttons=saved_buttons;
+    for(u32 i=0;i<4u;++i)ps2_mouse_packet[i]=saved_packet[i];
+    ps2_mouse_pending_dx=saved_dx;ps2_mouse_pending_dy=saved_dy;
+    ps2_mouse_pending_wheel=saved_wheel;
+    ps2_mouse_reports=saved_reports;ps2_mouse_wheel_reports=saved_wheel_reports;
+    return ok;
+}
+
 bool keyboard_init() {
     ps2_aux_enabled = false;
     ps2_mouse_streaming = false;
