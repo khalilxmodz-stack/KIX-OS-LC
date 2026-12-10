@@ -589,7 +589,9 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
         draw_text(x + 38u, row_y, names[index], 0xE7F4FFu);
         draw_text(x + 208u, row_y, details[index], 0x8CB8D4u);
     }
-    draw_text(x, y + height - 24u, "Up/Down Select  Enter Launch  1-9 Quick Launch", 0x8CB8D4u);
+    if (window.status[0])
+        draw_text(x, y + height - 44u, window.status, 0xFFB7A3u);
+    draw_text(x, y + height - 24u, "Arrows Select  Enter Launch  1-9 / 0 Quick Launch", 0x8CB8D4u);
 }
 
 WindowApplication launcher_application(u32 selected) {
@@ -612,6 +614,56 @@ bool launch_launcher_app(u32 selected){
  if(selected==3u)return program_run("FILES.KX");
  if(selected==5u)return program_run("PAINT.KX");
  return window_open_app(launcher_application(selected),"");
+}
+
+int launcher_digit_value(int key) {
+    if (key >= '1' && key <= '9') return key - '0';
+    if (key == '0' || key == 0x00E0) return 0;
+    // French AZERTY number-row symbols when Shift is not held.
+    switch (key) {
+        case '&': return 1;
+        case 0x00E9: return 2;
+        case '"': return 3;
+        case '\'': return 4;
+        case '(': return 5;
+        case '-': return 6;
+        case 0x00E8: return 7;
+        case '_': return 8;
+        case 0x00E7: return 9;
+        default: return -1;
+    }
+}
+
+bool launcher_launch_key(Window& window, u32 selected) {
+    const bool started = selected == 10u
+        ? window_open_app(WINDOW_APP_GAMES, "")
+        : (selected < APP_LAUNCHER_COUNT && launch_launcher_app(selected));
+    if (!started) {
+        copy_text(window.status, sizeof(window.status),
+            "Launch failed. Check the app image and FAT32 volume.");
+        redraw_window_region(window);
+    } else {
+        window.status[0] = '\0';
+    }
+    // Always consume launcher input, including failed launches.
+    return true;
+}
+
+bool window_launcher_key_self_test() {
+    return launcher_digit_value('1') == 1 &&
+        launcher_digit_value('9') == 9 &&
+        launcher_digit_value('0') == 0 &&
+        launcher_digit_value('&') == 1 &&
+        launcher_digit_value(0x00E9) == 2 &&
+        launcher_digit_value('"') == 3 &&
+        launcher_digit_value('\'') == 4 &&
+        launcher_digit_value('(') == 5 &&
+        launcher_digit_value('-') == 6 &&
+        launcher_digit_value(0x00E8) == 7 &&
+        launcher_digit_value('_') == 8 &&
+        launcher_digit_value(0x00E7) == 9 &&
+        launcher_digit_value(0x00E0) == 0 &&
+        launcher_digit_value('x') == -1;
 }
 
 const u32 WALLPAPER_PRESET_COUNT = 12u;
@@ -1561,7 +1613,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
                 } else if (top.application == APP_LAUNCHER) {
                     const u32 content_top=top.y+41u;
                     if(mouse_y>=content_top+46u){const u32 row=(mouse_y-(content_top+46u))/32u;const u32 selected=top.offset+row;
-                     if(selected<APP_LAUNCHER_COUNT){top.selected=selected;(void)launch_launcher_app(selected);}}
+                     if(selected<APP_LAUNCHER_COUNT){top.selected=selected;(void)launcher_launch_key(top,selected);}}
                 } else if (top.application == APP_GAMES) {
                     const u32 cx=top.x+14u, cy=top.y+41u;
                     if(mouse_y>=cy+68u&&mouse_y<cy+160u){
@@ -1678,12 +1730,14 @@ bool window_handle_key(int key) {
     if (window.application == APP_LAUNCHER) {
         if (key == KEY_UP && window.selected) --window.selected;
         else if (key == KEY_DOWN && window.selected + 1u < APP_LAUNCHER_COUNT) ++window.selected;
-        else if (key >= '1' && key <= '9') {
-            return launch_launcher_app((u32)(key - '1'));
-        } else if (key == '0') {
-            return window_open_app(WINDOW_APP_GAMES, "");
-        } else if (key == '\n') {
-            return launch_launcher_app(window.selected);
+        else if (key == '\n' || key == '\r')
+            return launcher_launch_key(window, window.selected);
+        else {
+            const int digit = launcher_digit_value(key);
+            if (digit >= 1 && digit <= 9)
+                return launcher_launch_key(window, (u32)(digit - 1));
+            if (digit == 0)
+                return launcher_launch_key(window, 10u);
         }
         if (window.selected < window.offset) window.offset = window.selected;
         const u32 visible = window.height > 150u ? (window.height - 145u) / 32u : 1u;
