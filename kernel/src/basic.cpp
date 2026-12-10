@@ -237,7 +237,7 @@ bool load_program(const char* filename, u32* count) {
     if (!filesystem_ready()) { console_write_line("BASIC: mount a FAT32 volume first."); return false; }
     if (!filename || !*filename) { console_write_line("Usage: basic FILE.BAS"); return false; }
     if (!filesystem_read_file(filename, source, BASIC_MAX_SOURCE, &length) || length >= BASIC_MAX_SOURCE) {
-        console_write_line("BASIC: file not found, read error, or source exceeds 16 KiB."); return false;
+        console_write_line("BASIC: file not found, read error, or source exceeds 32 KiB."); return false;
     }
     source[length] = 0;
     for (u32 i = 0; i < BASIC_MAX_LINES; ++i) lines[i] = {};
@@ -246,7 +246,7 @@ bool load_program(const char* filename, u32* count) {
     while (pos < length) {
         char raw[BASIC_LINE_BYTES]; u32 n = 0;
         while (pos < length && source[pos] != '\n') {
-            if (n + 1u >= sizeof(raw)) { console_write_line("BASIC: source line exceeds 111 characters."); return false; }
+            if (n + 1u >= sizeof(raw)) { console_write_line("BASIC: source line exceeds 159 characters."); return false; }
             raw[n++] = source[pos++];
         }
         if (pos < length && source[pos] == '\n') ++pos;
@@ -263,7 +263,7 @@ bool load_program(const char* filename, u32* count) {
         if (!has_number || !number || *skip_spaces(p) == 0) {
             console_write_line("BASIC: every statement needs a line number and command."); return false;
         }
-        if (*count >= BASIC_MAX_LINES) { console_write_line("BASIC: maximum 128 source lines reached."); return false; }
+        if (*count >= BASIC_MAX_LINES) { console_write_line("BASIC: maximum 256 source lines reached."); return false; }
         BasicLine item = {}; item.number = number;
         p = skip_spaces(p);
         u32 j = 0; while (p[j] && j + 1u < sizeof(item.text)) { item.text[j] = p[j]; ++j; }
