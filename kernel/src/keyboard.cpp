@@ -313,15 +313,16 @@ int keyboard_translate_hid_key(u8 usage, u8 modifiers, bool caps_lock_state) {
 
     if (altgr && active_layout == KEYBOARD_LAYOUT_FR) {
         switch (usage) {
-            case 0x08: value = 0x20AC; break;
-            case 0x20: value = '#'; break;
-            case 0x21: value = '{'; break;
-            case 0x22: value = '['; break;
-            case 0x23: value = '|'; break;
-            case 0x24: value = 0x60; break;
-            case 0x25: value = '\\'; break;
-            case 0x26: value = '^'; break;
-            case 0x27: value = '@'; break;
+            case 0x08: value = 0x20AC; break; // AltGr+E: euro.
+            case 0x1F: value = '~'; break;    // AltGr+2.
+            case 0x20: value = '#'; break;    // AltGr+3.
+            case 0x21: value = '{'; break;    // AltGr+4.
+            case 0x22: value = '['; break;    // AltGr+5.
+            case 0x23: value = '|'; break;    // AltGr+6.
+            case 0x24: value = 0x60; break;   // AltGr+7.
+            case 0x25: value = '\\\\'; break; // AltGr+8.
+            case 0x26: value = '^'; break;    // AltGr+9.
+            case 0x27: value = '@'; break;    // AltGr+0.
             case 0x2D: value = ']'; break;
             case 0x2E: value = '}'; break;
             default: break;
@@ -366,7 +367,16 @@ bool keyboard_layout_self_test() {
          keyboard_translate_hid_key(0x1Fu,0u,false) == 0x00E9 &&
          keyboard_translate_hid_key(0x26u,0u,false) == 0x00E8 &&
          keyboard_translate_hid_key(0x27u,0u,false) == 0x00E0 &&
-         keyboard_translate_hid_key(0x08u,0x40u,false) == 0x20AC;
+         keyboard_translate_hid_key(0x08u,0x40u,false) == 0x20AC &&
+         keyboard_translate_hid_key(0x1Fu,0x40u,false) == '~' &&
+         keyboard_translate_hid_key(0x20u,0x40u,false) == '#' &&
+         keyboard_translate_hid_key(0x21u,0x40u,false) == '{' &&
+         keyboard_translate_hid_key(0x22u,0x40u,false) == '[' &&
+         keyboard_translate_hid_key(0x23u,0x40u,false) == '|' &&
+         keyboard_translate_hid_key(0x24u,0x40u,false) == 0x60 &&
+         keyboard_translate_hid_key(0x25u,0x40u,false) == '\\\\' &&
+         keyboard_translate_hid_key(0x26u,0x40u,false) == '^' &&
+         keyboard_translate_hid_key(0x27u,0x40u,false) == '@';
 
     pending_dead_key = 0;
     ok = ok && keyboard_translate_hid_key(0x2Fu,0u,false) == 0 &&
