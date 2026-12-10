@@ -31,50 +31,7 @@ void enqueue_key(int key) {
     key_write=next;
 }
 int translate_key(u8 usage,u8 modifiers,bool caps) {
-    const bool shift=(modifiers&0x22u)!=0;
-    const bool control=(modifiers&0x11u)!=0;
-    char value=0;
-    if(usage>=0x04u&&usage<=0x1Du) {
-        value=(char)('a'+usage-0x04u);
-        if(shift!=caps)value=(char)(value-'a'+'A');
-    } else if(usage>=0x1Eu&&usage<=0x26u) {
-        static const char digits[]="123456789";
-        static const char shifted[]="!@#$%^&*(";
-        value=shift?shifted[usage-0x1Eu]:digits[usage-0x1Eu];
-    } else if(usage==0x27u)value=shift?')':'0';
-    else {
-        switch(usage) {
-            case 0x28u:return '\n';
-            case 0x29u:return 27;
-            case 0x2Au:return '\b';
-            case 0x2Bu:return '\t';
-            case 0x2Cu:return ' ';
-            case 0x2Du:value=shift?'_':'-';break;
-            case 0x2Eu:value=shift?'+':'=';break;
-            case 0x2Fu:value=shift?'{':'[';break;
-            case 0x30u:value=shift?'}':']';break;
-            case 0x31u:value=shift?'|':'\\';break;
-            case 0x33u:value=shift?':':';';break;
-            case 0x34u:value=shift?'"':'\'';break;
-            case 0x35u:value=shift?'~':'`';break;
-            case 0x36u:value=shift?'<':',';break;
-            case 0x37u:value=shift?'>':'.';break;
-            case 0x38u:value=shift?'?':'/';break;
-            case 0x4Fu:return KEY_RIGHT;
-            case 0x50u:return KEY_LEFT;
-            case 0x51u:return KEY_DOWN;
-            case 0x52u:return KEY_UP;
-            case 0x4Au:return KEY_HOME;
-            case 0x4Du:return KEY_END;
-            case 0x4Bu:return KEY_PAGE_UP;
-            case 0x4Eu:return KEY_PAGE_DOWN;
-            case 0x4Cu:return KEY_DELETE;
-            default:return 0;
-        }
-    }
-    if(control&&value>='a'&&value<='z')return value-'a'+1;
-    if(control&&value>='A'&&value<='Z')return value-'A'+1;
-    return (int)(u8)value;
+    return keyboard_translate_hid_key(usage,modifiers,caps);
 }
 }
 int usb_hid_register(u8 controller,u8 address,u8 interface_number,u8 protocol,
