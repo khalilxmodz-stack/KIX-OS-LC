@@ -26,12 +26,16 @@ namespace {
     const u32 PS2_WAIT_LIMIT = 100000u;
     bool ps2_aux_enabled = false;
     bool ps2_mouse_streaming = false;
-    u8 ps2_mouse_packet[3] = {0, 0, 0};
+    u8 ps2_mouse_packet[4] = {0, 0, 0, 0};
     u8 ps2_mouse_packet_index = 0;
+    u8 ps2_mouse_packet_size = 3;
+    u8 ps2_mouse_id = 0;
     u8 ps2_mouse_buttons = 0;
     i32 ps2_mouse_pending_dx = 0;
     i32 ps2_mouse_pending_dy = 0;
+    i32 ps2_mouse_pending_wheel = 0;
     u32 ps2_mouse_reports = 0;
+    u32 ps2_mouse_wheel_reports = 0;
     u8 ps2_deferred_scancodes[16] = {};
     u8 ps2_deferred_read = 0;
     u8 ps2_deferred_write = 0;
@@ -111,24 +115,51 @@ namespace {
         }
         return false;
     }
+    bool ps2_send_mouse_sample_rate(u8 rate) {
+        return ps2_send_mouse_command(0xF3u) && ps2_send_mouse_command(rate);
+    }
+
+    bool ps2_read_mouse_id(u8* id) {
+        return id && ps2_send_mouse_command(0xF2u) && ps2_read_aux_byte(id);
+    }
+
+    void add_ps2_delta(i32* target, i32 delta) {
+        if (!target) return;
+        const i32 limit = 32767;
+        if (delta > 0 && *target > limit - delta) *target = limit;
+        else if (delta < 0 && *target < -limit - delta) *target = -limit;
+        else *target += delta;
+    }
+
     void ps2_mouse_consume_byte(u8 value) {
+        // PS/2 packets begin with bit 3 set. Drop stray bytes rather than
+        // allowing an out-of-sync packet to move the desktop pointer.
         if (ps2_mouse_packet_index == 0u && (value & 0x08u) == 0) return;
         ps2_mouse_packet[ps2_mouse_packet_index++] = value;
-        if (ps2_mouse_packet_index < 3u) return;
+        if (ps2_mouse_packet_index < ps2_mouse_packet_size) return;
 
         ps2_mouse_packet_index = 0;
         ++ps2_mouse_reports;
         const u8 first = ps2_mouse_packet[0];
         ps2_mouse_buttons = (u8)(first & 0x07u);
 
-        // Overflowed packets still carry button state, but their movement is invalid.
         if ((first & 0xC0u) == 0) {
-            ps2_mouse_pending_dx += (i8)ps2_mouse_packet[1];
-            // PS/2 positive Y is upward; the desktop coordinate system is downward.
-            ps2_mouse_pending_dy -= (i8)ps2_mouse_packet[2];
+            add_ps2_delta(&ps2_mouse_pending_dx, (i8)ps2_mouse_packet[1]);
+            add_ps2_delta(&ps2_mouse_pending_dy, -(i8)ps2_mouse_packet[2]);
+        }
+        if (ps2_mouse_id == 4u && ps2_mouse_packet_size >= 4u) {
+            ps2_mouse_buttons = (u8)(ps2_mouse_buttons |
+                ((ps2_mouse_packet[3] & 0x30u) >> 1));
+        }
+        if (ps2_mouse_packet_size >= 4u) {
+            i32 wheel = (i32)(ps2_mouse_packet[3] & 0x0Fu);
+            if (wheel & 0x08) wheel -= 16;
+            if (wheel) {
+                add_ps2_delta(&ps2_mouse_pending_wheel, wheel);
+                ++ps2_mouse_wheel_reports;
+            }
         }
     }
-
     void ps2_mouse_poll() {
         if (!ps2_aux_enabled) return;
         // The 8042 shares its data port between keyboard and auxiliary input.
@@ -172,7 +203,12 @@ namespace {
             case 0x2C: return 0x1D; case 0x2D: return 0x1B; case 0x2E: return 0x06;
             case 0x2F: return 0x19; case 0x30: return 0x05; case 0x31: return 0x11;
             case 0x32: return 0x10; case 0x33: return 0x36; case 0x34: return 0x37;
-            case 0x35: return 0x38; case 0x39: return 0x2C;
+            case 0x35: return 0x38; case 0x37: return 0x55; case 0x39: return 0x2C;
+            case 0x47: return 0x5F; case 0x48: return 0x60; case 0x49: return 0x61;
+            case 0x4A: return 0x56; case 0x4B: return 0x5C; case 0x4C: return 0x5D;
+            case 0x4D: return 0x5E; case 0x4E: return 0x57; case 0x4F: return 0x59;
+            case 0x50: return 0x5A; case 0x51: return 0x5B; case 0x52: return 0x62;
+            case 0x53: return 0x63;
             default: return 0;
         }
     }
@@ -298,6 +334,22 @@ int keyboard_translate_hid_key(u8 usage, u8 modifiers, bool caps_lock_state) {
             case 0x36: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '.' : ';') : (shift ? '<' : ','); break;
             case 0x37: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '/' : ':') : (shift ? '>' : '.'); break;
             case 0x38: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '?' : '!') : (shift ? '?' : '/'); break;
+            case 0x54: value = '/'; break;
+            case 0x55: value = '*'; break;
+            case 0x56: value = '-'; break;
+            case 0x57: value = '+'; break;
+            case 0x58: value = '\n'; break;
+            case 0x59: value = '1'; break;
+            case 0x5A: value = '2'; break;
+            case 0x5B: value = '3'; break;
+            case 0x5C: value = '4'; break;
+            case 0x5D: value = '5'; break;
+            case 0x5E: value = '6'; break;
+            case 0x5F: value = '7'; break;
+            case 0x60: value = '8'; break;
+            case 0x61: value = '9'; break;
+            case 0x62: value = '0'; break;
+            case 0x63: value = '.'; break;
             case 0x4A: value = KEY_HOME; break;
             case 0x4B: value = KEY_PAGE_UP; break;
             case 0x4C: value = KEY_DELETE; break;
@@ -353,6 +405,10 @@ bool keyboard_layout_self_test() {
     ok = ok && keyboard_translate_hid_key(0x1Eu,0u,false) == '1' &&
          keyboard_translate_hid_key(0x1Eu,0x02u,false) == '!' &&
          keyboard_translate_hid_key(0x27u,0x02u,false) == ')';
+    ok = ok && keyboard_translate_hid_key(0x59u,0u,false) == '1' &&
+         keyboard_translate_hid_key(0x5Du,0u,false) == '5' &&
+         keyboard_translate_hid_key(0x62u,0u,false) == '0' &&
+         keyboard_translate_hid_key(0x58u,0u,false) == '\n';
 
     keyboard_set_layout(KEYBOARD_LAYOUT_FR);
     for (u32 i = 0; i < 26u; ++i) {
@@ -394,9 +450,11 @@ bool keyboard_init() {
     ps2_aux_enabled = false;
     ps2_mouse_streaming = false;
     ps2_mouse_packet_index = 0;
+    ps2_mouse_packet_size = 3u;
+    ps2_mouse_id = 0u;
     ps2_mouse_buttons = 0;
-    ps2_mouse_pending_dx = ps2_mouse_pending_dy = 0;
-    ps2_mouse_reports = 0;
+    ps2_mouse_pending_dx = ps2_mouse_pending_dy = ps2_mouse_pending_wheel = 0;
+    ps2_mouse_reports = ps2_mouse_wheel_reports = 0;
     ps2_deferred_read = ps2_deferred_write = 0;
 
     // Drain stale controller bytes without losing keyboard scan codes.
@@ -412,7 +470,7 @@ bool keyboard_init() {
     if (!ps2_wait_input_empty()) return false;
     ps2_aux_enabled = true;
 
-    // Enable the auxiliary clock, keep IRQ12 masked because input is polled.
+    // Enable the auxiliary clock, but keep IRQ12 masked because the driver polls.
     outb(0x64u, 0x20u);
     u8 command_byte = 0;
     if (!ps2_read_controller_byte(&command_byte)) { ps2_aux_enabled = false; return false; }
@@ -423,17 +481,39 @@ bool keyboard_init() {
     outb(0x60u, command_byte);
     if (!ps2_wait_input_empty()) { ps2_aux_enabled = false; return false; }
 
-    // Reset is attempted first; devices that omit the BAT response can still
-    // be initialized by the defaults and stream-enable commands below.
+    // Reset, read the device ID, then negotiate standard wheel/explorer modes.
     if (ps2_send_mouse_command(0xFFu)) {
         u8 bat = 0, device_id = 0;
-        (void)ps2_read_aux_byte(&bat);
-        if (bat == 0xAAu) (void)ps2_read_aux_byte(&device_id);
+        if (ps2_read_aux_byte(&bat) && bat == 0xAAu) {
+            if (ps2_read_aux_byte(&device_id)) ps2_mouse_id = device_id;
+        }
     }
     if (!ps2_send_mouse_command(0xF6u)) {
         ps2_aux_enabled = false;
         return false;
     }
+
+    // IntelliMouse wheel detection: 200, 100, 80 -> ID 3.
+    if (ps2_send_mouse_sample_rate(200u) &&
+        ps2_send_mouse_sample_rate(100u) &&
+        ps2_send_mouse_sample_rate(80u)) {
+        u8 device_id = 0;
+        if (ps2_read_mouse_id(&device_id) && device_id == 3u) {
+            ps2_mouse_id = 3u;
+            ps2_mouse_packet_size = 4u;
+
+            // Explorer detection: 200, 200, 80 -> ID 4 (five buttons).
+            if (ps2_send_mouse_sample_rate(200u) &&
+                ps2_send_mouse_sample_rate(200u) &&
+                ps2_send_mouse_sample_rate(80u) &&
+                ps2_read_mouse_id(&device_id) && device_id == 4u) {
+                ps2_mouse_id = 4u;
+            }
+        }
+    }
+    if (ps2_mouse_id == 3u || ps2_mouse_id == 4u)
+        ps2_mouse_packet_size = 4u;
+
     if (!ps2_send_mouse_command(0xF4u)) {
         ps2_aux_enabled = false;
         return false;
@@ -445,12 +525,20 @@ bool keyboard_init() {
 void keyboard_mouse_stats() {
     console_write("PS/2 mouse: ");
     console_write_line(ps2_mouse_streaming ? "enabled" : "unavailable");
+    console_write("PS/2 mouse ID: ");
+    write_mouse_number(ps2_mouse_id);
+    console_write(" packet bytes: ");
+    write_mouse_number(ps2_mouse_packet_size);
+    console_write_line("");
     console_write("PS/2 mouse reports: ");
     write_mouse_number(ps2_mouse_reports);
+    console_write(" wheel reports: ");
+    write_mouse_number(ps2_mouse_wheel_reports);
     console_write_line("");
     console_write("PS/2 mouse buttons: ");
     write_mouse_number(ps2_mouse_buttons);
     console_write_line("");
+    usb_hid_mouse_stats();
 }
 
 int keyboard_poll_key() {
@@ -521,6 +609,8 @@ int keyboard_poll_key() {
     if (extended_prefix) {
         extended_prefix = false;
         switch (code) {
+            case 0x1C: return '\n'; // Numeric keypad Enter.
+            case 0x35: return '/';
             case 0x48: return KEY_UP;
             case 0x50: return KEY_DOWN;
             case 0x4B: return KEY_LEFT;
