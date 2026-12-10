@@ -156,7 +156,8 @@ static int is_keyword(const char* text, unsigned int length) {
     static const char* const words[] = {
         "PRINT", "INPUT", "LET", "IF", "THEN", "ELSE", "FOR", "TO",
         "STEP", "NEXT", "GOTO", "GOSUB", "RETURN", "END", "STOP",
-        "CLS", "REM", "DIM", "WHILE", "WEND"
+        "CLS", "REM", "DIM", "WHILE", "WEND", "DATA", "READ", "RESTORE",
+        "RANDOMIZE", "ON", "DEF", "SAVE", "LOAD"
     };
     for (unsigned int i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
         unsigned int j = 0;

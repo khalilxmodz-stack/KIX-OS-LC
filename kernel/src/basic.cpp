@@ -105,7 +105,7 @@ i32 parse_expression_atom(Expression& e){
      const u32 slot=(u32)(name[0]-'A'),index=first<0?BASIC_ARRAY_ITEMS:(u32)first;
      if(!array_sizes[slot]||index>=array_sizes[slot]){e.valid=false;return 0;}
      value=arrays[slot][index];
-    }else if(length==3u&&name[0]=='M'&&name[1]=='I'&&(name[2]=='N'||name[2]=='X')){
+    }else if(length==3u&&name[0]=='M'&&(name[1]=='I'||name[1]=='A')&&(name[2]=='N'||name[2]=='X')){
      if(*e.cursor!=','){e.valid=false;return 0;}++e.cursor;
      const i32 second=parse_expression_sum(e);skip_expression_spaces(e);
      if(!e.valid||*e.cursor!=')'){e.valid=false;return 0;}++e.cursor;

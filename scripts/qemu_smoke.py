@@ -234,7 +234,7 @@ type_command("basicstudio basictst.bas")
 if not wait_for("KIXBASIC_EDITOR_READY", 8):
     raise SystemExit("QEMU BASIC Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
 send_key("ctrl-r")
-for marker in ("BASIC FEATURE PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
+for marker in ("BASIC FEATURE PASS", "BASIC TEXT GAME FEATURE PASS", "ON GOSUB SELECTOR PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
     if not wait_for(marker, 10):
         raise SystemExit("QEMU BASIC Studio test failed at " + marker + "\\n" + log_text()[-7000:])
 send_key("esc")

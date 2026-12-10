@@ -990,6 +990,33 @@ bool process_self_test(){
    return false;
   }
  }
+ // Closing a Ring 3 GUI window must request exit without freeing the
+ // currently executing process stack. Cleanup happens after it is scheduled out.
+ const u32 close_pages=memory_free_pages(),close_resources=resource_active_count();
+ const u32 deferred_pid=process_create("window-close-deferred",image,sizeof(image),PAGE_SIZE,0u);
+ Process* deferred=find_pid(deferred_pid);
+ if(!deferred){console_write_line("PROCTEST_DETAIL: deferred close process creation failed.");return false;}
+ const ProcessHandle deferred_handle=deferred->handle;
+ deferred->state=PROCESS_RUNNING;
+ if(!process_request_terminate(deferred_handle)||!deferred->terminate_requested||
+    deferred->state!=PROCESS_RUNNING||!process_handle_is_valid(deferred_handle)){
+  console_write_line("PROCTEST_DETAIL: running-window close request was not deferred safely.");return false;
+ }
+ deferred->state=PROCESS_DEAD;
+ if(!destroy_process(*deferred)||process_handle_is_valid(deferred_handle)||
+    memory_free_pages()!=close_pages||resource_active_count()!=close_resources){
+  console_write_line("PROCTEST_DETAIL: deferred window-close cleanup leaked resources.");return false;
+ }
+ const u32 blocked_pid=process_create("window-close-blocked",image,sizeof(image),PAGE_SIZE,0u);
+ Process* blocked=find_pid(blocked_pid);
+ if(!blocked){console_write_line("PROCTEST_DETAIL: blocked close process creation failed.");return false;}
+ const ProcessHandle blocked_handle=blocked->handle;
+ blocked->state=PROCESS_BLOCKED;blocked->sleep_ticks=100u;
+ if(!process_request_terminate(blocked_handle)||process_handle_is_valid(blocked_handle)||
+    memory_free_pages()!=close_pages||resource_active_count()!=close_resources){
+  console_write_line("PROCTEST_DETAIL: blocked-window close did not release resources.");return false;
+ }
+ console_write_line("Process GUI close lifecycle self-test: PASS");
  return memory_free_pages()==baseline&&resource_active_count()==resource_baseline;
 }
 void process_timer_tick(){

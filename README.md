@@ -1,218 +1,297 @@
 # KIX OS
 
-**KIX OS** is a lightweight, open and extensible 32-bit x86 operating system written mainly in C++, with standalone C/C++ applications executing in Ring 3. The release label is stored once in `VERSION`; the build injects it into the kernel and substitutes it into the GRUB menu.
+[![KIX OS Build](https://github.com/khalilxmodz-stack/KIX-OS-LC/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/khalilxmodz-stack/KIX-OS-LC/actions/workflows/build.yml)
 
-> **Development snapshot — 10 December 2026 · KIX OS 0.32-dev.** KIX OS has successfully booted on a real physical computer (maintainer-reported hardware milestone). The project remains experimental and under active development; this milestone does not mean every device, driver or feature is fully supported. This line also adds cached KIXGL transforms and incremental triangle rasterization, optional perspective-correct textures, Ring 3 desktop viewers and games, a bottom-bar RTC clock, and an initial MZ EXE / BIOS Mode 13h DOSBox compatibility layer.
+**KIX OS** is an experimental, lightweight 32-bit x86 operating system built mainly in C++. It is designed for older BIOS-based computers and aims to provide a small, understandable, open and extensible system with a terminal-first desktop, a native application model and its own development tools.
 
-## Current highlights
+> **Development snapshot — 11 December 2026 · KIX OS 0.32-dev.** The project is actively evolving. Features listed below describe the current implementation and its limits; they are not a claim of complete hardware compatibility or production readiness.
 
-- Legacy BIOS / MBR boot using GRUB 2 and Multiboot 1.
-- 32-bit protected-mode kernel, GDT/TSS, IDT exceptions, timer interrupts and int 0x80 system calls.
-- Paging with separate user address spaces, read-only user code/API mappings, bounded user-pointer copies and process-owned memory.
-- Process handles with generation checks, Resource Objects, owner-aware cleanup and failure-injection tests.
-- FAT32 storage, ATA PIO and USB UHCI/EHCI mass-storage. PS/2 mouse and USB HID boot keyboard/mouse support remain available through UHCI/EHCI. Multiple USB mice can contribute motion/buttons; compatible extended mouse reports may provide wheel data. Keyboard layouts are selectable between English QWERTY and French AZERTY; accented French input is stored as UTF-8 in the shell, Nano and C++ Studio.
-- Blue, terminal-first desktop with draggable, resizable and minimizable windows; the Apps launcher accepts Enter, numeric shortcuts, keypad Enter/digits and EN/FR AZERTY number-row shortcuts.
-- Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
-- Bounded Ring 3 file copy/move, PC-speaker effects and multi-controller AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
-- Ring 3 Mesh Studio, KIXGL 3D Lab with cached transforms, incremental triangle rasterization, optional perspective-correct textures and backface culling, software triangle demo and KixBoy/Game Boy emulator.
-- `kixgl_world.h` ray/AABB picking, nearest-hit queries and minimum-penetration AABB collision resolution; `raylib.h` provides the KIXRaylib Lite software-rendering subset: camera control, textured KIXGL buffers, triangles, cubes, planes, low-poly spheres, AABB checks and ray-vs-box queries. It validates vertex ranges and is not the upstream raylib ABI.
-- Ring 3 C/C++ Studio (`cppstudio`), a `kix_cpp_runtime.hpp` utility layer, and a validated Ring 3 process-spawn API for launching compiled `.KX` C/C++ programs from the editor.
-- Paint Studio, Ring 3 Nano editor, Ring 3 PNG Viewer, Wallpaper Settings, HTML Viewer and Pac-Man/Tetris Games, plus Assembly Studio, KIX BASIC Studio and the KIX BASIC runtime.
-- Local account name/password support and selectable desktop wallpapers.
-- Offline-first runtime: networking sources are retained for research, but network initialization and Internet access are disabled in the current boot configuration.
+## Project goals
 
-## Mesh Studio and KIXGL
+- Keep the operating system small and responsive on older x86 computers.
+- Support a practical legacy PC target, including Pentium 4-class CPUs and systems without a dedicated GPU.
+- Keep privileged hardware and memory operations in the kernel while moving user-facing programs into isolated Ring 3 processes.
+- Provide a terminal-first workflow with a lightweight blue desktop and useful built-in tools.
+- Build a native programming language that becomes the first complete language designed for KIX OS.
+- Keep the current operating system offline-first. Networking code may remain in the repository for research, but network initialization and Internet access are disabled in the current boot configuration.
 
-The desktop can load `KIXUNI.KXF`, a compact KIX glyph-map generated from GNU Unifont 18.0.02. Boot checks that the file is present but defers its 2.3 MiB read until the first non-ASCII output or the `fonttest` command, keeping initial startup fast. The loader validates offsets, counts, sorted Unicode code points and glyph ranges before activating the atlas. UTF-8 output is decoded to Unicode Basic Multilingual Plane (Plane 0) glyphs and rendered into the existing 8×12 terminal cell. If the font file is absent or invalid, the original Basic Latin 8×8 fallback remains available. The build uses Unifont under the SIL Open Font License 1.1; see `assets/UNIFONT-OFL-1.1.txt`.
+## At a glance
 
-Mesh Studio is a standalone Ring 3 program (MODEL3D.KX), not a kernel-resident editor. It uses the shared KIXGL software renderer for filled triangle meshes, perspective projection, depth testing and lighting. It supports eight primitives (cube, pyramid, octahedron, cylinder, sphere, plane, cone and low-poly torus), per-vertex sculpting and palette painting, whole-model scaling, optional five-unit snapping, bounded undo/redo history, validated `MODEL.KXM` import/export and editable directional/point lighting. Loading parses into a temporary mesh, validates counts and indices, and replaces the active model only after the complete file is accepted.
-
-### Editor controls
-
-| Input | Action |
+| Area | Current design |
 |---|---|
-| 1–8 | Cube, pyramid, octahedron, cylinder, sphere, plane, cone or low-poly torus |
-| Arrow keys / Q / E | Orbit the model |
-| Mouse right-drag | Orbit the model; in Preview, look around |
-| Mouse left-drag | Move a selected vertex along the active axis |
-| Tab | Select the next vertex |
-| X / Y / Z, then A / D | Choose an axis and move the selected vertex |
-| C, [ / ] | Toggle vertex painting and choose a palette color; outside paint mode, [ / ] scale the whole mesh |
-| W / G / H | Wireframe, grid and axes |
-| Space | Toggle automatic rotation |
-| + / - | Zoom |
-| L | Enter or leave light-edit mode |
-| In light mode: arrows, X/Y/Z, A/D, Q/E | Move the light |
-| T | Switch between directional and point light |
-| K | Enable or disable lighting |
-| In light mode: + / - | Change light intensity |
-| In light mode: [ / ] | Change ambient light |
-| P | Enter/leave free-camera Preview |
-| In Preview: W/A/S/D, Q/E, arrows | Move and look around |
-| S / O | Save MODEL.KXM / load a validated MODEL.KXM file |
-| U / Y | Undo / redo mesh edits |
-| N | Toggle five-unit vertex snapping |
-| Esc | Exit Mesh Studio (or leave Preview first) |
+| CPU architecture | 32-bit x86 protected mode |
+| Boot | Legacy BIOS, MBR, GRUB 2 and Multiboot 1 |
+| Main implementation | C++ kernel; C/C++ Ring 3 applications; x86 Assembly |
+| User application model | Separate Ring 3 address spaces and bounded system calls |
+| Filesystem | FAT32 |
+| Storage | ATA PIO and USB UHCI/EHCI mass-storage |
+| Desktop | Terminal-first, blue window manager |
+| Graphics | CPU software rendering; no dedicated GPU required |
+| Network | Disabled in the current offline-first boot |
+| Release label | Read from the single `VERSION` file |
 
-KIXGL exposes a small OpenGL-style API for Ring 3 programs: triangle and convex polygon fan submission, depth testing, model rotation, camera positioning, zoom, directional and point lights, ambient contribution and nearest-sampled RGB24 textures (128×128 maximum). Rotation and camera trigonometry are cached until angles change; triangle edge functions advance incrementally across each scanline instead of being recomputed for every pixel. Perspective-correct texture interpolation and backface culling are optional switches, preserving a low-cost affine path on weak CPUs. Mesh Studio still caps continuous updates near 30 FPS; actual performance depends on CPU and scene complexity. It is a software renderer, not hardware OpenGL; it does not claim Vulkan support.
+## System architecture
 
-`kixgl_world.h` adds integer-only world queries: ray-vs-AABB intersection (Q10 directions), nearest hit among collider arrays, AABB overlap, translation and minimum-penetration-axis collision resolution. The `kixgl` command opens a Ring 3 test scene that exercises texturing, raycasting and collision. `raylib.h` is a deliberately small KIXRaylib Lite compatibility layer; it is not the upstream raylib library or ABI.
+### Kernel and process model
 
-## KIXGL DevGames and the KGL language
+KIX OS currently includes a 32-bit protected-mode kernel, GDT/TSS, IDT exception handling, timer interrupts and an `int 0x80` system-call boundary. Paging provides separate user address spaces, user/kernel permission separation, bounded user-pointer copying and process-owned memory.
 
-KIXGL DevGames (KIXGLDG.KX) is a Ring 3 3D game workshop built on the KIXGL software renderer. It includes a small source editor, bounded FAT32 KGL loading/saving, live 3D preview, camera controls, cubes and low-poly pyramids, depth testing and simple directional lighting. Graphics are CPU-rendered and intentionally low-detail for older computers.
+The process manager provides round-robin scheduling, process identities and generation-checked handles. Resource Objects track owned resources such as process address spaces, kernel stacks and user heap allocations. User-process faults are intended to terminate the faulty process instead of bringing down the whole operating system.
 
-Launch with `devgames` (or `kgl`). It opens `DEMO.KGL`. In the editor, arrows move the cursor, Backspace deletes, Enter inserts a line, **Ctrl+S** saves, **Ctrl+O** cycles KGL files and **Ctrl+R** runs. In preview, **E** returns to the editor, arrows look around, WASD moves, + / - changes zoom and 1–7 plays sound effects.
+The long-term architecture is clear: drivers, scheduling, memory management, filesystem primitives and validated system calls stay privileged; applications and language runtimes should execute in Ring 3. Some older or experimental services have not yet completed that migration, as noted in the limitations below.
 
-KGL v1 is line-oriented:
+### Storage and filesystems
 
-~~~text
-KGL 1
-CLEAR 12 22 38
-CAMERA 0 0 -250 0 0 180
-LIGHT 55 90 120 220
-AMBIENT 48
-SPIN 0 1 0
-CUBE 0 0 20 66 75 185 250
-PYRAMID 112 -8 28 42 245 160 72
-SOUND 1
-~~~
+- FAT32 support for reading, writing, creating, listing and removing supported files and directories.
+- ATA PIO storage.
+- USB UHCI and EHCI mass-storage support, including hub enumeration and the supported controller hand-off path.
+- Ring 3 applications receive bounded file services rather than direct disk-controller access.
+- The desktop File Manager supports file browsing, copy, move, create and delete operations within its current FAT32 limits.
 
-`CLEAR` sets RGB background, `CAMERA` sets position / yaw / pitch / zoom, `LIGHT` and `AMBIENT` set simple lighting, `SPIN` sets rotation, and `CUBE` / `PYRAMID` add low-poly objects. `SOUND 1..7` plays shared game effects; `TONE 880 5` plays a bounded tone. Source is capped at 2 KiB and scenes at 12 objects. The interpreter and editor run in Ring 3 without direct hardware access.
+### Input and hardware
 
-## Ring 3 application migration
+- PS/2 keyboard and mouse input.
+- USB HID boot keyboard and mouse support through the supported UHCI/EHCI paths.
+- Multiple USB mice can contribute pointer input; compatible extended mouse reports may provide wheel data.
+- English QWERTY and French AZERTY keyboard layouts, including supported Latin accented input.
+- PCI device inventory and a driver framework with registration, start/stop, retry/recovery and resource cleanup paths.
 
-**The architecture target is to run every user-facing application as an isolated Ring 3 process.** Kernel mode remains responsible for privileged work such as drivers, memory management, filesystem operations, the scheduler, system calls and the window-server boundary.
+### Desktop and window manager
 
-The following graphical programs run as Ring 3 KX32 applications:
+The desktop uses a terminal-first layout with a blue theme, draggable and resizable windows, minimize/maximize controls, a taskbar, selectable wallpapers and an Apps launcher. It is designed to remain usable on modest hardware.
 
-- Mesh Studio (MODEL3D.KX)
-- 3D Lab (CUBE3D.KX)
-- KIXGL triangle demo (GLTRI.KX)
-- KIXGL texture / raycast / collision lab (KIXGLAB.KX)
-- C++ Studio source editor (CPPEDIT.KX)
-- KixBoy (KIXBOY.KX)
-- Calculator (CALC.KX), File Manager (FILES.KX), Paint Studio (PAINT.KX), PNG Viewer (PNGVIEW.KX), Wallpaper Settings (WALLPAP.KX), HTML Viewer (HTMLVIEW.KX) and Games (GAMES.KX), using bounded Ring 3 filesystem, image and GUI calls.
+The window manager hosts both kernel-managed utility windows and independent Ring 3 application surfaces. Closing an independent application window must also stop its owning user process; the process teardown path is tested separately from normal application self-exit.
 
-The launcher itself remains kernel-managed, but PNG Viewer (`PNGVIEW.KX`), Wallpaper Settings (`WALLPAP.KX`), HTML Viewer (`HTMLVIEW.KX`) and Pac-Man/Tetris (`GAMES.KX`) own their windows, drawing loops and input handling in Ring 3. PNG parsing, chunk validation, CRC checking, DEFLATE decompression, row filters and RGB conversion run inside the isolated PNG Viewer process. It reads compressed bytes through bounded FAT32 `file_read`; the kernel never parses PNG chunks or attacker-controlled compressed streams. Both programs use the same Ring 3 decoder: PNG Viewer handles opened images, while Wallpaper Settings decodes its four bundled picture choices locally before calling the wallpaper syscall. The kernel accepts only a bounded RGB24 buffer; no PNG or DEFLATE parser remains in Ring 0.
+## Applications and development tools
 
-Third-party and experimental KX32 programs are loaded into their own address spaces. A program fault should terminate that process rather than execute the program in Ring 0. The kernel still owns the framebuffer and validates each GUI frame, keyboard event, mouse query and file operation at the syscall boundary.
+The repository currently contains the following main applications and tools:
 
-## Ring 3 file and audio services
-
-Ring 3 applications have bounded file copy/move and PC-speaker services. File copy/move accepts root-directory FAT32 8.3 filenames, copies files up to 64 KiB, refuses an existing destination, and removes the source only after a successful destination write. Directory traversal and direct hardware I/O are not exposed to applications. The PC-speaker service accepts only 80–4000 Hz tones for 1–300 timer ticks; the kernel stops a tone on timeout, explicit stop, process exit or user-process fault. On systems with a ready AC97 codec, Ring 3 programs can submit bounded 16-bit stereo PCM blocks (32 KiB maximum per call) to the kernel-owned DMA playback engine. AC97 initialization now scans every PCI AC97 controller until it finds a codec that becomes ready, enables variable-rate PCM when the codec advertises it, and otherwise uses the fixed 48 kHz mode. `wav` accepts PCM RIFF/WAVE, 8- or 16-bit mono/stereo and converts it to signed 16-bit stereo before playback. `audio status` reports AC97 availability and the PC-speaker fallback. Intel HD Audio controllers are identified in PCI inventory, but an HDA PCM driver is not yet implemented; the PC speaker remains the basic fallback.
-
-File Manager supports scrolling plus C (copy) and V (move). It creates a non-overwriting sibling name such as COPY001.TXT or MOVE001.TXT. It currently copies files, not whole directories. Paint adds a circle tool and adjustable brush width. Its PNG exporter streams rows directly from the canvas rather than keeping a second full raw-image buffer; flood fill marks pixels when queued, removing its separate visited map. These changes reduce Paint's static working data by roughly 42 KiB and make the 2× canvas presentation use direct framebuffer writes.
-
-Mesh Studio now sleeps while idle, redraws after input or scene changes, and caps continuous preview/rotation updates at about 30 frames per second. This avoids repainting the software-rendered scene on every idle poll.
-
-## C/C++ Studio and embedded compiler
-
-\`cppstudio\` opens the Ring 3 source editor for \`MAIN.CPP\` and \`MAIN.C\`. Ctrl+S saves, Ctrl+O switches language, Ctrl+R invokes the on-device compiler and runs the generated program, Tab inserts four spaces, and Escape closes the editor. The editor intentionally has **no autocomplete**.
-
-The FAT32 image includes \`KIXCC.KX\`, a small native x86 code generator that runs inside KIX OS in Ring 3. It reads the selected source file, generates a KX32 executable, writes \`MAIN.KX\` or \`MAINC.KX\`, and starts it as another Ring 3 process. Shell commands are \`cc FILE.C\` and \`c++ FILE.CPP\`.
-
-This is an initial C/C++ language subset, **not GCC, Clang, or a full ISO C/C++ compiler**. It recognizes an \`_start\` function containing \`api->puts("text");\`, \`puts("text");\`, \`kix::print("text");\`, \`api->putc('x');\`, \`api->sleep(number);\`, \`api->yield();\`, and optional \`return;\`. String escapes \`\\n\`, \`\\r\`, \`\\t\`, \`\\0\`, \`\\\\\` and \`\\"\` are supported. General variables, expressions, loops, classes, templates, the standard library, exceptions and RTTI are not implemented. For the wider freestanding C/C++ toolchain, use \`scripts/kixcc.sh\` in the Linux build environment.
-
-## KIX BASIC Studio and language
-
-KIX BASIC is the built-in numbered-line programming language for KIX OS. Open the Ring 3 editor from `apps` by selecting **KIX BASIC Studio**, or run `basicstudio [FILE.BAS]` from the shell. The default document is `DEMO.BAS`. Press **Ctrl+S** to save, **Ctrl+R** to save and execute the current file, and **Ctrl+Q** or **Escape** to close the editor. The editor provides line numbers, BASIC keyword/string/number coloring, cursor navigation, Home/End, Delete/Backspace and four-space Tab indentation.
-
-The kernel interpreter currently includes:
-
-- Integer variables `A` through `Z`, string variables using BASIC dollar-suffix names (for example, A-dollar), and numeric arrays declared with `DIM A(32)` (up to 64 elements).
-- `PRINT`, numeric or string `INPUT`, `LET`, `DIM`, `CLS`, `REM`, `END` and `STOP`.
-- Checked 32-bit integer arithmetic: `+`, `-`, `*`, `/`, `%`, exponentiation `^` and parentheses.
-- Built-in integer functions: `ABS`, `SGN`, `MIN`, `MAX`, `SQR` and bounded pseudo-random `RND`.
-- Flow control: `IF ... THEN line`, `FOR ... TO ... STEP ... / NEXT`, `WHILE / WEND`, `GOTO`, `GOSUB` and `RETURN`.
-
-Programs are bounded by source, line, array, loop-stack and instruction limits. KIX BASIC is a growing integer BASIC dialect, **not yet a complete general-purpose language**: floating-point arithmetic, user-defined functions, structures, pointers, file I/O statements, graphics statements, modules and a bytecode compiler are not implemented. The Ring 3 editor calls the kernel-resident interpreter through a validated `.BAS` system service. The interpreter therefore currently executes BASIC statements in Ring 0; this is a trusted, bounded feature, not an isolated user-mode runtime, and a future language milestone should move its parser/execution engine into Ring 3.
-
-The FAT32 image includes `DEMO.BAS` and `BASICTST.BAS`. The automated QEMU suite runs the feature test for arrays, loops, strings, built-ins and subroutines.
-## DOSBox Lite and Sound Player
-
-The \`dosbox\` command opens a Ring 3 8086 real-mode compatibility runner. It accepts \`.COM\` programs and small MZ \`.EXE\` files, relocates MZ images into bounded conventional memory, and models 20-bit segmented addressing, the PSP, segment overrides, far calls/returns and common string instructions. BIOS services include INT 10h teletype, mode set/query and Mode 13h pixel access, plus non-blocking INT 16h keyboard polling. DOS INT 21h includes console output/version/exit and read-only file open (3Dh), read (3Fh), close (3Eh) and seek (42h). File data is copied through bounded Ring 3 buffers and open handles are released after each program run. Unsupported instructions, malformed EXE headers, invalid file ranges and runaway execution stop safely.
-
-This remains a KIX OS compatibility subset, **not the upstream DOSBox project**. The bounded MZ loader and initial VGA Mode 13h implementation do not provide complete PC BIOS, DOS, VGA, Sound Blaster, or sound-card emulation. DOS file handles are read-only, and keyboard polling is non-blocking. \`HELLO.COM\`, \`FEATURES.COM\`, \`FILEIO.COM\` and \`DOSDEMO.EXE\` are included as smoke-test examples.
-
-## Keyboard layouts and text input
-
-The active keyboard layout starts as English QWERTY on each boot. Use `keymap fr` for French AZERTY or `keymap en` to return to English; `keymap` displays the active layout and `keymap test` runs the built-in translation and accent-composition checks. The setting currently lasts for the running session and resets on reboot.
-
-The French mapping includes the AZERTY letter positions, number-row symbols, `é`, `è`, `à`, `ç`, `ù`, AltGr symbols and common circumflex/diaeresis compositions such as `â`, `ê`, `î`, `ô`, `û`, `ä`, `ë`, `ï`, `ö` and `ü`. UTF-8 input is handled by the terminal command line, kernel Nano, Ring 3 Nano and C++ Studio. The small Ring 3 UI font approximates supported French accent marks; it is not a complete proportional Unicode font or a complete French keyboard standard.
-
-## Mouse and launcher input
-
-The `apps` launcher lists all 25 user-facing applications shipped in the FAT32 image, including Mesh Studio, 3D Lab, KIXGL tools, C++ Studio, KIX BASIC Studio, KixBoy, DOSBox Lite and audio players. Items launch by mouse click or keyboard; Up/Down, Home/End, Page Up/Down, wheel scrolling, Enter and the original EN/FR digit shortcuts are supported. A failed launch is shown in the launcher instead of silently passing the key to the shell. Run `appstest` for the built-in shortcut mapping check.
-
-PS/2 mouse initialization negotiates the standard three-byte protocol and attempts IntelliMouse wheel (ID 3) and Explorer five-button (ID 4) modes when the device supports them. USB support currently handles HID boot-protocol mice on UHCI/EHCI, keeps button state per device, combines movement from multiple connected mice, and accepts a fourth wheel byte when a device sends one. The wheel can scroll the Apps launcher, File Manager and HTML Viewer. Run `mouse stats` for device/report information and `mouse test` for parser/aggregation self-tests. Run `fattest` on a mounted writable FAT32 volume to exercise a file larger than one cluster, verify its contents, shrink it and delete it.
-
-These improvements broaden common mouse compatibility but do not mean every vendor-specific mouse is supported. Arbitrary HID report descriptors, wireless receiver special features and vendor-specific buttons remain outside the current implementation. A mouse can still fall back to standard three-byte PS/2 or three-byte USB boot reports when extended features are not negotiated or reported.
-
-## Useful terminal commands
-
-| Command | Purpose |
+| Application | Purpose |
 |---|---|
-| help, about, version | System information |
-| ls, cd, pwd, mkdir, touch, cat, rm, fattest | FAT32 files and directories; `fattest` checks multi-cluster read/write, overwrite and deletion |
-| nano FILE | Edit a text file |
-| apps | Browse and launch all 24 desktop applications with keyboard or mouse |
-| taskmgr, calc, monitor, files | Open common desktop applications |
-| paint, png FILE.PNG, asm FILE.ASM, wallpaper | Creative and desktop tools |
-| dosbox, sound, wav | Expanded DOS .COM runner, PC speaker effects and AC97 PCM WAV player |
-| devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
-| kixgl | Open the KIXGL texture, raycast and collision lab |
-| cppstudio, cpp | Open the Ring 3 C/C++ editor; Ctrl+R compiles the supported subset and runs it |
-| cc FILE.C, c++ FILE.CPP | Compile a source file with the embedded KIXCC subset |
-| mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
-| games, basic FILE.BAS, html FILE.HTML | Games, KIX BASIC and experimental runtimes |
-| basicstudio [FILE.BAS] | Open KIX BASIC Studio to edit, save and run a .BAS file |
-| run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
-| mem, uptime, service list, drivers, pci, usb list, mouse stats, fonttest | System, input and Unicode diagnostics |
-| `keymap`, `keymap en`, `keymap fr`, `keymap test` | Show/switch English and French keyboard layouts and run mapping tests |
-| `appstest` | Test Apps launcher Enter, number row, keypad and EN/FR shortcuts |
-| `mouse stats`, `mouse test` | Show PS/2/USB mouse IDs, reports and buttons; test PS/2/USB mouse packet handling |
-| proctest, restest, pmmtest, heaptest, drivertest, vmtest | Kernel, heap and isolation tests |
-| user NAME, passwd, lock, auth status | Local account settings |
-| windows, close, reboot, halt | Window and power controls |
+| Apps Launcher | Browse and start installed applications |
+| Task Manager | Inspect and manage processes |
+| System Monitor | View basic system and memory information |
+| Calculator | Simple desktop calculator |
+| File Manager | Browse and manage FAT32 files |
+| Nano Editor | Lightweight text editor |
+| Assembly Studio | Edit x86 Assembly source in the integrated editor |
+| C/C++ Studio | Edit, compile the supported native subset and run Ring 3 programs |
+| KIX BASIC Studio | Edit, save and run numbered BASIC programs |
+| Paint Studio | Lightweight drawing and PNG export |
+| PNG Viewer | Open local PNG images |
+| Wallpaper Settings | Select built-in wallpapers or supported PNG backgrounds |
+| HTML Viewer | Experimental local HTML viewer; no JavaScript execution |
+| Mesh Studio | Edit and preview low-poly 3D meshes |
+| KIXGL 3D Lab | Test the CPU-based 3D renderer and world queries |
+| KIXGL DevGames | Small 3D scene editor using the KGL scene format |
+| KixBoy | Classic Game Boy `.GB` emulator subset |
+| DOSBox Lite | Limited 8086 `.COM` and MZ `.EXE` compatibility runner |
+| WAV Player | Play supported PCM WAV files |
+| Games | Pac-Man and Tetris desktop games |
+| Sound tools | PC-speaker effects and supported AC97 PCM playback |
 
-## Build
+Applications and compatibility layers have different levels of completeness. See [Hardware support and limitations](#hardware-support-and-limitations) before relying on a feature.
 
-The `VERSION` file is the single version source: `scripts/build.sh` validates it, injects `KIX_VERSION` into kernel compilation and renders the same value into both ISO and USB GRUB menus. The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, FAT32 multi-cluster I/O and integrity, USB storage surprise-removal/reconnection and remount, UHCI/EHCI topology, USB HID hot-plug, English/French keyboard layout translation, PS/2 and USB mouse handling, Ring 3 C and C++ process launch, KIX BASIC Studio and interpreter feature tests, process isolation and fault recovery, DOSBox Lite 8086 execution including the MZ EXE path, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode rendering, PC-speaker effects, KIXGL DevGames, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
+## KIX BASIC — the first complete native KIX language
 
-On Ubuntu 24.04, install the build tools:
+KIX BASIC is being developed as the **first complete programming language built specifically for KIX OS**, with its own language runtime and editor. Its intended 1.0 scope is deliberately focused:
 
-~~~sh
+**KIX BASIC is for text-based games only. It is not a graphics language.** There will be no BASIC graphics statements, drawing API, sprite system or graphical-game framework. Games written in KIX BASIC use text output and keyboard input in the terminal. Other KIX OS tools and applications may use their separate graphics libraries; that is outside BASIC's purpose.
+
+### Current language features
+
+The current numbered-line interpreter includes:
+
+- Numeric variables `A` through `Z` and string variables such as `A$`.
+- Numeric arrays and bounded string arrays, declared with `DIM`.
+- String assignment, concatenation, display and input.
+- Checked 32-bit integer arithmetic, parentheses, exponentiation and arithmetic built-ins including `ABS`, `SGN`, `MIN`, `MAX`, `SQR` and `RND`.
+- String/numeric helpers including `LEN`, `ASC`, `VAL`, `CHR$` and `STR$`.
+- Numeric user-defined single-parameter functions using `DEF FN...`.
+- `PRINT`, numeric/string `INPUT`, `LET`, `CLS`, `REM`, `END` and `STOP`.
+- `IF ... THEN ... ELSE ...`, including string comparisons.
+- `FOR / TO / STEP / NEXT`, `WHILE / WEND`, `GOTO`, `GOSUB` and `RETURN`.
+- `DATA`, `READ`, `RESTORE`, `ON ... GOTO` and `ON ... GOSUB`.
+- `RANDOMIZE` and bounded pseudo-random values for game logic.
+- Simple numeric and string value persistence through `SAVE`, `LOAD`, `SAVE$` and `LOAD$`.
+
+Programs have bounded source size, line count, array sizes, call/loop depth and instruction count. Arithmetic overflow and invalid array access are checked.
+
+### Example
+
+```basic
+10 CLS
+20 PRINT "WELCOME TO KIX BASIC"
+30 PRINT "GUESS A NUMBER FROM 1 TO 9"
+40 LET SECRET = 7
+50 INPUT GUESS
+60 IF GUESS = SECRET THEN 100 ELSE 80
+80 PRINT "TRY AGAIN!"
+90 GOTO 50
+100 PRINT "YOU WIN!"
+110 END
+```
+
+### Open the editor and run a program
+
+- `basic FILE.BAS` — run a numbered BASIC source file.
+- `basicstudio [FILE.BAS]` — open KIX BASIC Studio. The default document is `DEMO.BAS`.
+- **Ctrl+S** — save the current source.
+- **Ctrl+R** — save and run the current source.
+- **Ctrl+Q** or **Escape** — close the editor.
+
+Example programs are included in `examples/DEMO.BAS`, `examples/GUESS.BAS` and `examples/BASICTST.BAS`.
+
+### BASIC development status
+
+The language is expanding toward a stable 1.0 specification. The current interpreter is still a bounded, kernel-resident implementation invoked through a validated service; moving parsing and execution fully into Ring 3 remains an important isolation milestone. The current language is not yet declared complete: floating-point types, structures, pointer support, a module/include system, a bytecode compiler and a fully isolated Ring 3 runtime are not implemented. These are separate language/runtime milestones, not a reason to add graphics to BASIC.
+
+## C, C++ and Assembly
+
+### C/C++ Studio
+
+`cppstudio` opens the Ring 3 C/C++ source editor. It supports saving and running the compiler's current embedded subset. The on-device compiler is a small native x86 code generator, not GCC or Clang and not a complete ISO C or C++ implementation. It currently recognizes a deliberately limited set of entry-point and KIX API operations. The wider freestanding toolchain can be used from the Linux build environment through `scripts/kixcc.sh`.
+
+### Assembly Studio
+
+`asm [FILE.ASM]` opens the Assembly Studio editor for GNU assembler Intel-syntax source. The source editor is shared with Nano but keeps the selected editing mode. The host build helper is `scripts/kixasm.sh`.
+
+## Graphics and game development (outside BASIC)
+
+KIX OS includes a separate CPU-based software renderer for applications that need graphics:
+
+- KIXGL provides triangle submission, depth testing, transforms, camera controls, simple lighting and bounded RGB24 textures.
+- Mesh Studio edits low-poly models and previews them with the software renderer.
+- `kixgl_world.h` provides integer ray/AABB queries, nearest-hit selection and basic AABB collision resolution.
+- `raylib.h` is a small KIXRaylib Lite compatibility subset; it is not the upstream raylib library or ABI.
+- KIXGL DevGames uses the line-oriented KGL scene format for small 3D experiments.
+
+These tools are separate from KIX BASIC. BASIC remains a text-only game language by design.
+
+## Audio
+
+- PC-speaker tones and bounded sound effects.
+- AC97 DMA PCM playback when a supported controller and codec become ready.
+- WAV Player supports PCM RIFF/WAVE input, 8- or 16-bit mono/stereo conversion to signed 16-bit stereo.
+- Intel HD Audio controllers can be identified in PCI inventory, but an HDA PCM driver is not currently implemented.
+
+## DOSBox Lite and retro compatibility
+
+The `dosbox` command starts a Ring 3 8086 compatibility subset. It supports bounded `.COM` and MZ `.EXE` loading, selected real-mode CPU instructions, a limited set of DOS/BIOS interrupts, basic text output and an initial VGA Mode 13h framebuffer path. This is a KIX OS compatibility implementation, not the upstream DOSBox project, and does not provide complete PC BIOS, DOS, VGA, Sound Blaster or sound-card emulation.
+
+KixBoy targets classic Game Boy `.GB` ROMs with ROM-only/MBC1 support. Game Boy Advance `.GBA`, Game Boy Color and unsupported cartridge mappers are outside its current scope.
+
+## Useful shell commands
+
+| Command | Action |
+|---|---|
+| `help` | Display the available shell commands |
+| `apps` | Open the Apps launcher |
+| `windows` / `close` | List open windows / close the focused or topmost window |
+| `basic FILE.BAS` / `basicstudio` | Run BASIC / open BASIC Studio |
+| `cppstudio` | Open C/C++ Studio |
+| `asm FILE.ASM` | Open Assembly Studio |
+| `nano FILE.TXT` | Open Nano |
+| `taskmgr` / `monitor` | Open Task Manager / System Monitor |
+| `files` / `paint` / `calc` | Open File Manager / Paint / Calculator |
+| `mesh` / `kixgl` / `devgames` | Open 3D tools |
+| `gameboy` / `gb` | Open the Game Boy emulator flow |
+| `dosbox` | Open DOSBox Lite |
+| `audio status` / `wav FILE.WAV` | Inspect audio / play a WAV file |
+| `keymap en` / `keymap fr` | Select English / French keyboard layout |
+| `pci` / `drivers` | Inspect PCI devices / registered drivers |
+| `drivertest` / `proctest` | Run driver/process lifecycle tests |
+| `memory` / `uptime` | Display memory / system uptime |
+| `reboot` / `halt` | Restart or halt the machine |
+
+Some commands and applications depend on a mounted FAT32 volume and a supported framebuffer.
+
+## Building KIX OS
+
+The repository includes an automated GitHub Actions build for 32-bit BIOS images. The workflow builds the kernel, ISO and FAT32 USB image, then runs QEMU tests for boot, storage, USB controller paths, USB HID, process isolation and lifecycle, Ring 3 applications, editors, BASIC, audio, graphics and compatibility tools.
+
+### Build on Ubuntu 24.04
+
+Install the build dependencies:
+
+```sh
 sudo apt-get update
 sudo apt-get install -y build-essential grub-pc-bin grub-common xorriso \
   dosfstools mtools parted qemu-system-x86 ccache
+```
+
+Build:
+
+```sh
 sudo env BUILD_JOBS=2 scripts/build.sh
-~~~
+```
 
-The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 programs and `KIXUNI.KXF`. It fetches the official GNU Unifont 18.0.02 Plane 0 HEX source and converts it into KIX glyph-map format. BUILD_JOBS accepts values from 1 to 4.
+The main outputs are:
 
-## Hardware target and limitations
+- `build/kix-os.iso` — bootable ISO image.
+- `build/kix-os-usb.img` — bootable FAT32 USB disk image.
+- `build/*.KX` — packed Ring 3 applications.
+- `build/*.KO` — built kernel modules, when included.
+- `build/KIXUNI.KXF` — optional Unicode glyph map generated from GNU Unifont 18.0.02.
 
-- 32-bit Intel-compatible x86 CPU; Pentium 4 is a target.
-- Legacy BIOS, MBR and GRUB 2; UEFI boot is not currently provided.
-- A practical target of 1–2 GiB RAM; no dedicated GPU is required.
+The `VERSION` file is the single release-label source. The build injects it into the kernel and GRUB menu entries. `BUILD_JOBS` accepts values from 1 to 4.
+
+## Hardware support and limitations
+
+### Intended target
+
+- 32-bit Intel-compatible x86 systems; Pentium 4 is a design target.
+- Legacy BIOS and MBR boot.
+- A practical target of approximately 1–2 GiB RAM.
 - FAT32 on supported ATA or USB mass-storage hardware.
-- Real-hardware boot is reported by the maintainer; hardware coverage is still limited and must be validated model by model.
-- USB HID boot keyboards/mice and mass storage are supported through UHCI (USB 1.x) and EHCI (USB 2.0). xHCI/USB 3.0 is intentionally outside the KIX OS hardware-support scope; no xHCI driver is included. Arbitrary vendor-defined HID report descriptors are not implemented.
-- PS/2 mouse wheel/five-button support depends on the device accepting the IntelliMouse/Explorer sample-rate negotiation. Standard PS/2 three-byte packets remain the fallback.
-- Graphics are CPU-rendered and intentionally bounded to keep the kernel and user API small.
-- KIXGL supports triangle meshes, a depth buffer, directional/point lighting and nearest-sampled RGB24 textures (128×128 maximum per texture). Ray/AABB queries and basic AABB collision resolution are available to Ring 3 code. The renderer remains CPU software rendering: programmable shaders, hardware acceleration, Vulkan and complete OpenGL compatibility are not provided.
-- KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
-- HTML Viewer is experimental and does not execute JavaScript.
-- Unicode rendering currently covers Plane 0; supplementary planes, Arabic shaping, bidirectional layout, combining-mark composition and general-purpose Unicode keyboard entry are not implemented. Keyboard input currently provides the EN/FR layouts and their supported Latin accented characters. Unifont itself provides code-point glyphs rather than complex-script shaping.
-- DOSBox Lite is an 8086 `.COM` and bounded MZ `.EXE` compatibility subset, not the upstream DOSBox emulator. It supports 20-bit real-mode addressing, selected DOS/BIOS interrupts including read-only file handles and non-blocking keyboard polling, an initial VGA Mode 13h framebuffer and an instruction limit. It does not provide complete PC BIOS, DOS, VGA or sound-card compatibility.
-- Networking is disabled in the current offline-first build.
+- No dedicated GPU required; the current renderer is software-based.
 
-## Project direction
+### Known limitations
 
-KIX OS is designed for older and low-resource computers: small core, fast startup, terminal-first workflow, open internals and extensible tools. User applications should move into Ring 3 with explicit, bounded system services; privileged hardware and core services stay in Ring 0. New features should preserve the offline-first and lightweight goals.
+- **UEFI:** UEFI boot is not currently provided; use Legacy BIOS/CSM.
+- **USB 3.x:** UHCI and EHCI support is implemented; no xHCI/USB 3.0 driver is included.
+- **HID:** USB boot keyboard/mouse reports are supported; arbitrary vendor-defined HID report descriptors are not implemented.
+- **Audio:** AC97 PCM depends on hardware compatibility; Intel HDA PCM is not yet implemented. PC speaker is the fallback.
+- **Graphics:** KIXGL is CPU software rendering, not hardware OpenGL. Programmable shaders, hardware acceleration and Vulkan are not provided.
+- **Unicode:** Rendering covers the Basic Multilingual Plane fallback path; Arabic shaping, bidirectional layout, supplementary planes and general complex-script input are not implemented.
+- **HTML:** HTML Viewer is experimental and does not execute JavaScript.
+- **DOS:** DOSBox Lite is a limited compatibility subset, not a complete DOS/PC emulator.
+- **Game Boy:** Current support focuses on classic `.GB` ROMs and ROM-only/MBC1 cartridges.
+- **Networking:** Network initialization and Internet access are disabled in the current offline-first boot.
+- **BASIC:** The runtime is still kernel-resident and integer-focused; floating point, structures, pointers, modules and bytecode compilation are not implemented. Graphics are intentionally excluded from the BASIC language specification.
+- **Hardware coverage:** A physical-computer boot has been reported by the maintainer, but devices and controllers must still be validated model by model. A successful QEMU run does not guarantee compatibility with every real machine.
+
+## Project roadmap
+
+1. Stabilize the shared window/application lifecycle and process cleanup.
+2. Expand KIX BASIC toward a documented, tested 1.0 language specification for text-based games.
+3. Move the BASIC parser and runtime into a bounded Ring 3 process.
+4. Continue process isolation, fault recovery, driver lifecycle and FAT32 reliability work.
+5. Improve supported device compatibility without sacrificing the low-resource target.
+6. Keep the build/test loop reproducible through GitHub Actions and QEMU.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `.github/workflows/` | Automated build and QEMU validation |
+| `boot/` | Multiboot assembly entry and GRUB configuration |
+| `drivers/` | ATA, USB, audio and experimental network drivers |
+| `filesystem/` | FAT32 implementation |
+| `kernel/include/`, `kernel/src/` | Kernel interfaces and implementation |
+| `editor/` | Shared Nano/Assembly editor implementation |
+| `programs/` | Ring 3 applications, C/C++ Studio and BASIC Studio |
+| `examples/` | BASIC, KGL, HTML and C/C++ sample programs |
+| `include/` | Public Ring 3 APIs and graphics/audio interfaces |
+| `scripts/` | Build, packaging, compiler and test helpers |
+| `assets/` | Wallpapers, test assets and font licence |
+
+## Contributing and project direction
+
+KIX OS is an experimental learning and systems-development project. Changes should preserve the lightweight BIOS/x86 target, use bounded interfaces, avoid unnecessary Ring 0 complexity, include failure-path cleanup and add regression tests for new behavior. New user-facing features should run in Ring 3 whenever the required system services exist.
+
+The operating system is evolving. Please use the current source and CI results as the definitive implementation reference; this README documents the intended architecture and the currently implemented scope, including known gaps.
+
+---
 
 **Made by khalilxmodz™**
-
-<!-- CI rebuild trigger: KIXGL DevGames + KGL + shared audio + DOS compatibility. -->
-
