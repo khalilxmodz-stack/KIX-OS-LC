@@ -33,14 +33,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('**/*.c', '**/*.cpp', '**/*.h', '**/*.hpp', '**/*.S', 'scripts/*.sh', 'scripts/*.py', 'assets/*', 'linker.ld', 'boot/grub/grub.cfg') }}
+          key: ${{ runner.os }}-kix-ccache-${{ hashFiles('**/*.c', '**/*.cpp', '**/*.h', '**/*.hpp', '**/*.S', 'linker.ld') }}
           restore-keys: |
             ${{ runner.os }}-kix-ccache-
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get install -y --no-install-recommends \
             build-essential \
             grub-pc-bin \
             grub-common \
