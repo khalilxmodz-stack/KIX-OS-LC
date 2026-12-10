@@ -810,7 +810,7 @@ if not usb_only:
     connected = count_marker("USB hot-plug: UHCI device connected")
     # Reattach with the same bus-selection behavior used by the initial QEMU
     # command line. Let QEMU choose a free root port after the hot-unplug.
-    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,drive=usbdrive")
+    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive")
     if "Error" in reconnect_reply:
         raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
     if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
