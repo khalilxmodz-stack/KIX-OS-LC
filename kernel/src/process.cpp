@@ -611,7 +611,7 @@ TrapFrame* process_syscall(TrapFrame* frame){
    const u32 output=frame->ebx,capacity=frame->ecx,count_address=frame->edx;
    if(capacity>64u||!count_address||!paging_user_range(&p.space,count_address,sizeof(u32))||
       (capacity&&(!output||!paging_user_range(&p.space,output,capacity*24u)))){frame->eax=0xFFFFFFFFu;return frame;}
-   FilesystemEntry entries[32]={};u32 count=filesystem_ready()?filesystem_list_entries(entries,capacity):0u;
+   FilesystemEntry entries[64]={};u32 count=filesystem_ready()?filesystem_list_entries(entries,capacity):0u;
    for(u32 i=0;i<count;++i){
     u8 item[24]={};for(u32 n=0;n<13u;++n)item[n]=(u8)entries[i].name[n];
     item[16]=(u8)entries[i].size;item[17]=(u8)(entries[i].size>>8);item[18]=(u8)(entries[i].size>>16);item[19]=(u8)(entries[i].size>>24);item[20]=entries[i].is_directory?1u:0u;
