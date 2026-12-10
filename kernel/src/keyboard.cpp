@@ -365,7 +365,8 @@ bool keyboard_layout_self_test() {
     }
     ok = ok && keyboard_translate_hid_key(0x1Eu,0u,false) == '&' &&
          keyboard_translate_hid_key(0x1Fu,0u,false) == 0x00E9 &&
-         keyboard_translate_hid_key(0x26u,0u,false) == 0x00E8 &&
+         keyboard_translate_hid_key(0x24u,0u,false) == 0x00E8 &&
+         keyboard_translate_hid_key(0x26u,0u,false) == 0x00E7 &&
          keyboard_translate_hid_key(0x27u,0u,false) == 0x00E0 &&
          keyboard_translate_hid_key(0x08u,0x40u,false) == 0x20AC &&
          keyboard_translate_hid_key(0x1Fu,0x40u,false) == '~' &&
