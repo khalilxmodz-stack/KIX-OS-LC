@@ -81,7 +81,9 @@ static int read_requested(const KixProgramAPI* api){
  unsigned char name[20]={0};unsigned int bytes=0;
  if(api->file_read("PNGNAME.TXT",name,sizeof(name)-1u,&bytes)==0&&bytes&&bytes<13u){
   while(bytes&&(name[bytes-1u]=='\n'||name[bytes-1u]=='\r'||name[bytes-1u]==0))--bytes;
-  if(!bytes)return 0;name[bytes]=0;return decode(api,(const char*)name);
+  if(!bytes)return 0;
+  name[bytes]=0;
+  return decode(api,(const char*)name);
  }
  refresh(api);
  if(entry_count){copy_name(selected_name,entries[0].name);return decode(api,selected_name);}
