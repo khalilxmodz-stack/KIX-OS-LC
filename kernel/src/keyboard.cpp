@@ -7,7 +7,11 @@ namespace {
     bool shift_pressed = false;
     bool caps_lock = false;
     bool control_pressed = false;
+    bool altgr_pressed = false;
     bool extended_prefix = false;
+    KeyboardLayout active_layout = KEYBOARD_LAYOUT_EN;
+    u32 pending_dead_key = 0;
+    int deferred_unicode_key = 0;
 
     inline u8 inb(u16 port) {
         u8 value;
@@ -114,46 +118,201 @@ namespace {
         while (count) console_put_char(digits[--count]);
     }
 
-    int translate_scancode(u8 code) {
-        static const char normal[128] = {
-            0, 27,
-            '1','2','3','4','5','6','7','8','9','0','-','=',
-            '\b','\t',
-            'q','w','e','r','t','y','u','i','o','p','[',']','\n',0,
-            'a','s','d','f','g','h','j','k','l',';','\'','`',0,'\\',
-            'z','x','c','v','b','n','m',',','.','/',0,'*',0,' '
-        };
-
-        static const char shifted[128] = {
-            0, 27,
-            '!','@','#','$','%','^','&','*','(',')','_','+',
-            '\b','\t',
-            'Q','W','E','R','T','Y','U','I','O','P','{','}','\n',0,
-            'A','S','D','F','G','H','J','K','L',':','"','~',0,'|',
-            'Z','X','C','V','B','N','M','<','>','?',0,'*',0,' '
-        };
-
-        if (code >= 128u) {
-            return 0;
+    u8 ps2_scancode_to_hid(u8 code) {
+        if (code >= 0x02u && code <= 0x0Bu) return (u8)(0x1Eu + code - 0x02u);
+        switch (code) {
+            case 0x01: return 0x29; case 0x0C: return 0x2D; case 0x0D: return 0x2E;
+            case 0x0E: return 0x2A; case 0x0F: return 0x2B;
+            case 0x10: return 0x14; case 0x11: return 0x1A; case 0x12: return 0x08;
+            case 0x13: return 0x15; case 0x14: return 0x17; case 0x15: return 0x1C;
+            case 0x16: return 0x18; case 0x17: return 0x0C; case 0x18: return 0x12;
+            case 0x19: return 0x13; case 0x1A: return 0x2F; case 0x1B: return 0x30;
+            case 0x1C: return 0x28;
+            case 0x1E: return 0x04; case 0x1F: return 0x16; case 0x20: return 0x07;
+            case 0x21: return 0x09; case 0x22: return 0x0A; case 0x23: return 0x0B;
+            case 0x24: return 0x0D; case 0x25: return 0x0E; case 0x26: return 0x0F;
+            case 0x27: return 0x33; case 0x28: return 0x34; case 0x29: return 0x35;
+            case 0x2B: return 0x31;
+            case 0x2C: return 0x1D; case 0x2D: return 0x1B; case 0x2E: return 0x06;
+            case 0x2F: return 0x19; case 0x30: return 0x05; case 0x31: return 0x11;
+            case 0x32: return 0x10; case 0x33: return 0x36; case 0x34: return 0x37;
+            case 0x35: return 0x38; case 0x39: return 0x2C;
+            default: return 0;
         }
-
-        char value = normal[code];
-        if (value >= 'a' && value <= 'z') {
-            if (shift_pressed != caps_lock) {
-                value = (char)(value - 'a' + 'A');
-            }
-        } else if (shift_pressed) {
-            value = shifted[code];
-        }
-
-        if (control_pressed && value >= 'a' && value <= 'z') {
-            return value - 'a' + 1;
-        }
-        if (control_pressed && value >= 'A' && value <= 'Z') {
-            return value - 'A' + 1;
-        }
-        return (int)(u8)value;
     }
+
+    int uppercase_codepoint(int value) {
+        if (value >= 'a' && value <= 'z') return value - ('a' - 'A');
+        switch (value) {
+            case 0x00E0: return 0x00C0; case 0x00E2: return 0x00C2;
+            case 0x00E4: return 0x00C4; case 0x00E7: return 0x00C7;
+            case 0x00E8: return 0x00C8; case 0x00E9: return 0x00C9;
+            case 0x00EA: return 0x00CA; case 0x00EB: return 0x00CB;
+            case 0x00EE: return 0x00CE; case 0x00EF: return 0x00CF;
+            case 0x00F4: return 0x00D4; case 0x00F6: return 0x00D6;
+            case 0x00F9: return 0x00D9; case 0x00FB: return 0x00DB;
+            case 0x00FC: return 0x00DC; case 0x00FF: return 0x0178;
+            default: return value;
+        }
+    }
+
+    int compose_dead_key(u32 dead, int value) {
+        if (dead == '^') {
+            switch (value) {
+                case 'a': return 0x00E2; case 'A': return 0x00C2;
+                case 'e': return 0x00EA; case 'E': return 0x00CA;
+                case 'i': return 0x00EE; case 'I': return 0x00CE;
+                case 'o': return 0x00F4; case 'O': return 0x00D4;
+                case 'u': return 0x00FB; case 'U': return 0x00DB;
+            }
+        }
+        if (dead == 0x00A8u) {
+            switch (value) {
+                case 'a': return 0x00E4; case 'A': return 0x00C4;
+                case 'e': return 0x00EB; case 'E': return 0x00CB;
+                case 'i': return 0x00EF; case 'I': return 0x00CF;
+                case 'o': return 0x00F6; case 'O': return 0x00D6;
+                case 'u': return 0x00FC; case 'U': return 0x00DC;
+                case 'y': return 0x00FF; case 'Y': return 0x0178;
+            }
+        }
+        return 0;
+    }
+
+    int apply_dead_key(int value) {
+        if (value <= 0 || value >= KEY_UP) return value;
+        if (!pending_dead_key) return value;
+        const u32 dead = pending_dead_key;
+        pending_dead_key = 0;
+        const int composed = compose_dead_key(dead, value);
+        if (composed) return composed;
+        deferred_unicode_key = value;
+        return (int)dead;
+    }
+
+    int translate_scancode(u8 code) {
+        const u8 usage = ps2_scancode_to_hid(code);
+        if (!usage) return 0;
+        const u8 modifiers = (u8)((shift_pressed ? 0x02u : 0u) |
+            (control_pressed ? 0x01u : 0u) | (altgr_pressed ? 0x40u : 0u));
+        return keyboard_translate_hid_key(usage, modifiers, caps_lock);
+    }
+}
+
+
+void keyboard_set_layout(KeyboardLayout layout) {
+    active_layout = layout == KEYBOARD_LAYOUT_FR ? KEYBOARD_LAYOUT_FR : KEYBOARD_LAYOUT_EN;
+    pending_dead_key = 0;
+    deferred_unicode_key = 0;
+}
+
+KeyboardLayout keyboard_get_layout() {
+    return active_layout;
+}
+
+int keyboard_translate_hid_key(u8 usage, u8 modifiers, bool caps_lock_state) {
+    const bool shift = (modifiers & 0x22u) != 0;
+    const bool control = (modifiers & 0x11u) != 0;
+    const bool altgr = (modifiers & 0x40u) != 0;
+    int value = 0;
+
+    if (usage >= 0x04u && usage <= 0x1Du) {
+        if (active_layout == KEYBOARD_LAYOUT_FR) {
+            static const char fr[26] = {
+                'q','b','c','d','e','f','g','h','i','j','k','l',',',
+                'n','o','p','a','r','s','t','u','v','z','x','y','w'
+            };
+            value = fr[usage - 0x04u];
+        } else {
+            static const char en[26] = "abcdefghijklmnopqrstuvwxyz";
+            value = en[usage - 0x04u];
+        }
+        if (shift != caps_lock_state && value >= 'a' && value <= 'z')
+            value = uppercase_codepoint(value);
+    } else if (usage >= 0x1Eu && usage <= 0x27u) {
+        static const char en_digits[] = "1234567890";
+        static const int fr_base[] = {'&',0x00E9,'"','\'','(','-',0x00E8,'_',0x00E7,0x00E0};
+        static const char fr_shift[] = "1234567890";
+        const u32 index = usage - 0x1Eu;
+        if (active_layout == KEYBOARD_LAYOUT_FR)
+            value = shift ? fr_shift[index] : fr_base[index];
+        else
+            value = shift ? (index == 9u ? ')' : "!@#$%^&*("[index]) : en_digits[index];
+    } else {
+        switch (usage) {
+            case 0x28: value = '\n'; break;
+            case 0x29: value = 27; break;
+            case 0x2A: value = '\b'; break;
+            case 0x2B: value = '\t'; break;
+            case 0x2C: value = ' '; break;
+            case 0x2D: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? 0x00B0 : ')') : (shift ? '_' : '-'); break;
+            case 0x2E: value = shift ? '+' : '='; break;
+            case 0x2F:
+                if (active_layout == KEYBOARD_LAYOUT_FR && !altgr) {
+                    pending_dead_key = shift ? 0x00A8u : (u32)'^';
+                    value = 0;
+                } else value = active_layout == KEYBOARD_LAYOUT_FR ? '{' : (shift ? '{' : '[');
+                break;
+            case 0x30: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? 0x00A3 : '$') : (shift ? '}' : ']'); break;
+            case 0x31: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? 0x00B5 : '*') : (shift ? '|' : '\\'); break;
+            case 0x32: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '>' : '<') : (shift ? '|' : '\\'); break;
+            case 0x33: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? 'M' : 'm') : (shift ? ':' : ';'); break;
+            case 0x34: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '%' : 0x00F9) : (shift ? '"' : '\''); break;
+            case 0x35: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '~' : 0x00B2) : (shift ? '~' : 0x60); break;
+            case 0x36: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '.' : ';') : (shift ? '<' : ','); break;
+            case 0x37: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '/' : ':') : (shift ? '>' : '.'); break;
+            case 0x38: value = active_layout == KEYBOARD_LAYOUT_FR ? (shift ? '?' : '!') : (shift ? '?' : '/'); break;
+            case 0x4A: value = KEY_HOME; break;
+            case 0x4B: value = KEY_PAGE_UP; break;
+            case 0x4C: value = KEY_DELETE; break;
+            case 0x4D: value = KEY_END; break;
+            case 0x4E: value = KEY_PAGE_DOWN; break;
+            case 0x4F: value = KEY_RIGHT; break;
+            case 0x50: value = KEY_LEFT; break;
+            case 0x51: value = KEY_DOWN; break;
+            case 0x52: value = KEY_UP; break;
+            default: value = 0; break;
+        }
+    }
+
+    if (altgr && active_layout == KEYBOARD_LAYOUT_FR) {
+        switch (usage) {
+            case 0x08: value = 0x20AC; break;
+            case 0x20: value = '#'; break;
+            case 0x21: value = '{'; break;
+            case 0x22: value = '['; break;
+            case 0x23: value = '|'; break;
+            case 0x24: value = 0x60; break;
+            case 0x25: value = '\\'; break;
+            case 0x26: value = '^'; break;
+            case 0x27: value = '@'; break;
+            case 0x2D: value = ']'; break;
+            case 0x2E: value = '}'; break;
+            default: break;
+        }
+    }
+    if (control && value >= 'a' && value <= 'z') value = value - 'a' + 1;
+    else if (control && value >= 'A' && value <= 'Z') value = value - 'A' + 1;
+    return apply_dead_key(value);
+}
+
+bool keyboard_layout_self_test() {
+    const KeyboardLayout original = active_layout;
+    pending_dead_key = 0;
+    deferred_unicode_key = 0;
+    keyboard_set_layout(KEYBOARD_LAYOUT_EN);
+    bool ok = keyboard_translate_hid_key(0x04u,0u,false) == 'a' &&
+        keyboard_translate_hid_key(0x1Eu,0u,false) == '1' &&
+        keyboard_translate_hid_key(0x04u,0x02u,false) == 'A';
+    keyboard_set_layout(KEYBOARD_LAYOUT_FR);
+    ok = ok && keyboard_translate_hid_key(0x04u,0u,false) == 'q' &&
+        keyboard_translate_hid_key(0x14u,0u,false) == 'a' &&
+        keyboard_translate_hid_key(0x1Eu,0u,false) == '&' &&
+        keyboard_translate_hid_key(0x1Fu,0u,false) == 0x00E9 &&
+        keyboard_translate_hid_key(0x2Fu,0u,false) == 0 &&
+        keyboard_translate_hid_key(0x08u,0u,false) == 0x00EA;
+    keyboard_set_layout(original);
+    return ok;
 }
 
 bool keyboard_init() {
