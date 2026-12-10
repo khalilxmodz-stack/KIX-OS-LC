@@ -278,6 +278,18 @@ bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
   address=addr;toggle_in=0;toggle_out=0;ep_in=storage_in;ep_out=storage_out;
   ep_in_size=storage_in_size;ep_out_size=storage_out_size;
   storage_interface=storage_iface;storage_ep0_size=mps;
+  // Reset the USB Mass Storage Bulk-Only Transport after every enumeration.
+  // Hot-unplug can leave endpoint DATA toggles out of phase even when a new
+  // device is assigned successfully; BOT reset + CLEAR_FEATURE(HALT) restores
+  // the transport before the first SCSI command (READ CAPACITY).
+  const bool bot_reset=request(addr,mps,0x21u,0xFFu,0u,storage_iface,0,0u,false);
+  const bool clear_in=request(addr,mps,0x02u,1u,0u,storage_in,0,0u,false);
+  const bool clear_out=request(addr,mps,0x02u,1u,0u,storage_out,0,0u,false);
+  toggle_in=0;toggle_out=0;
+  if(!bot_reset||!clear_in||!clear_out){
+   console_write_line("USB: BOT reset or endpoint halt recovery failed.");
+   return any;
+  }
   if(capacity_read()){
    storage_address=address;storage_low_speed=low_speed;
    storage_ep_in=ep_in;storage_ep_out=ep_out;
