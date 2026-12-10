@@ -612,10 +612,12 @@ bool discover_configuration(UsbDevice& device) {
     if(device.is_hid&&(!device.hid_endpoint||!device.hid_packet))return false;
     if(!control_request(device,0u,9u,device.configuration,0u,0,0u,false))return false;
     if(device.is_hid) {
-        if(!control_request(device,0x21u,0x0Bu,0u,device.hid_interface,0,0u,false)||
-           !control_request(device,0x21u,0x0Au,0u,device.hid_interface,0,0u,false)) {
+        if(!control_request(device,0x21u,0x0Bu,0u,device.hid_interface,0,0u,false)) {
             console_write_line("USB EHCI: HID boot protocol setup failed.");
             device.is_hid=false;
+        } else {
+            // SET_IDLE is optional when reports are polled by the kernel.
+            (void)control_request(device,0x21u,0x0Au,0u,device.hid_interface,0,0u,false);
         }
     }
     return device.is_hub||device.is_storage||device.is_hid;
