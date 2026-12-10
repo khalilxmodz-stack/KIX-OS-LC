@@ -2,6 +2,7 @@
 #include "types.hpp"
 #include "usb_hid.hpp"
 #include "console.hpp"
+#include "window.hpp"
 
 namespace {
     bool shift_pressed = false;
@@ -590,6 +591,11 @@ int keyboard_poll_key() {
     ps2_mouse_pending_dy = 0;
     mouse_buttons = (u8)(mouse_buttons | ps2_mouse_buttons);
     console_mouse_update(mouse_dx, mouse_dy, mouse_buttons);
+    i32 usb_wheel = 0;
+    usb_hid_mouse_wheel_read(&usb_wheel);
+    const i32 wheel = usb_wheel + ps2_mouse_pending_wheel;
+    ps2_mouse_pending_wheel = 0;
+    if (wheel) window_handle_wheel(wheel);
     const int usb_key = usb_hid_get_key();
     if (usb_key) return usb_key;
     if (deferred_unicode_key) {
