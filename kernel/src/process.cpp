@@ -39,7 +39,7 @@ struct HeapAllocation{
  Process* process;
 };
 struct Process{
- bool used;u32 pid,generation,parent_pid,owner;ProcessHandle handle,parent_handle;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
+ bool used;bool terminate_requested;u32 pid,generation,parent_pid,owner;ProcessHandle handle,parent_handle;ProcessState state;char name[24];u32 exit_code,sleep_ticks;AddressSpace space;
  u32 code_frames[MAX_IMAGE_PAGES];u32 code_count;u32 api_page;u32 user_stack[2];u32 kernel_stack;
  ResourceHandle address_space_resource,kernel_stack_resource;
  AddressSpaceResourcePayload address_space_payload;
@@ -566,6 +566,10 @@ TrapFrame* process_syscall(TrapFrame* frame){
     const int key=keyboard_poll_key();
     if(key>=0)(void)window_user_push_key(p.handle,key);
    }
+   if(p.terminate_requested){
+    p.frame=frame;p.exit_code=0u;p.state=PROCESS_DEAD;
+    return process_schedule_from_interrupt(frame);
+   }
    frame->eax=(u32)window_user_poll_key(p.handle);return frame;
   }
   case 17u:{
@@ -1019,5 +1023,16 @@ bool process_terminate_handle(ProcessHandle actor,ProcessHandle target){
  if(!process_access_allowed(actor,target,PROCESS_ACCESS_TERMINATE))return false;
  Process* subject=find_handle(target);
  if(!subject||subject->state==PROCESS_RUNNING)return false;
+ return destroy_process(*subject);
+}
+bool process_request_terminate(ProcessHandle target){
+ Process* subject=find_handle(target);
+ if(!subject)return false;
+ subject->exit_code=0u;
+ if(subject->state==PROCESS_RUNNING){
+  subject->terminate_requested=true;
+  return true;
+ }
+ subject->state=PROCESS_DEAD;
  return destroy_process(*subject);
 }

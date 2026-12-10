@@ -436,7 +436,7 @@ void handle_file_prompt(Window& window, int key) {
     }
 }
 
-bool close_window(u32 index) {
+bool close_window(u32 index, bool terminate_user=false) {
     if (index >= window_count) return false;
     if ((windows[index].application == APP_NANO || windows[index].application == APP_ASM) &&
         !editor_gui_request_close()) {
@@ -450,6 +450,8 @@ bool close_window(u32 index) {
     if (windows[index].application == APP_PAINT) paint_app_close();
     if (windows[index].application == APP_PNG) png_viewer_close();
     if (windows[index].application == APP_HTML) html_viewer_close();
+    const u32 closed_user_owner =
+        windows[index].application == APP_USER ? windows[index].user_owner : 0u;
     if (windows[index].application == APP_USER && windows[index].user_owner &&
         windows[index].user_surface_slot < WINDOW_LIMIT)
         user_surface_used[windows[index].user_surface_slot] = false;
@@ -480,6 +482,10 @@ bool close_window(u32 index) {
     if (resizing_window == (i32)index) resizing_window = -1;
     else if (resizing_window > (i32)index) --resizing_window;
     console_gui_redraw_region(old_x, old_y, old_width, old_height);
+    // A title-bar/desktop close is an application exit, not just a hidden
+    // surface. Stop its Ring 3 owner so it cannot keep polling forever.
+    if (terminate_user && closed_user_owner)
+        (void)process_request_terminate(closed_user_owner);
     return true;
 }
 
@@ -1657,7 +1663,7 @@ bool window_mouse_update(u32 mouse_x, u32 mouse_y, i32 dx, i32 dy, u8 buttons) {
             const u32 max_x = top.x + top.width - 47u;
             const u32 min_x = top.x + top.width - 69u;
             if (mouse_y < top.y + 28u && mouse_x >= close_x && mouse_x < close_x + 18u) {
-                if (!close_window(window_count - 1u)) window_render_all();
+                if (!close_window(window_count - 1u, true)) window_render_all();
             } else if (mouse_y < top.y + 28u && mouse_x >= min_x && mouse_x < min_x + 16u) {
                 top.minimized = true; dragging_window = resizing_window = -1; focused_window = -1;
                 for (i32 v = (i32)window_count - 1; v >= 0; --v)
@@ -2037,9 +2043,9 @@ bool window_handle_key(int key) {
 bool window_close_top() {
     if (!window_count) return false;
     if (focused_window >= 0 && (u32)focused_window < window_count && !windows[(u32)focused_window].minimized)
-        return close_window((u32)focused_window);
+        return close_window((u32)focused_window, true);
     for (i32 v=(i32)window_count-1; v>=0; --v)
-        if (!windows[(u32)v].minimized) return close_window((u32)v);
+        if (!windows[(u32)v].minimized) return close_window((u32)v, true);
     return false;
 }
 
