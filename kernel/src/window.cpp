@@ -583,7 +583,7 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
         "Assembly Studio", "Wallpaper Settings", "HTML Viewer", "Games",
         "Mesh Studio", "3D Lab", "KIXGL Triangle", "KIXGL Lab",
         "C++ Studio", "KixBoy Emulator", "DOSBox Lite", "Sound Player",
-        "WAV Player", "KIXGL DevGames", "C Program Demo", "C++ Program Demo", "Assembly Demo"
+        "WAV Player", "KIXGL DevGames", "C Program Demo", "C++ Program Demo", "Assembly Demo", "KIX BASIC Studio"
     };
     static const char* details[APP_LAUNCHER_COUNT] = {
         "Processes and task control", "Integer and expression calculator",
