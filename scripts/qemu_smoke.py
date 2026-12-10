@@ -12,6 +12,7 @@ usb_only = "--usb-only" in sys.argv[3:]
 expect_companion = "--expect-ehci-companion" in sys.argv[3:]
 expect_hid = "--expect-hid" in sys.argv[3:]
 expect_hid_hotplug = "--expect-hid-hotplug" in sys.argv[3:]
+xhci_only = "--xhci-only" in sys.argv[3:]
 
 def log_text():
     try:
@@ -34,6 +35,12 @@ else:
 for marker in ("Paging: enabled;", "GDT/TSS/IDT:", "Process manager: ready"):
     if marker not in log_text():
         raise SystemExit("QEMU smoke test: missing boot marker: " + marker + "\n" + log_text()[-5000:])
+
+if xhci_only:
+    if "USB xHCI: capability probe OK" not in log_text():
+        raise SystemExit("QEMU xHCI test: controller capability discovery failed or was not logged\\n" + log_text()[-7000:])
+    print("QEMU xHCI capability-discovery smoke test passed.")
+    raise SystemExit(0)
 
 if "FAT32: mounted via USB " not in log_text():
     raise SystemExit("QEMU smoke test: no FAT32 USB mass-storage volume was mounted\n" + log_text()[-5000:])
@@ -144,6 +151,10 @@ if usb_only:
     sock.close()
     raise SystemExit(0)
 
+type_command("fattest")
+if not wait_for("FAT32 self-test: multi-cluster write/read, overwrite, shrink and delete PASS.", 12):
+    raise SystemExit("QEMU FAT32 test: multi-cluster integrity test failed\\n" + log_text()[-7000:])
+
 # Verify QEMU's built-in PS/2 mouse reaches the kernel as complete motion packets.
 if "PS/2 mouse: polling enabled." not in log_text():
     raise SystemExit("QEMU mouse test: PS/2 auxiliary mouse did not initialize\\n" + log_text()[-7000:])
@@ -222,7 +233,16 @@ if not wait_for("Hello from KIX C++!"):
 cpp_prompt = count_marker("KIX:/>")
 type_command("cppstudio")
 if not wait_for("KIXCPP_EDITOR_READY", 8):
-    raise SystemExit("QEMU C++ Studio test: Ring 3 editor did not start\n" + log_text()[-7000:])
+    raise SystemExit("QEMU C/C++ Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
+send_key("ctrl-r")
+if not wait_for("KIXCPP_RUN_OK", 6) or not wait_for("KIX C++ runtime: PASS", 8):
+    raise SystemExit("QEMU C/C++ Studio test: C++ program did not launch from the editor\\n" + log_text()[-7000:])
+send_key("ctrl-o")
+if not wait_for("KIXCPP_MODE_C", 5):
+    raise SystemExit("QEMU C/C++ Studio test: switching to C source mode failed\\n" + log_text()[-7000:])
+send_key("ctrl-r")
+if not wait_for("KIXCPP_RUN_OK", 6) or not wait_for("KIX C runtime: PASS", 8):
+    raise SystemExit("QEMU C/C++ Studio test: C program did not launch from the editor\\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXCPP_EDITOR_DONE", 8) or not wait_for_new_marker("KIX:/>", cpp_prompt, 6):
     raise SystemExit("QEMU C++ Studio test: editor did not close cleanly\n" + log_text()[-7000:])
@@ -771,6 +791,32 @@ if not usb_only:
     type_command("ls")
     if not wait_for("HELLO.KX", 5):
         raise SystemExit("QEMU driver recovery: disk was not readable after storage restart\n" + log_text()[-7000:])
+
+    # Remove the USB disk while the filesystem is still mounted. The following
+    # read and create requests must fail at the block layer without false EOFs.
+    disconnected = count_marker("USB hot-plug: UHCI device disconnected")
+    monitor_command("device_del usbdrive_dev")
+    if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", disconnected, 8):
+        raise SystemExit("QEMU USB unplug test: storage removal was not detected\n" + log_text()[-7000:])
+    type_command("cat HELLO.KX")
+    if not wait_for("cat: cannot read file (missing, too large, or disk error).", 5):
+        raise SystemExit("QEMU USB unplug test: FAT32 read did not fail safely after removal\n" + log_text()[-7000:])
+    type_command("touch OFFLINE.TXT")
+    if not wait_for("touch: failed.", 5):
+        raise SystemExit("QEMU USB unplug test: FAT32 write was not rejected after removal\\n" + log_text()[-7000:])
+    type_command("umount")
+    if not wait_for("FAT32 unmounted.", 5):
+        raise SystemExit("QEMU USB unplug test: could not unmount stale volume\\n" + log_text()[-7000:])
+    connected = count_marker("USB hot-plug: UHCI device connected")
+    monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,port=1,drive=usbdrive")
+    if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 10):
+        raise SystemExit("QEMU USB unplug test: storage reconnection was not detected\n" + log_text()[-7000:])
+    type_command("mount")
+    if not wait_for("FAT32 mounted via USB", 10):
+        raise SystemExit("QEMU USB unplug test: FAT32 did not remount after reconnection\n" + log_text()[-7000:])
+    type_command("fattest")
+    if not wait_for("FAT32 self-test: multi-cluster write/read, overwrite, shrink and delete PASS.", 12):
+        raise SystemExit("QEMU USB unplug test: FAT32 integrity failed after reconnection\n" + log_text()[-7000:])
 
 if expect_hid:
     # Attach HID only after storage and FAT32 have passed their write/read checks.

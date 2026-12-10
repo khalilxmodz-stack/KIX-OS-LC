@@ -10,7 +10,7 @@
 static unsigned char* frame;
 static char source[CAP];
 static unsigned int length=0,cursor=0,scroll_line=0;
-static const char* filename="MAIN.CPP";
+static char filename[13]="MAIN.CPP";
 static unsigned int line_start(unsigned int p){while(p&&source[p-1u]!='\n')--p;return p;}
 static unsigned int line_end(unsigned int p){while(p<length&&source[p]!='\n')++p;return p;}
 static unsigned int line_number(unsigned int p){unsigned int n=0;for(unsigned int i=0;i<p;++i)if(source[i]=='\n')++n;return n;}
@@ -18,8 +18,10 @@ static int utf8_cont(unsigned char c){return (c&0xC0u)==0x80u;}
 static unsigned int codepoint_column(unsigned int start,unsigned int end){unsigned int n=0;for(unsigned int i=start;i<end;++i)if(!utf8_cont((unsigned char)source[i]))++n;return n;}
 static unsigned int byte_for_column(unsigned int start,unsigned int end,unsigned int wanted){unsigned int n=0;for(unsigned int i=start;i<end;++i)if(!utf8_cont((unsigned char)source[i])){if(n==wanted)return i;++n;}return end;}
 static void defaults(void){
- static const char sample[]="#include <kix_cpp_runtime.hpp>\nvoid game_start(){\n    kix::Vector<int> scores;\n    scores.push_back(100);\n    kix::print(\"Hello from KIX C++ runtime!\\n\");\n}\n";
- length=(unsigned int)sizeof(sample)-1u;for(unsigned int i=0;i<length;++i)source[i]=sample[i];source[length]=0;cursor=0;
+ static const char cpp_sample[]="#include \"kix_cpp_runtime.hpp\"\nextern \"C\" void _start(const KixProgramAPI* api) {\n    kix::initialize(api);\n    kix::Vector<int> values;\n    if (!values.push_back(42)) { kix::print(\"C++ runtime allocation failed.\\n\"); return; }\n    kix::print(\"KIX C++ runtime: PASS\\nvalue = \");\n    kix::print_int(values[0]);\n    kix::print(\"\\n\");\n}\n";
+ static const char c_sample[]="#include \"kix_program.h\"\nvoid _start(const KixProgramAPI* api) {\n    api->puts(\"KIX C runtime: PASS\\n\");\n}\n";
+ const char* sample=filename[6]==0?c_sample:cpp_sample;
+ length=0;while(sample[length]&&length+1u<CAP){source[length]=sample[length];++length;}source[length]=0;cursor=0;scroll_line=0;
 }
 static int load_file(const KixProgramAPI* api){
  unsigned int n=0;if(!api->file_read||api->file_read(filename,(unsigned char*)source,CAP-1u,&n)!=0||n>=CAP)return 0;
@@ -56,7 +58,7 @@ static void move_vertical(int direction){
 }
 static void draw_editor(void){
  kixui_rect(frame,W,H,0,0,W,H,7,14,25);kixui_rect(frame,W,H,0,0,W,21,13,48,72);
- kixui_text(frame,W,H,8,7,"KIX C++ STUDIO",160,226,255);kixui_text(frame,W,H,208,7,filename,180,215,230);
+ kixui_text(frame,W,H,8,7,"KIX C/C++ STUDIO",160,226,255);kixui_text(frame,W,H,208,7,filename,180,215,230);
  unsigned int line=0,at=0,current_line=line_number(cursor),visible=18;
  if(current_line<scroll_line)scroll_line=current_line;else if(current_line>=scroll_line+visible)scroll_line=current_line-visible+1u;
  while(at<length&&line<scroll_line){if(source[at++]=='\n')++line;}
@@ -69,8 +71,8 @@ static void draw_editor(void){
   if(at>=length)break;if(source[at]=='\n')++at;++line;
  }
  kixui_rect(frame,W,H,0,216,W,24,10,23,37);
- kixui_text(frame,W,H,7,220,"CTRL+S SAVE  CTRL+Q EXIT  ESC EXIT",138,211,235);
- kixui_text(frame,W,H,7,231,"ARROWS MOVE  ENTER NEW LINE  BACKSPACE DELETE",138,211,235);
+ kixui_text(frame,W,H,7,220,"CTRL+S SAVE  CTRL+R RUN  CTRL+O MODE",138,211,235);
+ kixui_text(frame,W,H,7,231,"RUNS PREBUILT .KX  |  CTRL+Q / ESC EXIT",138,211,235);
 }
 void _start(const KixProgramAPI* api){
  if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->sleep)return;
@@ -83,6 +85,18 @@ void _start(const KixProgramAPI* api){
   int key=api->gui_poll_key(win);
   if(key==27||key==17)done=1;
   else if(key==19){if(save_file(api))api->puts("KIXCPP_EDITOR_SAVE_PASS\n");else api->puts("KIXCPP_EDITOR_SAVE_FAIL\n");}
+  else if(key==15){
+   if(filename[6]==0){filename[5]='C';filename[6]='P';filename[7]='P';filename[8]=0;}
+   else{filename[5]='C';filename[6]=0;}
+   if(!load_file(api))defaults();
+   api->puts(filename[6]==0?"KIXCPP_MODE_C\n":"KIXCPP_MODE_CPP\n");
+  }
+  else if(key==18){
+   if(!save_file(api))api->puts("KIXCPP_RUN_SAVE_FAIL\n");
+   else if(!api->program_spawn)api->puts("KIXCPP_RUN_UNAVAILABLE\n");
+   else if(api->program_spawn(filename[6]==0?"MAINC.KX":"MAIN.KX"))api->puts("KIXCPP_RUN_OK\n");
+   else api->puts("KIXCPP_RUN_FAIL\n");
+  }
   else if(key==KIX_KEY_LEFT)move_left();
   else if(key==KIX_KEY_RIGHT)move_right();
   else if(key==KIX_KEY_UP)move_vertical(-1);

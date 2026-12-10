@@ -1,4 +1,5 @@
 #include "process.hpp"
+u32 program_spawn(const char* path);
 #include "console.hpp"
 #include "keyboard.hpp"
 #include "filesystem.hpp"
@@ -128,9 +129,10 @@ void build_user_api(Process& p){
  api->speaker_tone=reinterpret_cast<int(*)(unsigned int,unsigned int)>(USER_API_PAGE+0x320u);
  api->audio_play_pcm=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int,unsigned int)>(USER_API_PAGE+0x340u);
  api->system_info=reinterpret_cast<int(*)(KixSystemInfo*)>(USER_API_PAGE+0x360u);
- emit_stub(page,0x380u,29u);emit_stub3(page,0x3A0u,30u);
+ emit_stub(page,0x380u,29u);emit_stub3(page,0x3A0u,30u);emit_stub(page,0x3C0u,31u);
  api->wallpaper_set_theme=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x380u);
  api->wallpaper_set_rgb24=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int)>(USER_API_PAGE+0x3A0u);
+ api->program_spawn=reinterpret_cast<unsigned int(*)(const char*)>(USER_API_PAGE+0x3C0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -669,6 +671,30 @@ TrapFrame* process_syscall(TrapFrame* frame){
   case 29u:{
    if(frame->ebx>=12u||!console_gui_available()){frame->eax=0xFFFFFFFFu;return frame;}
    console_gui_set_wallpaper_theme(frame->ebx);frame->eax=0u;return frame;
+  }
+  case 31u:{
+   char path[13]={0};bool terminated=false;u32 length=0,dot=13u;
+   if(!frame->ebx||!filesystem_ready()){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<sizeof(path);++i){
+    char value=0;
+    if(frame->ebx>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&value,frame->ebx+i,1u))break;
+    path[i]=value;
+    if(!value){terminated=true;length=i;break;}
+   }
+   if(!terminated||!length||length>12u||path[0]=='.'||path[length-1u]=='.'){
+    frame->eax=0xFFFFFFFFu;return frame;
+   }
+   for(u32 i=0;i<length;++i){
+    const char c=path[i];
+    if(c=='.'){if(dot!=13u){frame->eax=0xFFFFFFFFu;return frame;}dot=i;continue;}
+    if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-')){
+     frame->eax=0xFFFFFFFFu;return frame;
+    }
+   }
+   const u32 base=dot==13u?length:dot,extension=dot==13u?0u:length-dot-1u;
+   if(!base||base>8u||extension>3u){frame->eax=0xFFFFFFFFu;return frame;}
+   frame->eax=program_spawn(path);
+   return frame;
   }
   case 30u:{
    const u32 width=frame->ecx,height=frame->edx;

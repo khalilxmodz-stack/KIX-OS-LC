@@ -38,7 +38,7 @@ CXX_SOURCES=(
     kernel/src/paging kernel/src/resource kernel/src/process kernel/src/service
     kernel/src/pci kernel/src/driver kernel/src/storage_driver kernel/src/kmod
     kernel/src/window kernel/src/paint kernel/src/png_viewer kernel/src/auth kernel/src/html_viewer
-    drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci
+    drivers/usb/usb_hid drivers/usb/usb drivers/usb/uhci drivers/usb/ehci drivers/usb/xhci
     drivers/audio/ac97 drivers/ata/ata filesystem/fat32 editor/nano
 )
 BUILD_JOBS="${BUILD_JOBS:-2}"
@@ -65,6 +65,8 @@ done
 echo "[3/7] Building sample KIX C and C++ programs..."
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello.c" "$BUILD_DIR/HELLO.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/hello_cpp.cpp" "$BUILD_DIR/HELLOCPP.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/examples/main.cpp" "$BUILD_DIR/MAIN.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/examples/main.c" "$BUILD_DIR/MAINC.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/cube3d.c" "$BUILD_DIR/CUBE3D.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/model3d.c" "$BUILD_DIR/MODEL3D.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/gl_triangle.c" "$BUILD_DIR/GLTRI.KX"
@@ -118,7 +120,7 @@ echo "[4/7] Linking and validating the kernel..."
     "$BUILD_DIR/arch.o" "$BUILD_DIR/paging.o" "$BUILD_DIR/resource.o" "$BUILD_DIR/process.o" \
     "$BUILD_DIR/service.o" "$BUILD_DIR/auth.o" "$BUILD_DIR/unicode.o" "$BUILD_DIR/html_viewer.o" "$BUILD_DIR/pci.o" "$BUILD_DIR/driver.o" "$BUILD_DIR/storage_driver.o" "$BUILD_DIR/ac97.o" \
     "$BUILD_DIR/ata.o" "$BUILD_DIR/fat32.o" \
-    "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
+    "$BUILD_DIR/nano.o" "$BUILD_DIR/window.o" "$BUILD_DIR/paint.o" "$BUILD_DIR/png_viewer.o" "$BUILD_DIR/uhci.o" "$BUILD_DIR/ehci.o" "$BUILD_DIR/xhci.o" "$BUILD_DIR/usb_hid.o" "$BUILD_DIR/usb.o" "$BUILD_DIR/kmod.o"
 grub-file --is-x86-multiboot "$BUILD_DIR/kernel.elf"
 cp "$BUILD_DIR/kernel.elf" "$ISO_ROOT/boot/kernel.elf"
 sed "s/@KIX_VERSION@/${KIX_VERSION}/g" "$ROOT_DIR/boot/grub/grub.cfg" > "$ISO_ROOT/boot/grub/grub.cfg"
@@ -143,6 +145,8 @@ cp "$BUILD_DIR/kernel.elf" "$MOUNT_DIR/boot/kernel.elf"
 sed "s/@KIX_VERSION@/${KIX_VERSION}/g" "$ROOT_DIR/boot/grub/grub.cfg" > "$MOUNT_DIR/boot/grub/grub.cfg"
 cp "$BUILD_DIR/HELLO.KX" "$MOUNT_DIR/HELLO.KX"
 cp "$BUILD_DIR/HELLOCPP.KX" "$MOUNT_DIR/HELLOCPP.KX"
+cp "$BUILD_DIR/MAIN.KX" "$MOUNT_DIR/MAIN.KX"
+cp "$BUILD_DIR/MAINC.KX" "$MOUNT_DIR/MAINC.KX"
 cp "$BUILD_DIR/CUBE3D.KX" "$MOUNT_DIR/CUBE3D.KX"
 cp "$BUILD_DIR/MODEL3D.KX" "$MOUNT_DIR/MODEL3D.KX"
 cp "$BUILD_DIR/GLTRI.KX" "$MOUNT_DIR/GLTRI.KX"
@@ -199,6 +203,8 @@ echo "Build complete:"
 echo "  $BUILD_DIR/kernel.elf"
 echo "  $BUILD_DIR/HELLO.KX"
 echo "  $BUILD_DIR/HELLOCPP.KX"
+echo "  $BUILD_DIR/MAIN.KX"
+echo "  $BUILD_DIR/MAINC.KX"
 echo "  $BUILD_DIR/CUBE3D.KX"
 echo "  $BUILD_DIR/MODEL3D.KX"
 echo "  $BUILD_DIR/GLTRI.KX"

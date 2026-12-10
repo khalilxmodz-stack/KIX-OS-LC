@@ -50,49 +50,67 @@ bool set_sample_rate(u32 rate){
 
 void ac97_init(){
  initialized=false;active=false;active_owner=0;mixer_base=0;busmaster_base=0;variable_rate=false;
- PciDevice device={};
- if(!pci_find_class(0x04u,0x01u,&device)){
-  console_write_line("AC97: no PCI audio controller; PCM playback unavailable.");
+ bool hda_detected=false;
+ for(u32 index=0;index<pci_device_count();++index){
+  PciDevice device={};
+  if(!pci_device_at(index,&device))continue;
+  if(device.class_code!=0x04u)continue;
+  if(device.subclass==0x03u){hda_detected=true;continue;}
+  if(device.subclass!=0x01u)continue;
+
+  const u32 nambar=device.bars[0],nabmbar=device.bars[1];
+  if(!(nambar&1u)||!(nabmbar&1u))continue;
+  const u16 candidate_mixer=(u16)(nambar&0xFFFCu);
+  const u16 candidate_busmaster=(u16)(nabmbar&0xFFFCu);
+  if(!candidate_mixer||!candidate_busmaster||
+     candidate_mixer>0xFEC0u||candidate_busmaster>0xFEC0u)continue;
+
+  const u16 original_command=(u16)pci_config_read32(&device,0x04u);
+  pci_config_write16(&device,0x04u,(u16)(original_command|0x0005u));
+  outl((u16)(candidate_busmaster+GLOB_CNT),0x00000002u);
+
+  bool codec_ready=false;
+  // Initialization runs before the scheduler/timer is guaranteed to be live.
+  // Use a bounded hardware poll rather than a PIT-based timeout here.
+  for(u32 wait=0;wait<100000u;++wait){
+   if(inl((u16)(candidate_busmaster+GLOB_STA))&AC97_CODEC_READY){
+    codec_ready=true;break;
+   }
+   asm volatile("pause");
+  }
+  if(!codec_ready){
+   pci_config_write16(&device,0x04u,original_command);
+   continue;
+  }
+
+  mixer_base=candidate_mixer;
+  busmaster_base=candidate_busmaster;
+  const u16 ext_id=inw((u16)(mixer_base+CODEC_EXT_ID));
+  variable_rate=(ext_id&1u)!=0u;
+  if(variable_rate){
+   const u16 status=inw((u16)(mixer_base+CODEC_EXT_STATUS));
+   outw((u16)(mixer_base+CODEC_EXT_STATUS),(u16)(status|1u));
+  }
+  outw((u16)(mixer_base+CODEC_MASTER),0x0000u);
+  outw((u16)(mixer_base+CODEC_PCM_OUT),0x0000u);
+  reset_output_channel();
+
+  descriptor.address=(u32)dma_buffer;
+  descriptor.samples=(u16)(DMA_BYTES/2u);
+  descriptor.control=0x8000u;
+  outl((u16)(busmaster_base+PO_BDBAR),(u32)&descriptor);
+  initialized=true;
+  console_write_line(variable_rate?
+   "AC97: PCM output ready; variable sample rates 8-48 kHz enabled.":
+   "AC97: PCM output ready; fixed 48 kHz sample rate enabled.");
   return;
  }
- const u32 nambar=device.bars[0],nabmbar=device.bars[1];
- if(!(nambar&1u)||!(nabmbar&1u)){
-  console_write_line("AC97: controller BARs are not I/O ports.");
-  return;
+
+ if(hda_detected){
+  console_write_line("Audio: Intel HD Audio controller detected; PCM driver not available yet, PC speaker remains usable.");
+ }else{
+  console_write_line("Audio: no usable AC97 codec found; PC speaker remains available.");
  }
- mixer_base=(u16)(nambar&0xFFFCu);busmaster_base=(u16)(nabmbar&0xFFFCu);
- if(!mixer_base||!busmaster_base||mixer_base>0xFEC0u||busmaster_base>0xFEC0u){
-  console_write_line("AC97: invalid I/O BAR range.");
-  mixer_base=busmaster_base=0;return;
- }
- const u32 command=pci_config_read32(&device,0x04u);
- pci_config_write16(&device,0x04u,(u16)(command|0x0005u));
- /* Deassert AC'97 cold reset, then wait for the primary codec-ready indication. */
- outl((u16)(busmaster_base+GLOB_CNT),0x00000002u);
- const u32 start=service_uptime_ticks();
- while((u32)(service_uptime_ticks()-start)<100u){
-  if(inl((u16)(busmaster_base+GLOB_STA))&AC97_CODEC_READY)break;
-  asm volatile("pause");
- }
- if(!(inl((u16)(busmaster_base+GLOB_STA))&AC97_CODEC_READY)){
-  console_write_line("AC97: controller found, but codec did not become ready.");
-  mixer_base=busmaster_base=0;return;
- }
- /* Enable variable-rate audio when the codec advertises it; otherwise use 48 kHz. */
- const u16 ext_id=inw((u16)(mixer_base+CODEC_EXT_ID));
- variable_rate=(ext_id&1u)!=0u;
- if(variable_rate)outw((u16)(mixer_base+CODEC_EXT_STATUS),(u16)(inw((u16)(mixer_base+CODEC_EXT_STATUS))|1u));
- outw((u16)(mixer_base+CODEC_MASTER),0x0000u);
- outw((u16)(mixer_base+CODEC_PCM_OUT),0x0000u);
- reset_output_channel();
- descriptor.address=(u32)dma_buffer;
- descriptor.samples=(u16)(DMA_BYTES/2u);
- descriptor.control=0x8000u;
- outl((u16)(busmaster_base+PO_BDBAR),(u32)&descriptor);
- initialized=true;
- console_write_line(variable_rate?
-  "AC97: PCM output ready; variable sample rates enabled.":
-  "AC97: PCM output ready; fixed 48 kHz mode.");
 }
 bool ac97_ready(){return initialized;}
 bool ac97_play_pcm(u32 owner,const u8* samples,u32 byte_count,u32 sample_rate,u32 channels){

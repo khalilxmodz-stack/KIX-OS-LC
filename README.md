@@ -10,13 +10,13 @@
 - 32-bit protected-mode kernel, GDT/TSS, IDT exceptions, timer interrupts and int 0x80 system calls.
 - Paging with separate user address spaces, read-only user code/API mappings, bounded user-pointer copies and process-owned memory.
 - Process handles with generation checks, Resource Objects, owner-aware cleanup and failure-injection tests.
-- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, PS/2 mouse (standard, wheel and five-button Explorer negotiation) and USB HID boot keyboard/mouse. Multiple USB mice can contribute motion/buttons; compatible extended mouse reports may provide wheel data. Keyboard layouts are selectable between English QWERTY and French AZERTY; accented French input is stored as UTF-8 in the shell, Nano and C++ Studio.
+- FAT32 storage, ATA PIO, USB UHCI/EHCI mass-storage, and a read-only PCI/MMIO capability probe for xHCI controllers and USB 3.x Supported Protocol capabilities. xHCI device enumeration and USB 3 storage/HID transfers are not implemented yet. PS/2 mouse and USB HID boot keyboard/mouse support remain available through UHCI/EHCI. Multiple USB mice can contribute motion/buttons; compatible extended mouse reports may provide wheel data. Keyboard layouts are selectable between English QWERTY and French AZERTY; accented French input is stored as UTF-8 in the shell, Nano and C++ Studio.
 - Blue, terminal-first desktop with draggable, resizable and minimizable windows; the Apps launcher accepts Enter, numeric shortcuts, keypad Enter/digits and EN/FR AZERTY number-row shortcuts.
 - Ring 3 GUI surfaces with per-frame dimensions up to **320×240 RGB24**; the window manager scales the image to fit the application window while preserving aspect ratio.
-- Bounded Ring 3 file copy/move, PC-speaker effects and AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
+- Bounded Ring 3 file copy/move, PC-speaker effects and multi-controller AC97 DMA PCM output; expanded DOSBox Lite 8086 .COM runner, WAV player and KIXGL DevGames.
 - Ring 3 Mesh Studio, KIXGL 3D Lab with cached transforms, incremental triangle rasterization, optional perspective-correct textures and backface culling, software triangle demo and KixBoy/Game Boy emulator.
 - `kixgl_world.h` ray/AABB picking, nearest-hit queries and minimum-penetration AABB collision resolution; `raylib.h` provides the KIXRaylib Lite software-rendering subset: camera control, textured KIXGL buffers, triangles, cubes, planes, low-poly spheres, AABB checks and ray-vs-box queries. It validates vertex ranges and is not the upstream raylib ABI.
-- Ring 3 C++ Studio (`cppstudio`) and `kix_cpp_runtime.hpp` allocation, output, sleep and a small dynamic `kix::Vector<T>` container.
+- Ring 3 C/C++ Studio (`cppstudio`), a `kix_cpp_runtime.hpp` utility layer, and a validated Ring 3 process-spawn API for launching compiled `.KX` C/C++ programs from the editor.
 - Paint Studio, Ring 3 Nano editor, Ring 3 PNG Viewer, Wallpaper Settings, HTML Viewer and Pac-Man/Tetris Games, plus Assembly Studio and KIX BASIC.
 - Local account name/password support and selectable desktop wallpapers.
 - Offline-first runtime: networking sources are retained for research, but network initialization and Internet access are disabled in the current boot configuration.
@@ -100,7 +100,7 @@ Third-party and experimental KX32 programs are loaded into their own address spa
 
 ## Ring 3 file and audio services
 
-Ring 3 applications have bounded file copy/move and PC-speaker services. File copy/move accepts root-directory FAT32 8.3 filenames, copies files up to 64 KiB, refuses an existing destination, and removes the source only after a successful destination write. Directory traversal and direct hardware I/O are not exposed to applications. The PC-speaker service accepts only 80–4000 Hz tones for 1–300 timer ticks; the kernel stops a tone on timeout, explicit stop, process exit or user-process fault. On systems with an Intel AC97 controller and a ready codec, Ring 3 programs can submit bounded stereo PCM blocks (32 KiB per call) to a kernel-owned bus-master DMA descriptor and buffer. `wav` opens the Ring 3 WAV player. It accepts PCM RIFF/WAVE, 8- or 16-bit mono/stereo files at 8–48 kHz, converts them to signed 16-bit stereo and resamples to 48 kHz for the AC97 output path. Hardware playback requires AC97-compatible hardware; other audio controllers are not supported yet. On systems with an Intel AC97 codec, Ring 3 programs can submit bounded 16-bit stereo PCM blocks (32 KiB maximum per call) to the kernel-owned DMA playback engine. The controller uses its PCI I/O BARs and a kernel-resident DMA buffer descriptor list; QEMU smoke tests attach the emulated ICH AC97 controller with a null audio backend. `wav` opens the Ring 3 WAV player; it accepts PCM RIFF/WAVE, 8- or 16-bit mono/stereo files and converts them to 16-bit stereo before playback. Hardware support remains dependent on a detected AC97-compatible controller and codec.
+Ring 3 applications have bounded file copy/move and PC-speaker services. File copy/move accepts root-directory FAT32 8.3 filenames, copies files up to 64 KiB, refuses an existing destination, and removes the source only after a successful destination write. Directory traversal and direct hardware I/O are not exposed to applications. The PC-speaker service accepts only 80–4000 Hz tones for 1–300 timer ticks; the kernel stops a tone on timeout, explicit stop, process exit or user-process fault. On systems with a ready AC97 codec, Ring 3 programs can submit bounded 16-bit stereo PCM blocks (32 KiB maximum per call) to the kernel-owned DMA playback engine. AC97 initialization now scans every PCI AC97 controller until it finds a codec that becomes ready, enables variable-rate PCM when the codec advertises it, and otherwise uses the fixed 48 kHz mode. `wav` accepts PCM RIFF/WAVE, 8- or 16-bit mono/stereo and converts it to signed 16-bit stereo before playback. `audio status` reports AC97 availability and the PC-speaker fallback. Intel HD Audio controllers are identified in PCI inventory, but an HDA PCM driver is not yet implemented; the PC speaker remains the basic fallback.
 
 File Manager supports scrolling plus C (copy) and V (move). It creates a non-overwriting sibling name such as COPY001.TXT or MOVE001.TXT. It currently copies files, not whole directories. Paint adds a circle tool and adjustable brush width. Its PNG exporter streams rows directly from the canvas rather than keeping a second full raw-image buffer; flood fill marks pixels when queued, removing its separate visited map. These changes reduce Paint's static working data by roughly 42 KiB and make the 2× canvas presentation use direct framebuffer writes.
 
@@ -108,7 +108,7 @@ Mesh Studio now sleeps while idle, redraws after input or scene changes, and cap
 
 ## C++ Studio and runtime foundation
 
-`cppstudio` opens a Ring 3 source editor for `MAIN.CPP`. Ctrl+S saves, Ctrl+Q or Escape exits, and the editor supports insertion, deletion and cursor movement. `kix_cpp_runtime.hpp` supplies a freestanding allocator bridge, output helpers, sleep helpers and a dynamic `kix::Vector<T>` for simple data types. This is a small OS runtime foundation, not a hosted C++ standard library: exceptions, RTTI, static global constructors, iostreams and the full STL are not available. The editor saves source; it does not yet compile C++ inside KIX OS.
+`cppstudio` opens a Ring 3 C/C++ Studio. **Ctrl+O** switches between `MAIN.CPP` and `MAIN.C`, **Ctrl+S** saves the selected source, **Ctrl+R** launches the matching prebuilt program (`MAIN.KX` for C++ or `MAINC.KX` for C) as a separate Ring 3 process, and **Ctrl+Q** or **Escape** exits. The default FAT32 image includes example executables for both languages. To compile your own edited source, run `scripts/kixcc.sh source.cpp MAIN.KX` or `scripts/kixcc.sh source.c MAINC.KX` in the Linux build environment, then copy the resulting `.KX` file to the FAT32 root. KIX OS currently supplies the C/C++ program ABI and runtime helpers, but it does **not** yet contain an on-device C/C++ compiler. The freestanding runtime includes allocation, output, sleep, integer formatting and a small `kix::Vector<T>`; exceptions, RTTI, static global constructors, iostreams and the full STL are not available.
 
 ## DOSBox Lite and Sound Player
 
@@ -137,16 +137,16 @@ The French mapping includes the AZERTY letter positions, number-row symbols, `é
 
 The `apps` launcher lists all 24 user-facing applications shipped in the FAT32 image, including Mesh Studio, 3D Lab, KIXGL tools, C++ Studio, KixBoy, DOSBox Lite and audio players. Items launch by mouse click or keyboard; Up/Down, Home/End, Page Up/Down, wheel scrolling, Enter and the original EN/FR digit shortcuts are supported. A failed launch is shown in the launcher instead of silently passing the key to the shell. Run `appstest` for the built-in shortcut mapping check.
 
-PS/2 mouse initialization negotiates the standard three-byte protocol and attempts IntelliMouse wheel (ID 3) and Explorer five-button (ID 4) modes when the device supports them. USB support currently handles HID boot-protocol mice on UHCI/EHCI, keeps button state per device, combines movement from multiple connected mice, and accepts a fourth wheel byte when a device sends one. The wheel can scroll the Apps launcher, File Manager and HTML Viewer. Run `mouse stats` for device/report information and `mouse test` for parser/aggregation self-tests.
+PS/2 mouse initialization negotiates the standard three-byte protocol and attempts IntelliMouse wheel (ID 3) and Explorer five-button (ID 4) modes when the device supports them. USB support currently handles HID boot-protocol mice on UHCI/EHCI, keeps button state per device, combines movement from multiple connected mice, and accepts a fourth wheel byte when a device sends one. The wheel can scroll the Apps launcher, File Manager and HTML Viewer. Run `mouse stats` for device/report information and `mouse test` for parser/aggregation self-tests. Run `fattest` on a mounted writable FAT32 volume to exercise a file larger than one cluster, verify its contents, shrink it and delete it.
 
-These improvements broaden common mouse compatibility but do not mean every vendor-specific mouse is supported. xHCI-only USB 3 controllers, arbitrary HID report descriptors, wireless receiver special features and vendor-specific buttons remain outside the current implementation. A mouse can still fall back to standard three-byte PS/2 or three-byte USB boot reports when extended features are not negotiated or reported.
+These improvements broaden common mouse compatibility but do not mean every vendor-specific mouse is supported. The new xHCI capability probe can identify USB 3.x controller/protocol information without changing controller ownership; it does not yet enumerate xHCI ports or transfer USB 3 data. Arbitrary HID report descriptors, wireless receiver special features and vendor-specific buttons remain outside the current implementation. A mouse can still fall back to standard three-byte PS/2 or three-byte USB boot reports when extended features are not negotiated or reported.
 
 ## Useful terminal commands
 
 | Command | Purpose |
 |---|---|
 | help, about, version | System information |
-| ls, cd, pwd, mkdir, touch, cat, rm | FAT32 files and directories |
+| ls, cd, pwd, mkdir, touch, cat, rm, fattest | FAT32 files and directories; `fattest` checks multi-cluster read/write, overwrite and deletion |
 | nano FILE | Edit a text file |
 | apps | Browse and launch all 24 desktop applications with keyboard or mouse |
 | taskmgr, calc, monitor, files | Open common desktop applications |
@@ -154,7 +154,7 @@ These improvements broaden common mouse compatibility but do not mean every vend
 | dosbox, sound, wav | Expanded DOS .COM runner, PC speaker effects and AC97 PCM WAV player |
 | devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
 | kixgl | Open the KIXGL texture, raycast and collision lab |
-| cppstudio, cpp | Open the Ring 3 C++ source editor for MAIN.CPP |
+| cppstudio, cpp | Open the Ring 3 C/C++ Studio; Ctrl+R starts a compiled Ring 3 executable |
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
@@ -168,7 +168,7 @@ These improvements broaden common mouse compatibility but do not mean every vend
 
 ## Build
 
-The `VERSION` file is the single version source: `scripts/build.sh` validates it, injects `KIX_VERSION` into kernel compilation and renders the same value into both ISO and USB GRUB menus. The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, USB/HID and storage, English/French keyboard layout translation and accent composition, Apps launcher Enter/numeric-keypad/EN-FR shortcuts, PS/2 mouse motion and PS/2/USB extended-mouse parser tests, multi-USB-mouse aggregation, Ring 3 isolation and fault recovery, file copy/move, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode font generation and UTF-8 rendering, PC-speaker effects, KIXGL DevGames/KGL parsing and rendering, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
+The `VERSION` file is the single version source: `scripts/build.sh` validates it, injects `KIX_VERSION` into kernel compilation and renders the same value into both ISO and USB GRUB menus. The GitHub Actions workflow builds a 32-bit BIOS ISO and a bootable FAT32 USB image, then runs QEMU smoke tests for boot, FAT32 multi-cluster I/O and integrity, USB storage surprise-removal/reconnection and remount, UHCI/EHCI topology, xHCI capability discovery, USB HID hot-plug, English/French keyboard layout translation, PS/2 and USB mouse handling, Ring 3 C and C++ process launch, process isolation and fault recovery, DOSBox Lite 8086 execution, Ring 3 Nano/Task Manager/System Monitor, AC97 PCM WAV playback, Unicode rendering, PC-speaker effects, KIXGL DevGames, Paint, Mesh Studio, PNG/HTML viewers, games and process/resource lifecycle checks. The wallpaper settings application is included in the image, but its interactive keyboard path is temporarily excluded from automated QEMU coverage because injected keys are not being delivered reliably to that Ring 3 window; this does not affect compilation or the other smoke tests.
 
 On Ubuntu 24.04, install the build tools:
 
@@ -188,7 +188,7 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 progr
 - A practical target of 1–2 GiB RAM; no dedicated GPU is required.
 - FAT32 on supported ATA or USB mass-storage hardware.
 - Real-hardware boot is reported by the maintainer; hardware coverage is still limited and must be validated model by model.
-- USB HID boot keyboards/mice are currently enumerated through UHCI/EHCI. xHCI-only USB 3 controllers and arbitrary vendor-defined HID report descriptors are not implemented.
+- USB HID boot keyboards/mice and mass storage are currently enumerated through UHCI/EHCI. xHCI is currently limited to PCI/MMIO capability discovery; USB 3 device enumeration and transfers, and arbitrary vendor-defined HID report descriptors, are not implemented.
 - PS/2 mouse wheel/five-button support depends on the device accepting the IntelliMouse/Explorer sample-rate negotiation. Standard PS/2 three-byte packets remain the fallback.
 - Graphics are CPU-rendered and intentionally bounded to keep the kernel and user API small.
 - KIXGL supports triangle meshes, a depth buffer, directional/point lighting and nearest-sampled RGB24 textures (128×128 maximum per texture). Ray/AABB queries and basic AABB collision resolution are available to Ring 3 code. The renderer remains CPU software rendering: programmable shaders, hardware acceleration, Vulkan and complete OpenGL compatibility are not provided.
@@ -205,3 +205,4 @@ KIX OS is designed for older and low-resource computers: small core, fast startu
 **Made by khalilxmodz™**
 
 <!-- CI rebuild trigger: KIXGL DevGames + KGL + shared audio + DOS compatibility. -->
+

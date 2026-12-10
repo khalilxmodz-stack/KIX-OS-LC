@@ -7,11 +7,13 @@ namespace {
     const u32 SECTOR_SIZE = 512u;
     const u32 FAT_EOC = 0x0FFFFFFFu;
     const u32 FAT_MASK = 0x0FFFFFFFu;
+    const u32 FAT_IO_ERROR = 0xFFFFFFFFu;
     const u32 MAX_PATH = 128u;
     bool fat_mirroring = true;
     u32 active_fat_index = 0;
 
     bool mounted = false;
+    bool fat_io_failed = false;
     u32 fat_start = 0;
     u32 fat_sectors = 0;
     u32 data_start = 0;
@@ -117,68 +119,78 @@ namespace {
 
     u32 fat_next(u32 cluster) {
         if (cluster < 2u || cluster >= cluster_count + 2u) {
-            return FAT_EOC;
+            fat_io_failed = true;
+            return FAT_IO_ERROR;
         }
-
         const u32 byte_offset = cluster * 4u;
-        const u32 selected_fat = fat_start + (fat_mirroring ? 0u : active_fat_index * fat_sectors);
-        const u32 lba = selected_fat + byte_offset / SECTOR_SIZE;
+        const u32 selected_fat = fat_start +
+            (fat_mirroring ? 0u : active_fat_index * fat_sectors);
+        const u32 sector_offset = byte_offset / SECTOR_SIZE;
+        const u32 lba = selected_fat + sector_offset;
         u8 sector[SECTOR_SIZE];
-
-        if (lba >= selected_fat + fat_sectors || !block_read(lba, sector)) {
-            return FAT_EOC;
+        if (sector_offset >= fat_sectors) {
+            fat_io_failed = true;
+            return FAT_IO_ERROR;
         }
-
+        if (!block_read(lba, sector)) {
+            if (fat_mirroring && fat_count > 1u &&
+                block_read(selected_fat + fat_sectors + sector_offset, sector)) {
+                return read32(sector, byte_offset % SECTOR_SIZE) & FAT_MASK;
+            }
+            fat_io_failed = true;
+            return FAT_IO_ERROR;
+        }
         return read32(sector, byte_offset % SECTOR_SIZE) & FAT_MASK;
     }
 
     bool fat_set(u32 cluster, u32 value) {
-        if (cluster < 2u || cluster >= cluster_count + 2u) {
-            return false;
-        }
-
+        if (cluster < 2u || cluster >= cluster_count + 2u) return false;
         const u32 byte_offset = cluster * 4u;
         const u32 sector_offset = byte_offset / SECTOR_SIZE;
-        if (sector_offset >= fat_sectors) {
-            return false;
-        }
-
+        if (sector_offset >= fat_sectors) return false;
         const u32 copies = fat_mirroring ? fat_count : 1u;
         for (u32 copy = 0; copy < copies; ++copy) {
-            u8 sector[SECTOR_SIZE];
-            const u32 fat_index = fat_mirroring ? copy : active_fat_index;
+            const u32 fat_index = fat_mirroring
+                ? (copy + 1u < fat_count ? copy + 1u : 0u)
+                : active_fat_index;
             const u32 lba = fat_start + fat_index * fat_sectors + sector_offset;
+            u8 sector[SECTOR_SIZE];
             if (!block_read(lba, sector)) {
+                fat_io_failed = true;
                 return false;
             }
-
             const u32 offset = byte_offset % SECTOR_SIZE;
             const u32 old_value = read32(sector, offset);
             write32(sector, offset, (old_value & 0xF0000000u) | (value & FAT_MASK));
-
             if (!block_write(lba, sector)) {
+                fat_io_failed = true;
+                return false;
+            }
+            u8 verify[SECTOR_SIZE];
+            if (!block_read(lba, verify) ||
+                (read32(verify, offset) & FAT_MASK) != (value & FAT_MASK)) {
+                fat_io_failed = true;
                 return false;
             }
         }
-
         return true;
     }
 
     bool read_cluster_sector(u32 cluster, u32 index, u8* output) {
         const u32 base = cluster_lba(cluster);
-        if (base == 0xFFFFFFFFu || index >= sectors_per_cluster) {
+        if (base == 0xFFFFFFFFu || index >= sectors_per_cluster) return false;
+        if (!block_read(base + index, output)) {
+            fat_io_failed = true;
             return false;
         }
-        return block_read(base + index, output);
+        return true;
     }
 
     bool write_cluster_sector(u32 cluster, u32 index, const u8* input) {
         const u32 base = cluster_lba(cluster);
-        if (base == 0xFFFFFFFFu || index >= sectors_per_cluster) {
-            console_write_line("FAT32 write cluster: invalid cluster or sector index.");
-            return false;
-        }
+        if (base == 0xFFFFFFFFu || index >= sectors_per_cluster) return false;
         if (!block_write(base + index, input)) {
+            fat_io_failed = true;
             console_write_line("FAT32 write cluster: block device rejected data LBA.");
             return false;
         }
@@ -209,6 +221,7 @@ namespace {
         for (u32 sector_index = 0; sector_index < fat_sectors; ++sector_index) {
             u8 sector[SECTOR_SIZE];
             if (!block_read(selected_fat + sector_index, sector)) {
+                fat_io_failed = true;
                 return 0;
             }
 
@@ -235,21 +248,19 @@ namespace {
         return 0;
     }
 
-    void free_chain(u32 first) {
+    bool free_chain(u32 first) {
         u32 cluster = first;
         for (u32 count = 0; count < (cluster_count + 1u); ++count) {
-            if (cluster < 2u || cluster >= cluster_count + 2u) {
-                return;
-            }
-
+            if (cluster < 2u || cluster >= cluster_count + 2u) return false;
             const u32 next = fat_next(cluster);
-            fat_set(cluster, 0u);
-
-            if (next >= 0x0FFFFFF8u || next == 0u || next == 0x0FFFFFF7u) {
-                return;
-            }
+            if (next == FAT_IO_ERROR) return false;
+            const bool end_of_chain = next >= 0x0FFFFFF8u;
+            if (!end_of_chain && (next < 2u || next >= cluster_count + 2u)) return false;
+            if (!fat_set(cluster, 0u)) return false;
+            if (end_of_chain) return true;
             cluster = next;
         }
+        return false;
     }
 
     bool make_short_name(const char* input, u8 output[11]) {
@@ -388,9 +399,8 @@ namespace {
             }
 
             const u32 next = fat_next(cluster);
-            if (next >= 0x0FFFFFF8u || next < 2u) {
-                return false;
-            }
+            if (next == FAT_IO_ERROR || next >= 0x0FFFFFF8u ||
+                next < 2u || next >= cluster_count + 2u) return false;
             cluster = next;
         }
 
@@ -423,12 +433,9 @@ namespace {
 
             last_cluster = cluster;
             const u32 next = fat_next(cluster);
-            if (next >= 0x0FFFFFF8u) {
-                break;
-            }
-            if (next < 2u) {
-                return false;
-            }
+            if (next == FAT_IO_ERROR) return false;
+            if (next >= 0x0FFFFFF8u) break;
+            if (next < 2u || next >= cluster_count + 2u) return false;
             cluster = next;
         }
 
@@ -456,6 +463,7 @@ namespace {
 
         u8 sector[SECTOR_SIZE];
         if (!block_read(lba, sector)) {
+            fat_io_failed = true;
             console_write_line("FAT32 add_entry: directory sector read failed.");
             return false;
         }
@@ -474,6 +482,7 @@ namespace {
         write32(sector, offset + 28u, file_size);
 
         if (!block_write(lba, sector)) {
+            fat_io_failed = true;
             console_write_line("FAT32 add_entry: directory sector write failed.");
             return false;
         }
@@ -610,12 +619,9 @@ namespace {
             }
 
             const u32 next = fat_next(cluster);
-            if (next >= 0x0FFFFFF8u) {
-                return true;
-            }
-            if (next < 2u) {
-                return false;
-            }
+            if (next == FAT_IO_ERROR) return false;
+            if (next >= 0x0FFFFFF8u) return true;
+            if (next < 2u || next >= cluster_count + 2u) return false;
             cluster = next;
         }
         return false;
@@ -672,6 +678,7 @@ namespace {
 
 bool filesystem_init() {
     mounted = false;
+    fat_io_failed = false;
     // Storage must be started by its registered driver callback so every DMA/MMIO
     // allocation is charged to the correct driver owner.
     if (!driver_start("ATA/USB block storage") || !block_sector_count()) {
@@ -680,6 +687,7 @@ bool filesystem_init() {
 
     u8 sector[SECTOR_SIZE];
     if (!block_read(0, sector)) {
+        fat_io_failed = true;
         return false;
     }
 
@@ -696,8 +704,11 @@ bool filesystem_init() {
                 partition_size > block_sector_count() - start) {
                 continue;
             }
-            if (block_read(start, sector) &&
-                mount_boot_sector(start, partition_size, sector)) {
+            if (!block_read(start, sector)) {
+                fat_io_failed = true;
+                continue;
+            }
+            if (mount_boot_sector(start, partition_size, sector)) {
                 return true;
             }
         }
@@ -717,6 +728,7 @@ bool filesystem_ready() {
 
 void filesystem_unmount() {
     mounted = false;
+    fat_io_failed = false;
     fat_mirroring = true;
     active_fat_index = 0;
     fat_start = fat_sectors = data_start = root_cluster = 0;
@@ -726,6 +738,7 @@ void filesystem_unmount() {
 }
 
 void filesystem_list(const char* path) {
+    fat_io_failed = false;
     if (!mounted) {
         console_write_line("FAT32: no mounted volume.");
         return;
@@ -768,10 +781,12 @@ void filesystem_list(const char* path) {
         }
 
         const u32 next = fat_next(cluster);
-        if (next >= 0x0FFFFFF8u) {
-            break;
+        if (next == FAT_IO_ERROR) {
+            console_write_line("ls: FAT32 I/O error; check USB connection.");
+            return;
         }
-        if (next < 2u) {
+        if (next >= 0x0FFFFFF8u) break;
+        if (next < 2u || next >= cluster_count + 2u) {
             console_write_line("ls: invalid FAT chain.");
             return;
         }
@@ -781,6 +796,7 @@ void filesystem_list(const char* path) {
 }
 
 u32 filesystem_list_entries(FilesystemEntry* output, u32 capacity) {
+    fat_io_failed = false;
     if (!mounted || output == 0 || capacity == 0) {
         return 0;
     }
@@ -823,11 +839,11 @@ u32 filesystem_list_entries(FilesystemEntry* output, u32 capacity) {
         }
 
         const u32 next = fat_next(cluster);
-        if (next >= 0x0FFFFFF8u) {
-            break;
-        }
-        if (next < 2u) {
-            break;
+        if (next == FAT_IO_ERROR) return 0;
+        if (next >= 0x0FFFFFF8u) break;
+        if (next < 2u || next >= cluster_count + 2u) {
+            fat_io_failed = true;
+            return 0;
         }
         cluster = next;
     }
@@ -835,6 +851,7 @@ u32 filesystem_list_entries(FilesystemEntry* output, u32 capacity) {
 }
 
 bool filesystem_change_directory(const char* path) {
+    fat_io_failed = false;
     if (!mounted) {
         return false;
     }
@@ -855,6 +872,7 @@ bool filesystem_change_directory(const char* path) {
 }
 
 bool filesystem_make_directory(const char* path) {
+    fat_io_failed = false;
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
@@ -865,6 +883,10 @@ bool filesystem_make_directory(const char* path) {
     FoundEntry existing;
     if (find_entry(parent, name, &existing)) {
         console_write_line("FAT32 mkdir: entry already exists.");
+        return false;
+    }
+    if (fat_io_failed) {
+        console_write_line("FAT32 mkdir: disk I/O failed; no changes made.");
         return false;
     }
 
@@ -908,6 +930,7 @@ bool filesystem_make_directory(const char* path) {
 }
 
 bool filesystem_touch(const char* path) {
+    fat_io_failed = false;
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
@@ -919,11 +942,16 @@ bool filesystem_touch(const char* path) {
     if (find_entry(parent, name, &existing)) {
         return (existing.bytes[11] & 0x10u) == 0;
     }
+    if (fat_io_failed) {
+        console_write_line("FAT32 touch: disk I/O failed; no entry created.");
+        return false;
+    }
 
     return add_entry(parent, name, 0x20u, 0, 0);
 }
 
 bool filesystem_remove(const char* path) {
+    fat_io_failed = false;
     u32 parent = 0;
     u8 name[11];
     if (!resolve_parent(path, &parent, name)) {
@@ -933,7 +961,9 @@ bool filesystem_remove(const char* path) {
 
     FoundEntry found;
     if (!find_entry(parent, name, &found)) {
-        console_write_line("FAT32 remove: directory entry was not found.");
+        console_write_line(fat_io_failed ?
+            "FAT32 remove: disk I/O error; volume may be disconnected." :
+            "FAT32 remove: directory entry was not found.");
         return false;
     }
 
@@ -941,28 +971,34 @@ bool filesystem_remove(const char* path) {
     const u32 first_cluster = entry_cluster(found.bytes);
 
     if (is_directory && !directory_empty(first_cluster)) {
-        console_write_line("FAT32 remove: directory is not empty.");
+        console_write_line(fat_io_failed ?
+            "FAT32 remove: I/O error while checking the directory." :
+            "FAT32 remove: directory is not empty.");
         return false;
     }
 
     u8 sector[SECTOR_SIZE];
     if (!block_read(found.sector_lba, sector)) {
+        fat_io_failed = true;
         console_write_line("FAT32 remove: directory sector read failed.");
         return false;
     }
     sector[found.offset] = 0xE5u;
     if (!block_write(found.sector_lba, sector)) {
+        fat_io_failed = true;
         console_write_line("FAT32 remove: directory sector write failed.");
         return false;
     }
 
-    if (first_cluster >= 2u) {
-        free_chain(first_cluster);
+    if (first_cluster >= 2u && !free_chain(first_cluster)) {
+        console_write_line("FAT32 remove: entry deleted, but its cluster chain could not be fully released.");
+        return false;
     }
     return true;
 }
 
 bool filesystem_file_exists(const char* path) {
+    fat_io_failed = false;
     if (!mounted) {
         return false;
     }
@@ -973,6 +1009,7 @@ bool filesystem_file_exists(const char* path) {
 }
 
 bool filesystem_file_size(const char* path, u32* size) {
+    fat_io_failed = false;
     if (!mounted || size == 0) return false;
     u32 parent = 0;
     u8 name[11];
@@ -987,6 +1024,7 @@ bool filesystem_file_size(const char* path, u32* size) {
 }
 
 bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* bytes_read) {
+    fat_io_failed = false;
     if (!mounted || output == 0 || capacity == 0) {
         return false;
     }
@@ -1028,9 +1066,8 @@ bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* byt
 
         if (copied < size) {
             cluster = fat_next(cluster);
-            if (cluster >= 0x0FFFFFF8u || cluster < 2u) {
-                return false;
-            }
+            if (cluster == FAT_IO_ERROR || cluster >= 0x0FFFFFF8u ||
+                cluster < 2u || cluster >= cluster_count + 2u) return false;
         }
     }
 
@@ -1042,6 +1079,7 @@ bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* byt
 }
 
 bool filesystem_write_file(const char* path, const char* data, u32 length) {
+    fat_io_failed = false;
     if (!mounted || data == 0) {
         return false;
     }
@@ -1055,6 +1093,10 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
 
     FoundEntry found;
     const bool exists = find_entry(parent, name, &found);
+    if (!exists && fat_io_failed) {
+        console_write_line("FAT32 write: disk I/O failed while searching for the file.");
+        return false;
+    }
     if (exists && (found.bytes[11] & 0x10u) != 0) {
         console_write_line("FAT32 write: target is a directory.");
         return false;
@@ -1125,6 +1167,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
 
         u8 sector[SECTOR_SIZE];
         if (!block_read(refreshed.sector_lba, sector)) {
+            fat_io_failed = true;
             if (first_cluster != 0) {
                 free_chain(first_cluster);
             }
@@ -1135,6 +1178,7 @@ bool filesystem_write_file(const char* path, const char* data, u32 length) {
         write16(sector, refreshed.offset + 26u, (u16)first_cluster);
         write32(sector, refreshed.offset + 28u, length);
         if (!block_write(refreshed.sector_lba, sector)) {
+            fat_io_failed = true;
             if (first_cluster >= 2u) free_chain(first_cluster);
             return false;
         }
@@ -1156,4 +1200,58 @@ const char* filesystem_current_path() {
 
 const char* filesystem_device_name() {
     return block_device_name();
+}
+
+bool filesystem_self_test() {
+    if (!mounted) return false;
+    static char pattern[65574u];
+    static char verify[65575u];
+    const char* test_name = "KIXFTST.BIN";
+    if (filesystem_file_exists(test_name)) return false;
+    if (fat_io_failed) return false;
+
+    const u32 bytes_per_cluster = sectors_per_cluster * SECTOR_SIZE;
+    const u32 test_size = bytes_per_cluster + 37u;
+    if (!test_size || test_size >= sizeof(pattern)) return false;
+    for (u32 i = 0; i < test_size; ++i) {
+        pattern[i] = (char)((i * 37u + (i >> 3u) + 11u) & 0xFFu);
+    }
+    if (!filesystem_write_file(test_name, pattern, test_size)) return false;
+
+    u32 stored_size = 0, bytes_read = 0;
+    if (!filesystem_file_size(test_name, &stored_size) || stored_size != test_size ||
+        !filesystem_read_file(test_name, verify, sizeof(verify), &bytes_read) ||
+        bytes_read != test_size) {
+        (void)filesystem_remove(test_name);
+        return false;
+    }
+    for (u32 i = 0; i < test_size; ++i) {
+        if (verify[i] != pattern[i]) {
+            (void)filesystem_remove(test_name);
+            return false;
+        }
+    }
+
+    const u32 short_size = 257u;
+    for (u32 i = 0; i < short_size; ++i) {
+        pattern[i] = (char)((i * 13u + 0x5Au) & 0xFFu);
+    }
+    if (!filesystem_write_file(test_name, pattern, short_size) ||
+        !filesystem_file_size(test_name, &stored_size) || stored_size != short_size ||
+        !filesystem_read_file(test_name, verify, sizeof(verify), &bytes_read) ||
+        bytes_read != short_size) {
+        (void)filesystem_remove(test_name);
+        return false;
+    }
+    for (u32 i = 0; i < short_size; ++i) {
+        if (verify[i] != pattern[i]) {
+            (void)filesystem_remove(test_name);
+            return false;
+        }
+    }
+    if (!filesystem_remove(test_name) || filesystem_file_exists(test_name) || fat_io_failed) {
+        return false;
+    }
+    console_write_line("FAT32 self-test: multi-cluster write/read, overwrite, shrink and delete PASS.");
+    return true;
 }

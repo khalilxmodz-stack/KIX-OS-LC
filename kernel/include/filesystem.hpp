@@ -22,6 +22,7 @@ bool filesystem_file_exists(const char* path);
 bool filesystem_file_size(const char* path, u32* size);
 bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* bytes_read);
 bool filesystem_write_file(const char* path, const char* data, u32 length);
+bool filesystem_self_test();
 const char* filesystem_current_path();
 const char* filesystem_device_name();
 

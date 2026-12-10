@@ -4,6 +4,10 @@
 #include "console.hpp"
 #include "ac97.hpp"
 
+bool usb_xhci_probe();
+bool usb_xhci_start();
+bool usb_xhci_stop();
+
 namespace {
 bool storage_driver_start(){return block_init();}
 bool storage_driver_stop(){return block_shutdown();}
@@ -13,6 +17,10 @@ void storage_driver_init(){
     pci_init();
     driver_manager_init();
     ac97_init();
+    if(!driver_register_ex("USB xHCI capability discovery","usb",usb_xhci_probe,
+                           usb_xhci_start,usb_xhci_stop)){
+        console_write_line("USB xHCI: driver registration failed.");
+    }
     console_write("PCI: ");
     const u32 devices=pci_device_count();
     char digits[11];u32 count=0,value=devices;

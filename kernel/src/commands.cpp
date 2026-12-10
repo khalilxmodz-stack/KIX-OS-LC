@@ -4,6 +4,7 @@
 #include "console.hpp"
 #include "editor.hpp"
 #include "filesystem.hpp"
+#include "ac97.hpp"
 #include "memory.hpp"
 #include "unicode.hpp"
 #include "program.hpp"
@@ -201,6 +202,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"restest"))console_write_line(resource_self_test()?"Resource manager self-test: PASS":"Resource manager self-test: FAIL");
  else if(text_equals(line,"pmmtest"))console_write_line(memory_self_test()?"PMM fault-injection self-test: PASS":"PMM fault-injection self-test: FAIL");
  else if(text_equals(line,"heaptest"))console_write_line(memory_heap_self_test()?"Heap allocator self-test: PASS":"Heap allocator self-test: FAIL");
+ else if(text_equals(line,"fattest"))console_write_line(filesystem_self_test()?"FAT32 self-test: PASS":"FAT32 self-test: FAIL");
  else if(text_equals(line,"fonttest")){
   const bool loaded=unicode_font_active()||unicode_font_load("KIXUNI.KXF");
   console_write_line(loaded&&unicode_font_self_test()?"KIX Unicode BMP font self-test: PASS":"KIX Unicode BMP font self-test: FAIL");
@@ -238,6 +240,11 @@ void shell_execute(char* line){
  else if(text_equals(line,"wallpaper"))window_open_app(WINDOW_APP_WALLPAPER_SETTINGS,"");
  else if(text_equals(line,"paint"))program_run("PAINT.KX");
  else if(text_equals(line,"dosbox")||text_equals(line,"dos"))program_run("DOSBOX.KX");
+ else if(text_equals(line,"audio")&&text_equals(args,"status")){
+  console_write("AC97 PCM: ");console_write_line(ac97_ready()?"ready":"unavailable");
+  console_write_line("PC speaker: available as the basic fallback (sound command).");
+  console_write_line("HD Audio PCM: not implemented in this build.");
+ }
  else if(text_equals(line,"sound")||text_equals(line,"audio"))program_run("SOUND.KX");
  else if(text_equals(line,"wav")||text_equals(line,"wavplayer"))program_run("WAVPLAY.KX");
  else if(text_equals(line,"devgames")||text_equals(line,"kgl"))program_run("KIXGLDG.KX");
