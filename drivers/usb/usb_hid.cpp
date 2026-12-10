@@ -142,6 +142,46 @@ void usb_hid_mouse_stats() {
     console_write(" wheel reports: ");write_number(mouse_wheel_reports);
     console_write_line("");
 }
+
+bool usb_hid_mouse_self_test() {
+    HidDevice saved_devices[MAX_HID_DEVICES];
+    for(u32 i=0;i<MAX_HID_DEVICES;++i)saved_devices[i]=devices[i];
+    const i32 saved_dx=mouse_dx,saved_dy=mouse_dy,saved_wheel=mouse_wheel;
+    const u32 saved_reports=mouse_reports,saved_wheel_reports=mouse_wheel_reports;
+
+    for(u32 i=0;i<MAX_HID_DEVICES;++i)devices[i]={};
+    mouse_dx=mouse_dy=mouse_wheel=0;
+    mouse_reports=mouse_wheel_reports=0;
+
+    const int first=usb_hid_register(USB_HID_UHCI,0x7Eu,0u,2u,0x81u,4u,1u);
+    const int second=usb_hid_register(USB_HID_EHCI,0x7Du,0u,2u,0x82u,4u,1u);
+    const u8 first_report[4]={0x11u,10u,(u8)-4,2u};
+    const u8 second_report[4]={0x04u,(u8)-3,5u,(u8)-1};
+    bool ok=first>=0&&second>=0;
+    if(ok) {
+        usb_hid_report(first,first_report,sizeof(first_report));
+        usb_hid_report(second,second_report,sizeof(second_report));
+        i32 dx=0,dy=0,wheel=0;u8 buttons=0;
+        usb_hid_mouse_read(&dx,&dy,&buttons);
+        usb_hid_mouse_wheel_read(&wheel);
+        ok=dx==7&&dy==1&&wheel==1&&buttons==0x15u&&
+           usb_hid_mouse_count()==2u&&mouse_reports==2u&&mouse_wheel_reports==2u;
+    }
+    if(first>=0)usb_hid_unregister(first);
+    if(second>=0) {
+        const u8 release_report[4]={0u,0u,0u,0u};
+        usb_hid_report(second,release_report,sizeof(release_report));
+        i32 dx=0,dy=0;u8 buttons=0;
+        usb_hid_mouse_read(&dx,&dy,&buttons);
+        if(buttons!=0u)ok=false;
+        usb_hid_unregister(second);
+    }
+
+    for(u32 i=0;i<MAX_HID_DEVICES;++i)devices[i]=saved_devices[i];
+    mouse_dx=saved_dx;mouse_dy=saved_dy;mouse_wheel=saved_wheel;
+    mouse_reports=saved_reports;mouse_wheel_reports=saved_wheel_reports;
+    return ok;
+}
 void usb_hid_hotplug_notice(u8 controller,bool attached) {
     ++hotplug_events;
     console_write("USB hot-plug: ");
