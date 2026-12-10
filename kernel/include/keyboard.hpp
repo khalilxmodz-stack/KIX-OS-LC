@@ -9,6 +9,7 @@ void keyboard_set_layout(KeyboardLayout layout);
 KeyboardLayout keyboard_get_layout();
 int keyboard_translate_hid_key(u8 usage,u8 modifiers,bool caps_lock);
 bool keyboard_layout_self_test();
+bool keyboard_mouse_protocol_self_test();
 int keyboard_poll_key();
 int keyboard_get_key();
 char keyboard_get_char();
