@@ -609,7 +609,7 @@ TrapFrame* process_syscall(TrapFrame* frame){
   }
   case 19u:{
    const u32 output=frame->ebx,capacity=frame->ecx,count_address=frame->edx;
-   if(capacity>32u||!count_address||!paging_user_range(&p.space,count_address,sizeof(u32))||
+   if(capacity>64u||!count_address||!paging_user_range(&p.space,count_address,sizeof(u32))||
       (capacity&&(!output||!paging_user_range(&p.space,output,capacity*24u)))){frame->eax=0xFFFFFFFFu;return frame;}
    FilesystemEntry entries[32]={};u32 count=filesystem_ready()?filesystem_list_entries(entries,capacity):0u;
    for(u32 i=0;i<count;++i){
