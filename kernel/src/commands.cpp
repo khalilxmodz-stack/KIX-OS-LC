@@ -270,6 +270,23 @@ void shell_execute(char* line){
   }
 
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
+ else if(text_equals(line,"basicstudio")||text_equals(line,"basicedit")){
+   if(!filesystem_ready())console_write_line("basicstudio: mount a FAT32 volume first.");
+   else{
+    const char* filename=*args?args:"DEMO.BAS";u32 n=0,dot=13u;bool valid=true;
+    while(filename[n]){
+     char c=filename[n];if(n>=12u){valid=false;break;}
+     if(c=='.'){if(dot!=13u)valid=false;dot=n;}
+     else if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-'))valid=false;
+     if(!valid)break;++n;
+    }
+    if(!valid||!n||dot==13u||dot==0u||dot>8u||n-dot-1u!=3u||
+       ascii_lower(filename[dot+1u])!='b'||ascii_lower(filename[dot+2u])!='a'||ascii_lower(filename[dot+3u])!='s')
+     console_write_line("Usage: basicstudio [FILE.BAS] (FAT32 8.3 filename).");
+    else if(!filesystem_write_file("BASPATH.TXT",filename,n))console_write_line("basicstudio: could not store filename.");
+    else program_run("BASICST.KX");
+   }
+  }
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);
  else if(text_equals(line,"taskmgr")||text_equals(line,"taskman"))program_run("TASKMGR.KX");
