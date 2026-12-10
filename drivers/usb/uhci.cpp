@@ -266,8 +266,10 @@ bool config_storage(u8 addr,u8 mps,const u8* cfg,u32 len){
  if(!request(addr,mps,0,9u,config,0,0,0,false)){console_write_line("USB: SET_CONFIGURATION failed.");return false;}
  bool any=false;
  if(hid_endpoint){
-  if(request(addr,mps,0x21u,0x0Bu,0u,hid_iface,0,0u,false)&&
-     request(addr,mps,0x21u,0x0Au,0u,hid_iface,0,0u,false)){
+  if(request(addr,mps,0x21u,0x0Bu,0u,hid_iface,0,0u,false)){
+   // SET_IDLE is optional for a polled boot mouse/keyboard; some devices
+   // STALL it even though SET_PROTOCOL and interrupt reports work.
+   (void)request(addr,mps,0x21u,0x0Au,0u,hid_iface,0,0u,false);
    if(add_hid_schedule(addr,hid_iface,hid_protocol,hid_endpoint,hid_packet,hid_interval))any=true;
    else console_write_line("USB HID: no free UHCI interrupt endpoint slot.");
   } else console_write_line("USB HID: boot protocol setup failed.");
