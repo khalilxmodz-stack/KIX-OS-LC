@@ -652,6 +652,22 @@ if not wait_for_new_marker("KIX:/>", asm_prompt, 6):
     raise SystemExit("QEMU Assembly Studio test: shell did not resume after editor closed\\n" + log_text()[-7000:])
 print("QEMU migrated Task Manager, System Monitor, Nano and Assembly Studio Ring 3 tests passed.")
 
+# Exercise the launcher's full keyboard path: Enter, keypad Enter and keypad digits.
+type_command("appstest")
+if not wait_for("Apps launcher key self-test: PASS", 5):
+    raise SystemExit("QEMU apps launcher test: EN/FR and numeric shortcut checks failed\\n" + log_text()[-7000:])
+
+taskmgr_launcher_before = count_marker("KIXTASKMGR_RING3_READY")
+type_command("apps")
+send_key("ret")
+if not wait_for_new_marker("KIXTASKMGR_RING3_READY", taskmgr_launcher_before, 8):
+    raise SystemExit("QEMU apps launcher test: main Enter did not launch Task Manager\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXTASKMGR_DONE", 8):
+    raise SystemExit("QEMU apps launcher test: Task Manager did not close after Enter launch\\n" + log_text()[-7000:])
+send_key("esc")
+type_command("close")
+
 # The launcher now starts Paint as an independent Ring 3 process.
 paint_ready_before = count_marker("KIXPAINT_RING3_READY")
 type_command("apps")
@@ -663,6 +679,30 @@ if not wait_for("KIXPAINT_DONE", 6):
     raise SystemExit("QEMU apps launcher test: Ring 3 Paint did not exit cleanly\\n" + log_text()[-7000:])
 send_key("esc")
 type_command("close")
+
+# Test the numeric keypad as a separate physical input path.
+paint_keypad_before = count_marker("KIXPAINT_RING3_READY")
+type_command("apps")
+send_key("kp_6")
+if not wait_for_new_marker("KIXPAINT_RING3_READY", paint_keypad_before, 8):
+    raise SystemExit("QEMU apps launcher test: keypad 6 did not launch Paint\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXPAINT_DONE", 8):
+    raise SystemExit("QEMU apps launcher test: keypad-launched Paint did not close\\n" + log_text()[-7000:])
+send_key("esc")
+type_command("close")
+
+taskmgr_keypad_before = count_marker("KIXTASKMGR_RING3_READY")
+type_command("apps")
+send_key("kp_enter")
+if not wait_for_new_marker("KIXTASKMGR_RING3_READY", taskmgr_keypad_before, 8):
+    raise SystemExit("QEMU apps launcher test: keypad Enter did not launch Task Manager\\n" + log_text()[-7000:])
+send_key("esc")
+if not wait_for("KIXTASKMGR_DONE", 8):
+    raise SystemExit("QEMU apps launcher test: keypad-launched Task Manager did not close\\n" + log_text()[-7000:])
+send_key("esc")
+type_command("close")
+print("QEMU apps launcher Enter, keypad and EN/FR shortcut tests passed.")
 
 # Wallpaper Settings is currently excluded from automated keyboard-driven QEMU
 # coverage: the app opens, but QEMU's injected keys are not reaching its Ring 3
