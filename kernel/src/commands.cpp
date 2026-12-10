@@ -74,7 +74,8 @@ void print_help(){
  console_write_line("  pmmtest           Test physical allocator failure injection and atomic rollback");
  console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
  console_write_line("  uptime            Show uptime service time");
- console_write_line("  mouse stats       Show PS/2 mouse initialization and packet counters");
+ console_write_line("  mouse stats       Show PS/2 and USB mouse reports, ID, buttons and wheel");
+ console_write_line("  mouse test        Test PS/2 wheel/5-button and multiple USB mouse packets");
  console_write_line("  keymap en|fr      Select English QWERTY or French AZERTY input");
  console_write_line("  keymap test       Run keyboard layout translation checks");
 
@@ -166,7 +167,11 @@ void shell_execute(char* line){
  if(*args==' '){*args++='\0';while(*args==' ')++args;}
  if(text_equals(line,"mouse")) {
   if(text_equals(args,"stats"))keyboard_mouse_stats();
-  else console_write_line("Usage: mouse stats");
+  else if(text_equals(args,"test")){
+   const bool ps2_ok=keyboard_mouse_protocol_self_test();
+   const bool usb_ok=usb_hid_mouse_self_test();
+   console_write_line(ps2_ok&&usb_ok?"Mouse protocol self-test: PASS":"Mouse protocol self-test: FAIL");
+  }else console_write_line("Usage: mouse [stats|test]");
  }
  else if(text_equals(line,"keymap")){
   if(!*args){
