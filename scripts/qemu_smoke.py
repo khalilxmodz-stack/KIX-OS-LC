@@ -145,19 +145,17 @@ def monitor_command(command):
     sock.sendall((command + "\n").encode("ascii"))
     return read_monitor_response(3.0)
 
-def monitor_command_retry_busy(command, busy_text, timeout=10.0, interval=0.2):
-    # QEMU's device_del is asynchronous. A USB guest may already observe the
-    # disconnect while the block backend is still being released by QEMU.
+def wait_for_qemu_device_removal(device_id, timeout=10.0, interval=0.2):
+    # device_del is asynchronous: guest-side disconnect can be reported before
+    # QEMU releases the block backend. Poll the device tree, not stderr text.
     deadline = time.monotonic() + timeout
-    reply = ""
-    while True:
-        reply = monitor_command(command)
-        if busy_text.lower() not in reply.lower():
-            return reply
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return reply
-        time.sleep(min(interval, remaining))
+    last_tree = ""
+    while time.monotonic() < deadline:
+        last_tree = monitor_command("info qtree")
+        if device_id not in last_tree:
+            return True, last_tree
+        time.sleep(interval)
+    return False, last_tree
 
 if usb_only:
     # USB topology jobs validate storage enumeration and basic FAT32 I/O only.
@@ -851,11 +849,14 @@ if not usb_only:
     type_command("umount")
     if not wait_for_new_marker("FAT32 unmounted.", unmount_count, 5):
         raise SystemExit("QEMU USB unplug test: could not unmount stale volume\\n" + log_text()[-7000:])
+    # Wait until QEMU has actually removed the old device and released its
+    # drive backend. The guest disconnect marker alone is not sufficient.
+    removed, qtree = wait_for_qemu_device_removal("usbdrive_dev", timeout=12.0)
+    if not removed:
+        raise SystemExit("QEMU USB unplug test: QEMU did not finish removing usbdrive_dev; info qtree: " +
+                         qtree[-5000:] + "\\n" + log_text()[-5000:])
     connected = count_marker("USB hot-plug: UHCI device connected")
-    reconnect_reply = monitor_command_retry_busy(
-        "device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive",
-        "already in use", timeout=10.0
-    )
+    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive")
     if re.search(r"(^|\n)\s*(Error|Could not|Failed)", reconnect_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
     if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
