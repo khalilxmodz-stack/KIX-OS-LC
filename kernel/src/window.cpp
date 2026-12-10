@@ -602,7 +602,7 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
         0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u,0x2F9E9Au,
         0x287DADu,0x426CA8u,0x2E9A78u,0x376A9Au,0x557CBAu,
         0xA94F82u,0xB17A34u,0x2F9E9Au,0x426CA8u,0x6757A8u,
-        0x2E9A78u,0x557CBAu,0x9A6839u
+        0x2E9A78u,0x557CBAu,0x9A6839u,0x2F9E9Au
     };
     /* Each launcher tile has a small pictogram drawn from primitives, not text initials. */
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
