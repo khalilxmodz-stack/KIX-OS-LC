@@ -458,7 +458,12 @@ TrapFrame* process_schedule_from_interrupt(TrapFrame* frame){
    if(p.used){p.frame=frame;p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;}
   }else{
    sanitize_user_frame(frame);
-   if(p.state==PROCESS_RUNNING){p.frame=frame;p.state=PROCESS_READY;}
+   // A window close may request termination while another user thread is
+   // executing. Honour it on any interrupt, including the preemption timer,
+   // so a program that never polls its keyboard cannot remain orphaned.
+   if(p.terminate_requested){
+    p.frame=frame;p.state=PROCESS_DEAD;p.exit_code=0u;
+   }else if(p.state==PROCESS_RUNNING){p.frame=frame;p.state=PROCESS_READY;}
    else if(frame->vector!=128u||(p.state!=PROCESS_BLOCKED&&p.state!=PROCESS_DEAD)){
     p.frame=frame;p.state=PROCESS_DEAD;p.exit_code=0xFFFFFFFFu;
    }
@@ -476,6 +481,11 @@ TrapFrame* process_syscall(TrapFrame* frame){
   return schedule_or_halt();
  }
  sanitize_user_frame(frame);
+ // Also honour window-close requests at the next system-call boundary.
+ if(p.terminate_requested){
+  p.frame=frame;p.exit_code=0u;p.state=PROCESS_DEAD;
+  return process_schedule_from_interrupt(frame);
+ }
  switch(frame->eax){
   case 1u:arch_speaker_stop(p.owner);ac97_stop(p.owner);p.frame=frame;p.exit_code=frame->ebx;p.state=PROCESS_DEAD;return process_schedule_from_interrupt(frame);
   case 2u:

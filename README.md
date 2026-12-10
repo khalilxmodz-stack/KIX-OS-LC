@@ -195,9 +195,10 @@ KixBoy targets classic Game Boy `.GB` ROMs with ROM-only/MBC1 support. Game Boy 
 | `taskmgr` / `monitor` | Open Task Manager / System Monitor |
 | `files` / `paint` / `calc` | Open File Manager / Paint / Calculator |
 | `mesh` / `kixgl` / `devgames` | Open 3D tools |
-| `gameboy` / `gb` | Open the Game Boy emulator flow |
+| `gameboy ROM.GB` | Select and run a Game Boy ROM |
 | `dosbox` | Open DOSBox Lite |
-| `audio status` / `wav FILE.WAV` | Inspect audio / play a WAV file |
+| `sound` / `wav` / `audio status` | Open sound tools / inspect audio status |
+| `mem` / `uptime` | Display memory / system uptime |
 | `keymap en` / `keymap fr` | Select English / French keyboard layout |
 | `pci` / `drivers` | Inspect PCI devices / registered drivers |
 | `drivertest` / `proctest` | Run driver/process lifecycle tests |

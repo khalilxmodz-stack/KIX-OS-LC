@@ -149,7 +149,9 @@ if usb_only:
     if not wait_for("HELLO.KX", 5):
         raise SystemExit("QEMU USB test: mounted FAT32 volume could not list its files\\n" + log_text()[-7000:])
 
-    type_command("run hello.kx")
+    # Nested hub enumeration is slower than the direct controller path;
+    # leave enough time for every injected PS/2 key to reach the shell.
+    type_command("run hello.kx", key_delay=0.10)
     if not wait_for("Hello from a native KIX C program!", 6):
         raise SystemExit("QEMU USB test: executable could not be read from FAT32\\n" + log_text()[-7000:])
 
