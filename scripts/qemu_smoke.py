@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import socket
 import re
+import select
 import sys
 import time
 from pathlib import Path
@@ -72,29 +73,49 @@ for _ in range(100):
 else:
     raise SystemExit("QEMU smoke test: QEMU monitor did not become available")
 
-time.sleep(0.2)
 sock.settimeout(0.2)
-try:
-    sock.recv(4096)
-except (socket.timeout, OSError):
-    pass
+
+def read_monitor_response(timeout=2.0):
+    data = bytearray()
+    deadline = time.monotonic() + timeout
+    last_data = time.monotonic()
+    prompt_seen = False
+    while time.monotonic() < deadline:
+        remaining = max(0.0, deadline - time.monotonic())
+        readable, _, _ = select.select([sock], [], [], min(0.05, remaining))
+        if not readable:
+            if prompt_seen and time.monotonic() - last_data >= 0.05:
+                break
+            continue
+        try:
+            chunk = sock.recv(65536)
+        except socket.timeout:
+            continue
+        if not chunk:
+            break
+        data.extend(chunk)
+        last_data = time.monotonic()
+        prompt_seen = b"(qemu)" in data
+    return data.decode("latin-1", errors="ignore")
+
+def drain_monitor():
+    while True:
+        readable, _, _ = select.select([sock], [], [], 0.02)
+        if not readable:
+            return
+        try:
+            if not sock.recv(65536):
+                return
+        except (socket.timeout, OSError):
+            return
+
+# Consume QEMU's initial banner and prompt before sending the first command.
+read_monitor_response(1.0)
 
 def send_key(key, delay=0.12):
     sock.sendall(("sendkey " + key + "\n").encode("ascii"))
     time.sleep(delay)
-    previous_timeout = sock.gettimeout()
-    sock.setblocking(False)
-    try:
-        for _ in range(4):
-            try:
-                if not sock.recv(4096):
-                    break
-            except BlockingIOError:
-                break
-    except OSError:
-        pass
-    finally:
-        sock.settimeout(previous_timeout)
+    read_monitor_response(1.0)
 
 def type_command(text, key_delay=0.12):
     mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore", "/": "slash"}
@@ -119,12 +140,10 @@ def wait_for_new_marker(marker, previous_count, seconds=8):
     return False
 
 def monitor_command(command):
+    # Drain delayed HMP echo/prompt data, then collect the complete response.
+    drain_monitor()
     sock.sendall((command + "\n").encode("ascii"))
-    time.sleep(0.35)
-    try:
-        return sock.recv(4096).decode("latin-1", errors="ignore")
-    except (socket.timeout, OSError):
-        return ""
+    return read_monitor_response(3.0)
 
 if usb_only:
     # USB topology jobs validate storage enumeration and basic FAT32 I/O only.
@@ -788,9 +807,14 @@ if not usb_only:
         raise SystemExit("QEMU driver recovery: USB storage controller did not stop and restart\n" + log_text()[-7000:])
     if not wait_for("FAT32 remounted via USB", 12):
         raise SystemExit("QEMU driver recovery: FAT32 volume was not remounted after storage restart\n" + log_text()[-7000:])
+    recovery_log_start = len(log_text())
+    prompt_count = count_marker("KIX:/>")
     type_command("ls")
-    if not wait_for("HELLO.KX", 5):
-        raise SystemExit("QEMU driver recovery: disk was not readable after storage restart\n" + log_text()[-7000:])
+    if not wait_for_new_marker("KIX:/>", prompt_count, 6):
+        raise SystemExit("QEMU driver recovery: ls did not finish after storage restart\\n" + log_text()[-7000:])
+    recovery_output = log_text()[recovery_log_start:]
+    if "HELLO.KX" not in recovery_output or "ls: disk read error." in recovery_output or "UHCI BOT recovery:" in recovery_output:
+        raise SystemExit("QEMU driver recovery: fresh FAT32 read failed after storage restart\\n" + recovery_output[-7000:])
 
     # Remove the USB disk while the filesystem is still mounted. The following
     # read and create requests must fail at the block layer without false EOFs.
@@ -804,25 +828,41 @@ if not usb_only:
     type_command("touch OFFLINE.TXT")
     if not wait_for("touch: failed.", 5):
         raise SystemExit("QEMU USB unplug test: FAT32 write was not rejected after removal\\n" + log_text()[-7000:])
+    delete_reply = monitor_command("device_del usbdrive_dev")
+    if re.search(r"(^|\\n)\\s*(Error|Could not|Failed)", delete_reply, re.IGNORECASE):
+        raise SystemExit("QEMU USB unplug test: QEMU rejected device removal: " + delete_reply)
+    disconnected = count_marker("USB hot-plug: UHCI device disconnected")
+    if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", disconnected, 8):
+        raise SystemExit("QEMU USB unplug test: storage removal was not detected; device_del: " +
+                         delete_reply + "\\n" + log_text()[-7000:])
+    cat_error_count = count_marker("cat: cannot read file (missing, too large, or disk error).")
+    type_command("cat HELLO.KX")
+    if not wait_for_new_marker("cat: cannot read file (missing, too large, or disk error).", cat_error_count, 5):
+        raise SystemExit("QEMU USB unplug test: FAT32 read did not fail safely after removal\\n" + log_text()[-7000:])
+    touch_error_count = count_marker("touch: failed.")
+    type_command("touch OFFLINE.TXT")
+    if not wait_for_new_marker("touch: failed.", touch_error_count, 5):
+        raise SystemExit("QEMU USB unplug test: FAT32 write was not rejected after removal\\n" + log_text()[-7000:])
+    unmount_count = count_marker("FAT32 unmounted.")
     type_command("umount")
-    if not wait_for("FAT32 unmounted.", 5):
+    if not wait_for_new_marker("FAT32 unmounted.", unmount_count, 5):
         raise SystemExit("QEMU USB unplug test: could not unmount stale volume\\n" + log_text()[-7000:])
     connected = count_marker("USB hot-plug: UHCI device connected")
-    # Reattach with the same bus-selection behavior used by the initial QEMU
-    # command line. Let QEMU choose a free root port after the hot-unplug.
     reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive")
-    if "Error" in reconnect_reply:
+    if re.search(r"(^|\\n)\\s*(Error|Could not|Failed)", reconnect_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
     if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
         usb_listing = monitor_command("info usb")
-        raise SystemExit("QEMU USB unplug test: storage reconnection was not detected; info usb: " +
-                         usb_listing + "\\n" + log_text()[-7000:])
+        raise SystemExit("QEMU USB unplug test: storage reconnection was not detected. device_add: " +
+                         reconnect_reply + "; info usb: " + usb_listing + "\\n" + log_text()[-7000:])
+    mount_count = count_marker("FAT32 mounted via USB")
     type_command("mount")
-    if not wait_for("FAT32 mounted via USB", 10):
-        raise SystemExit("QEMU USB unplug test: FAT32 did not remount after reconnection\n" + log_text()[-7000:])
+    if not wait_for_new_marker("FAT32 mounted via USB", mount_count, 10):
+        raise SystemExit("QEMU USB unplug test: FAT32 did not remount after reconnection\\n" + log_text()[-7000:])
+    fat_test_count = count_marker("FAT32 self-test: multi-cluster write/read, overwrite, shrink and delete PASS.")
     type_command("fattest")
-    if not wait_for("FAT32 self-test: multi-cluster write/read, overwrite, shrink and delete PASS.", 12):
-        raise SystemExit("QEMU USB unplug test: FAT32 integrity failed after reconnection\n" + log_text()[-7000:])
+    if not wait_for_new_marker("FAT32 self-test: multi-cluster write/read, overwrite, shrink and delete PASS.", fat_test_count, 12):
+        raise SystemExit("QEMU USB unplug test: FAT32 integrity failed after reconnection\\n" + log_text()[-7000:])
 
 if expect_hid:
     # Attach HID only after storage and FAT32 have passed their write/read checks.
