@@ -351,6 +351,7 @@ static int execute_cpu(const KixProgramAPI* api,Cpu8086* cpu,const char* filenam
   }
  }
  if(!cpu->halted){out_text("DOS: instruction/time limit; program stopped safely.\n");return 0;}
+ if(dos_exit_code!=0u){api->puts("KIXDOSBOX_PROGRAM_EXIT_ERROR\n");return 0;}
  api->puts(is_exe?"KIXDOSBOX_EXE_PASS\n":"KIXDOSBOX_COM_PASS\n");
  if(video_mode==0x13u)api->puts("KIXDOSBOX_BIOS_VIDEO_PASS\n");
   if(filename[0]=='F'&&filename[1]=='I'&&filename[2]=='L'&&filename[3]=='E'&&filename[4]=='I'&&filename[5]=='O')api->puts("KIXDOSBOX_FILE_READ_PASS\n");
