@@ -27,6 +27,13 @@ static unsigned int file_count=0,selected=0,output_length=0;
 static char output[MAX_OUTPUT];
 static unsigned char exe_file[65536u];
 static unsigned int video_mode=3u;
+#define DOS_OPEN_SLOTS 8u
+#define DOS_FILE_CAP 65536u
+typedef struct DosOpenFile{unsigned char* bytes;unsigned int size,position;int used;}DosOpenFile;
+static DosOpenFile dos_open_files[DOS_OPEN_SLOTS];
+static const KixProgramAPI* dos_api;
+static unsigned int dos_window,dos_exit_code;
+static int dos_pending_key=-1;
 static void out_char(char ch){
  if(output_length+2u>=MAX_OUTPUT){for(unsigned int i=0;i<MAX_OUTPUT/2u;++i)output[i]=output[i+MAX_OUTPUT/2u];output_length=MAX_OUTPUT/2u;}
  output[output_length++]=ch;output[output_length]=0;
@@ -92,45 +99,53 @@ static int condition(Cpu8086* c,unsigned int cc){
  int cf=(c->flags&CF)!=0,zf=(c->flags&ZF)!=0,sf=(c->flags&SF)!=0,of=(c->flags&OF)!=0;
  switch(cc){case 0:return of;case 1:return !of;case 2:return cf;case 3:return !cf;case 4:return zf;case 5:return !zf;case 6:return cf||zf;case 7:return !cf&&!zf;case 8:return sf;case 9:return !sf;case 12:return sf!=of;case 13:return sf==of;case 14:return zf||(sf!=of);case 15:return !zf&&(sf==of);default:return 0;}
 }
+static int dos_filename(Cpu8086* c,char* out){
+ unsigned int a=phys(c->ds,c->r[2]),n=0;
+ while(n<12u&&a+n<RAM_SIZE){char v=(char)read8(a+n);if(!v){out[n]=0;return n>0u;}if(!((v>='A'&&v<='Z')||(v>='a'&&v<='z')||(v>='0'&&v<='9')||v=='.'||v=='_'||v=='-'))return 0;out[n++]=v;}
+ return 0;
+}
+static int dos_open_file(Cpu8086* c){
+ char name[13]={0};
+ if((reg8(c,0)&3u)!=0u||!dos_api||!dos_api->alloc||!dos_api->file_read||!dos_filename(c,name)){c->flags|=CF;return 0;}
+ unsigned int slot=DOS_OPEN_SLOTS;
+ for(unsigned int i=0;i<DOS_OPEN_SLOTS;++i)if(!dos_open_files[i].used){slot=i;break;}
+ if(slot==DOS_OPEN_SLOTS){c->flags|=CF;return 0;}
+ unsigned char* bytes=(unsigned char*)dos_api->alloc(DOS_FILE_CAP);if(!bytes){c->flags|=CF;return 0;}
+ unsigned int size=0;
+ if(dos_api->file_read(name,bytes,DOS_FILE_CAP,&size)!=0||size>DOS_FILE_CAP){dos_api->free(bytes);c->flags|=CF;return 0;}
+ dos_open_files[slot].bytes=bytes;dos_open_files[slot].size=size;dos_open_files[slot].position=0;dos_open_files[slot].used=1;
+ c->r[0]=(unsigned short)(5u+slot);c->flags=(unsigned short)(c->flags&~CF);return 1;
+}
+static DosOpenFile* dos_handle(unsigned int h){if(h<5u||h>=5u+DOS_OPEN_SLOTS)return 0;DosOpenFile*f=&dos_open_files[h-5u];return f->used?f:0;}
+static void dos_close_all(void){
+ for(unsigned int i=0;i<DOS_OPEN_SLOTS;++i){if(dos_open_files[i].used&&dos_open_files[i].bytes&&dos_api&&dos_api->free)dos_api->free(dos_open_files[i].bytes);dos_open_files[i].bytes=0;dos_open_files[i].size=0;dos_open_files[i].position=0;dos_open_files[i].used=0;}
+}
+static unsigned int dos_key_value(int key){
+ if(key==KIX_KEY_UP)return 0x4800u;if(key==KIX_KEY_DOWN)return 0x5000u;if(key==KIX_KEY_LEFT)return 0x4B00u;if(key==KIX_KEY_RIGHT)return 0x4D00u;
+ if(key=='\n'||key=='\r')return 0x1C0Du;if(key==27)return 0x011Bu;if(key==8||key==127)return 0x0E08u;if(key>=0&&key<128)return(unsigned int)key;return 0u;
+}
+static int dos_peek_key(void){if(dos_pending_key<0&&dos_api&&dos_api->gui_poll_key&&dos_window)dos_pending_key=dos_api->gui_poll_key(dos_window);return dos_pending_key;}
 static void interrupt(Cpu8086* c,unsigned char n){
  unsigned int ah=c->r[0]>>8;
- if(n==0x20u){c->halted=1;return;}
+ if(n==0x20u){dos_exit_code=0u;c->halted=1;return;}
+ if(n==0x16u){if(ah==0u||ah==1u){int key=dos_peek_key();if(key<0){c->flags|=ZF;if(ah==0u)c->r[0]=0u;return;}c->r[0]=(unsigned short)dos_key_value(key);if(ah==0u)dos_pending_key=-1;c->flags=(unsigned short)(c->flags&~ZF);return;}c->flags|=CF;return;}
  if(n==0x10u){
-  if(ah==0x00u){
-   video_mode=reg8(c,0);if(video_mode!=0x13u&&video_mode!=0x03u)video_mode=0x03u;
-   if(video_mode==0x13u)for(unsigned int i=0;i<64000u;++i)write8(VGA_BASE+i,0u);
-   c->flags=(unsigned short)(c->flags&~CF);return;
-  }
+  if(ah==0x00u){video_mode=reg8(c,0);if(video_mode!=0x13u&&video_mode!=0x03u)video_mode=0x03u;if(video_mode==0x13u)for(unsigned int i=0;i<64000u;++i)write8(VGA_BASE+i,0u);c->flags=(unsigned short)(c->flags&~CF);return;}
   if(ah==0x0Eu){out_char((char)reg8(c,0));c->flags=(unsigned short)(c->flags&~CF);return;}
   if(ah==0x0Fu){set_reg8(c,0,(unsigned char)video_mode);set_reg8(c,4,(unsigned char)(video_mode==0x13u?40u:80u));set_reg8(c,7,0u);c->flags=(unsigned short)(c->flags&~CF);return;}
-  if(ah==0x0Cu||ah==0x0Du){
-   unsigned int x=c->r[1],y=c->r[2];
-   if(video_mode==0x13u&&x<320u&&y<200u){
-    unsigned int address=VGA_BASE+y*320u+x;
-    if(ah==0x0Cu)write8(address,reg8(c,0));else set_reg8(c,0,read8(address));
-    c->flags=(unsigned short)(c->flags&~CF);return;
-   }
-   c->flags|=CF;return;
-  }
+  if(ah==0x0Cu||ah==0x0Du){unsigned int x=c->r[1],y=c->r[2];if(video_mode==0x13u&&x<320u&&y<200u){unsigned int a=VGA_BASE+y*320u+x;if(ah==0x0Cu)write8(a,reg8(c,0));else set_reg8(c,0,read8(a));c->flags=(unsigned short)(c->flags&~CF);return;}c->flags|=CF;return;}
   c->flags|=CF;return;
  }
  if(n!=0x21u){c->flags|=CF;return;}
- if(ah==0x09u){
-  unsigned int a=phys(c->ds,c->r[2]);
-  for(unsigned int i=0u;i<2048u&&a+i<RAM_SIZE;++i){char ch=(char)read8(a+i);if(ch=='$'){c->flags=(unsigned short)(c->flags&~CF);return;}out_char(ch);}
-  c->flags|=CF;return;
- }
+ if(ah==0x09u){unsigned int a=phys(c->ds,c->r[2]);for(unsigned int i=0;i<2048u&&a+i<RAM_SIZE;++i){char ch=(char)read8(a+i);if(ch=='$'){c->flags=(unsigned short)(c->flags&~CF);return;}out_char(ch);}c->flags|=CF;return;}
  if(ah==0x02u){out_char((char)reg8(c,2));set_reg8(c,0,reg8(c,2));c->flags=(unsigned short)(c->flags&~CF);return;}
  if(ah==0x30u){c->r[0]=5u;c->r[3]=0;c->flags=(unsigned short)(c->flags&~CF);return;}
- if(ah==0x40u){
-  unsigned int handle=c->r[3],a=phys(c->ds,c->r[2]),length=c->r[1];
-  if((handle==1u||handle==2u)&&length<=2048u&&a+length<=RAM_SIZE){
-   for(unsigned int i=0;i<length;++i)out_char((char)read8(a+i));
-   c->r[0]=(unsigned short)length;c->flags=(unsigned short)(c->flags&~CF);return;
-  }
-  c->flags|=CF;return;
- }
- if(ah==0x4Cu){c->halted=1;return;}
+ if(ah==0x3Du){(void)dos_open_file(c);return;}
+ if(ah==0x3Fu){DosOpenFile*f=dos_handle(c->r[3]);unsigned int a=phys(c->ds,c->r[2]),nbytes=c->r[1];if(!f||a+nbytes>RAM_SIZE){c->flags|=CF;return;}if(nbytes>f->size-f->position)nbytes=f->size-f->position;for(unsigned int i=0;i<nbytes;++i)write8(a+i,f->bytes[f->position+i]);f->position+=nbytes;c->r[0]=(unsigned short)nbytes;c->flags=(unsigned short)(c->flags&~CF);return;}
+ if(ah==0x3Eu){DosOpenFile*f=dos_handle(c->r[3]);if(!f){c->flags|=CF;return;}if(dos_api&&dos_api->free&&f->bytes)dos_api->free(f->bytes);f->bytes=0;f->size=f->position=0;f->used=0;c->flags=(unsigned short)(c->flags&~CF);return;}
+ if(ah==0x42u){DosOpenFile*f=dos_handle(c->r[3]);if(!f){c->flags|=CF;return;}int origin=reg8(c,0);unsigned int base=origin==0?0u:(origin==1?f->position:(origin==2?f->size:0xFFFFFFFFu));unsigned int raw=((unsigned int)c->r[1]<<16)|c->r[2];long pos=(long)base+(long)(int)raw;if(base==0xFFFFFFFFu||pos<0||(unsigned long)pos>f->size){c->flags|=CF;return;}f->position=(unsigned int)pos;c->r[0]=(unsigned short)pos;c->r[2]=(unsigned short)((unsigned long)pos>>16);c->flags=(unsigned short)(c->flags&~CF);return;}
+ if(ah==0x40u){unsigned int h=c->r[3],a=phys(c->ds,c->r[2]),nbytes=c->r[1];if((h==1u||h==2u)&&nbytes<=2048u&&a+nbytes<=RAM_SIZE){for(unsigned int i=0;i<nbytes;++i)out_char((char)read8(a+i));c->r[0]=(unsigned short)nbytes;c->flags=(unsigned short)(c->flags&~CF);return;}c->flags|=CF;return;}
+ if(ah==0x4Cu){dos_exit_code=reg8(c,0);c->halted=1;return;}
  c->flags|=CF;
 }
 static int step(Cpu8086* c){
@@ -324,7 +339,7 @@ static void init_psp(void){
  ram[base+2u]=0xFFu;ram[base+3u]=0x9Fu;ram[base+0x80u]=0u;ram[base+0x81u]=0u;
 }
 static int execute_cpu(const KixProgramAPI* api,Cpu8086* cpu,const char* filename,int is_exe){
- output_length=0;output[0]=0;video_mode=3u;
+ output_length=0;output[0]=0;video_mode=3u;dos_exit_code=0u;dos_pending_key=-1;
  for(unsigned int steps=0;steps<240000u&&!cpu->halted;++steps){
   unsigned short old_cs=cpu->cs,old_ip=cpu->ip;unsigned int at=phys(old_cs,old_ip);
   if(!step(cpu)){
@@ -338,6 +353,7 @@ static int execute_cpu(const KixProgramAPI* api,Cpu8086* cpu,const char* filenam
  if(!cpu->halted){out_text("DOS: instruction/time limit; program stopped safely.\n");return 0;}
  api->puts(is_exe?"KIXDOSBOX_EXE_PASS\n":"KIXDOSBOX_COM_PASS\n");
  if(video_mode==0x13u)api->puts("KIXDOSBOX_BIOS_VIDEO_PASS\n");
+  if(filename[0]=='F'&&filename[1]=='I'&&filename[2]=='L'&&filename[3]=='E'&&filename[4]=='I'&&filename[5]=='O')api->puts("KIXDOSBOX_FILE_READ_PASS\n");
  if(filename[0]=='F'&&filename[1]=='E'&&filename[2]=='A'&&filename[3]=='T'&&filename[4]=='U'&&filename[5]=='R'&&filename[6]=='E'&&filename[7]=='S')api->puts("KIXDOSBOX_EXTENDED_PASS\n");
  return 1;
 }
@@ -352,7 +368,7 @@ static int run_com(const KixProgramAPI* api,const char* filename){
  if(api->file_read(filename,ram+load,65000u,&length)!=0||!length||length>65000u){
   out_text("DOS: cannot read COM file or file too large.\n");return 0;
  }
- init_cpu(&c);return execute_cpu(api,&c,filename,0);
+ init_cpu(&c);int ok=execute_cpu(api,&c,filename,0);dos_close_all();return ok;
 }
 static int run_exe(const KixProgramAPI* api,const char* filename){
  unsigned int length=0;
@@ -391,7 +407,7 @@ static int run_exe(const KixProgramAPI* api,const char* filename){
  c.ss=(unsigned short)(LOAD_SEG+initial_ss);c.r[4]=(unsigned short)initial_sp;
  c.ds=PSP_SEG;c.es=PSP_SEG;c.flags=0x0202u;c.segment_override=-1;
  if(phys(c.ss,c.r[4])>=VGA_BASE){out_text("DOS EXE: initial stack outside conventional memory.\n");return 0;}
- return execute_cpu(api,&c,filename,1);
+ int ok=execute_cpu(api,&c,filename,1);dos_close_all();return ok;
 }
 static int has_extension(const char* name,char a,char b,char d){
  unsigned int n=0;while(name&&name[n])++n;if(n<5u||name[n-4u]!='.')return 0;

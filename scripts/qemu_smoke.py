@@ -249,19 +249,31 @@ if not wait_for("Hello from KIX C++!"):
 cpp_prompt = count_marker("KIX:/>")
 type_command("cppstudio")
 if not wait_for("KIXCPP_EDITOR_READY", 8):
-    raise SystemExit("QEMU C/C++ Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU C/C++ Studio test: Ring 3 editor did not start\n" + log_text()[-7000:])
+compile_count = count_marker("KIXCC_COMPILE_PASS")
+run_count = count_marker("KIXCC_RUN_PASS")
 send_key("ctrl-r")
-if not wait_for("KIXCPP_RUN_OK", 6) or not wait_for("KIX C++ runtime: PASS", 8):
-    raise SystemExit("QEMU C/C++ Studio test: C++ program did not launch from the editor\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIXCC_COMPILE_PASS", compile_count, 8):
+    raise SystemExit("QEMU embedded compiler test: C++ source compilation failed\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIXCC_RUN_PASS", run_count, 8):
+    raise SystemExit("QEMU embedded compiler test: C++ executable did not launch\n" + log_text()[-7000:])
+if not wait_for("KIX embedded C++: PASS", 8):
+    raise SystemExit("QEMU embedded compiler test: generated C++ program did not run\n" + log_text()[-7000:])
 send_key("ctrl-o")
 if not wait_for("KIXCPP_MODE_C", 5):
-    raise SystemExit("QEMU C/C++ Studio test: switching to C source mode failed\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU C/C++ Studio test: switching to C source mode failed\n" + log_text()[-7000:])
+compile_count = count_marker("KIXCC_COMPILE_PASS")
+run_count = count_marker("KIXCC_RUN_PASS")
 send_key("ctrl-r")
-if not wait_for("KIXCPP_RUN_OK", 6) or not wait_for("KIX C runtime: PASS", 8):
-    raise SystemExit("QEMU C/C++ Studio test: C program did not launch from the editor\\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIXCC_COMPILE_PASS", compile_count, 8):
+    raise SystemExit("QEMU embedded compiler test: C source compilation failed\n" + log_text()[-7000:])
+if not wait_for_new_marker("KIXCC_RUN_PASS", run_count, 8):
+    raise SystemExit("QEMU embedded compiler test: C executable did not launch\n" + log_text()[-7000:])
+if not wait_for("KIX embedded C: PASS", 8):
+    raise SystemExit("QEMU embedded compiler test: generated C program did not run\n" + log_text()[-7000:])
 send_key("esc")
 if not wait_for("KIXCPP_EDITOR_DONE", 8) or not wait_for_new_marker("KIX:/>", cpp_prompt, 6):
-    raise SystemExit("QEMU C++ Studio test: editor did not close cleanly\n" + log_text()[-7000:])
+    raise SystemExit("QEMU C/C++ Studio test: editor did not close cleanly\n" + log_text()[-7000:])
 
 taskmgr_prompt = count_marker("KIX:/>")
 type_command("taskmgr")
@@ -463,26 +475,31 @@ if not wait_for("KIXFILEOPS_PASS", 8) or "KIXFILEOPS_FAIL" in log_text():
 
 type_command("dosbox")
 if not wait_for("KIXDOSBOX_RING3_READY", 8):
-    raise SystemExit("QEMU DOSBox Lite test: Ring 3 emulator did not start\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox Lite test: Ring 3 emulator did not start\n" + log_text()[-7000:])
 send_key("ret")
 if not wait_for("KIXDOSBOX_COM_PASS", 8):
-    raise SystemExit("QEMU DOSBox Lite test: basic .COM execution failed\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox Lite test: basic .COM execution failed\n" + log_text()[-7000:])
 send_key("esc")
 send_key("down")
 send_key("ret")
 if not wait_for("KIXDOSBOX_EXTENDED_PASS", 8):
-    raise SystemExit("QEMU DOSBox Lite test: new 8086 and DOS INT 21h/40 support failed\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox Lite test: extended 8086 and DOS services failed\n" + log_text()[-7000:])
+send_key("esc")
+send_key("down")
+send_key("ret")
+if not wait_for("KIXDOSBOX_FILE_READ_PASS", 8):
+    raise SystemExit("QEMU DOSBox file API test: INT 21h open/read/close failed\n" + log_text()[-7000:])
 send_key("esc")
 send_key("down")
 send_key("ret")
 if not wait_for("KIXDOSBOX_EXE_PASS", 8):
-    raise SystemExit("QEMU DOSBox EXE test: MZ executable did not launch or exit\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox EXE test: MZ executable did not launch or exit\n" + log_text()[-7000:])
 if not wait_for("KIXDOSBOX_BIOS_VIDEO_PASS", 8):
-    raise SystemExit("QEMU DOSBox BIOS test: INT 10h Mode 13h graphics did not render\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox BIOS test: INT 10h Mode 13h graphics did not render\n" + log_text()[-7000:])
 send_key("esc")
 send_key("esc")
 if not wait_for("KIXDOSBOX_DONE", 6):
-    raise SystemExit("QEMU DOSBox Lite test: emulator did not close cleanly\\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox Lite test: emulator did not close cleanly\n" + log_text()[-7000:])
 
 type_command("sound")
 if not wait_for("KIXSOUND_RING3_READY", 8):

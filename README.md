@@ -106,26 +106,19 @@ File Manager supports scrolling plus C (copy) and V (move). It creates a non-ove
 
 Mesh Studio now sleeps while idle, redraws after input or scene changes, and caps continuous preview/rotation updates at about 30 frames per second. This avoids repainting the software-rendered scene on every idle poll.
 
-## C++ Studio and runtime foundation
+## C/C++ Studio and embedded compiler
 
-`cppstudio` opens a Ring 3 C/C++ Studio. **Ctrl+O** switches between `MAIN.CPP` and `MAIN.C`, **Ctrl+S** saves the selected source, **Ctrl+R** launches the matching prebuilt program (`MAIN.KX` for C++ or `MAINC.KX` for C) as a separate Ring 3 process, and **Ctrl+Q** or **Escape** exits. The default FAT32 image includes example executables for both languages. To compile your own edited source, run `scripts/kixcc.sh source.cpp MAIN.KX` or `scripts/kixcc.sh source.c MAINC.KX` in the Linux build environment, then copy the resulting `.KX` file to the FAT32 root. KIX OS currently supplies the C/C++ program ABI and runtime helpers, but it does **not** yet contain an on-device C/C++ compiler. The freestanding runtime includes allocation, output, sleep, integer formatting and a small `kix::Vector<T>`; exceptions, RTTI, static global constructors, iostreams and the full STL are not available.
+\`cppstudio\` opens the Ring 3 source editor for \`MAIN.CPP\` and \`MAIN.C\`. Ctrl+S saves, Ctrl+O switches language, Ctrl+R invokes the on-device compiler and runs the generated program, Tab inserts four spaces, and Escape closes the editor. The editor intentionally has **no autocomplete**.
+
+The FAT32 image includes \`KIXCC.KX\`, a small native x86 code generator that runs inside KIX OS in Ring 3. It reads the selected source file, generates a KX32 executable, writes \`MAIN.KX\` or \`MAINC.KX\`, and starts it as another Ring 3 process. Shell commands are \`cc FILE.C\` and \`c++ FILE.CPP\`.
+
+This is an initial C/C++ language subset, **not GCC, Clang, or a full ISO C/C++ compiler**. It recognizes an \`_start\` function containing \`api->puts("text");\`, \`puts("text");\`, \`kix::print("text");\`, \`api->putc('x');\`, \`api->sleep(number);\`, \`api->yield();\`, and optional \`return;\`. String escapes \`\\n\`, \`\\r\`, \`\\t\`, \`\\0\`, \`\\\\\` and \`\\"\` are supported. General variables, expressions, loops, classes, templates, the standard library, exceptions and RTTI are not implemented. For the wider freestanding C/C++ toolchain, use \`scripts/kixcc.sh\` in the Linux build environment.
 
 ## DOSBox Lite and Sound Player
 
-The `dosbox` command opens a Ring 3 8086 real-mode compatibility runner. It accepts `.COM` programs and small MZ `.EXE` files, relocates MZ images into bounded conventional memory, and models 20-bit segmented addressing, the PSP, segment overrides, far calls/returns and common string instructions. The initial BIOS surface includes INT 10h teletype, mode set/query, and pixel read/write for VGA Mode 13h (320×200 indexed colour); DOS services include INT 21h functions 02h, 09h, 30h, 40h (stdout/stderr write) and 4Ch. Unsupported instructions, malformed EXE headers, out-of-range relocations and runaway execution stop safely.
+The \`dosbox\` command opens a Ring 3 8086 real-mode compatibility runner. It accepts \`.COM\` programs and small MZ \`.EXE\` files, relocates MZ images into bounded conventional memory, and models 20-bit segmented addressing, the PSP, segment overrides, far calls/returns and common string instructions. BIOS services include INT 10h teletype, mode set/query and Mode 13h pixel access, plus non-blocking INT 16h keyboard polling. DOS INT 21h includes console output/version/exit and read-only file open (3Dh), read (3Fh), close (3Eh) and seek (42h). File data is copied through bounded Ring 3 buffers and open handles are released after each program run. Unsupported instructions, malformed EXE headers, invalid file ranges and runaway execution stop safely.
 
-This remains a KIX OS compatibility subset, **not the upstream DOSBox project**. The current MZ loader is intentionally size-bounded, and BIOS graphics support is an initial Mode 13h implementation rather than a complete VGA card or PC BIOS. Interactive DOS keyboard services, disk/file handles beyond the basic console output subset, sound-card emulation and the full DOS API are not implemented. `HELLO.COM`, `FEATURES.COM` and `DOSDEMO.EXE` are included as smoke-test examples.
-
-The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank. Press P for `SONG.KMS`, T for a test tone, 1–7 for coin, jump, laser, alarm, power-up, win and game-over effects, and S to stop. KIXGL DevGames uses the same effects through `SOUND 1..7` or `TONE frequency ticks`. `SONG.KMS` contains one frequency and duration per line, for example:
-
-~~~text
-440 8
-494 8
-523 12
-0 4
-~~~
-
-A duration unit is one timer tick (about 10 ms). These effects use the bounded monophonic PC-speaker service. Separately, `wav` plays PCM RIFF/WAVE files through the kernel-owned AC97 DMA path when a compatible AC97 controller and codec are present; this is hardware-dependent and does not imply MP3 or other compressed-audio support.
+This remains a KIX OS compatibility subset, **not the upstream DOSBox project**. The bounded MZ loader and initial VGA Mode 13h implementation do not provide complete PC BIOS, DOS, VGA, Sound Blaster, or sound-card emulation. DOS file handles are read-only, and keyboard polling is non-blocking. \`HELLO.COM\`, \`FEATURES.COM\`, \`FILEIO.COM\` and \`DOSDEMO.EXE\` are included as smoke-test examples.
 
 ## Keyboard layouts and text input
 
@@ -154,7 +147,8 @@ These improvements broaden common mouse compatibility but do not mean every vend
 | dosbox, sound, wav | Expanded DOS .COM runner, PC speaker effects and AC97 PCM WAV player |
 | devgames, kgl | Open KIXGL DevGames and run/edit KGL 3D game scenes |
 | kixgl | Open the KIXGL texture, raycast and collision lab |
-| cppstudio, cpp | Open the Ring 3 C/C++ Studio; Ctrl+R starts a compiled Ring 3 executable |
+| cppstudio, cpp | Open the Ring 3 C/C++ editor; Ctrl+R compiles the supported subset and runs it |
+| cc FILE.C, c++ FILE.CPP | Compile a source file with the embedded KIXCC subset |
 | mesh, cube3d, gltri, gameboy ROM.GB | 3D and Game Boy applications |
 | games, basic FILE.BAS, html FILE.HTML | Games and experimental runtimes |
 | run FILE.KX, spawn FILE.KX, runall, ps, kill PID | Ring 3 programs and process management |
@@ -195,7 +189,7 @@ The build script produces build/kix-os.iso, build/kix-os-usb.img, the KX32 progr
 - KixBoy targets classic Game Boy .GB ROMs and ROM-only/MBC1 cartridges; Game Boy Advance .GBA, Game Boy Color and other mappers are not supported.
 - HTML Viewer is experimental and does not execute JavaScript.
 - Unicode rendering currently covers Plane 0; supplementary planes, Arabic shaping, bidirectional layout, combining-mark composition and general-purpose Unicode keyboard entry are not implemented. Keyboard input currently provides the EN/FR layouts and their supported Latin accented characters. Unifont itself provides code-point glyphs rather than complex-script shaping.
-- DOSBox Lite is an 8086 `.COM` and bounded MZ `.EXE` compatibility subset, not a complete DOSBox emulator. It supports 20-bit real-mode addressing, selected DOS/BIOS interrupts, an initial VGA Mode 13h framebuffer and an instruction limit; it does not provide complete PC BIOS, DOS or VGA compatibility.
+- DOSBox Lite is an 8086 `.COM` and bounded MZ `.EXE` compatibility subset, not the upstream DOSBox emulator. It supports 20-bit real-mode addressing, selected DOS/BIOS interrupts including read-only file handles and non-blocking keyboard polling, an initial VGA Mode 13h framebuffer and an instruction limit. It does not provide complete PC BIOS, DOS, VGA or sound-card compatibility.
 - Networking is disabled in the current offline-first build.
 
 ## Project direction

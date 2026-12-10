@@ -63,7 +63,9 @@ void print_help(){
  console_write_line("  gltri             Start the KIXGL software 3D triangle demo");
  console_write_line("  devgames          Open KIXGL DevGames and run/edit KGL 3D games");
  console_write_line("  kixgl             Open KIXGL texture, raycast and collision lab");
- console_write_line("  cppstudio         Open the Ring 3 C++ source editor");
+ console_write_line("  cppstudio         Open the Ring 3 C/C++ source editor");
+ console_write_line("  cc FILE.C         Compile supported C source inside KIX OS");
+ console_write_line("  c++ FILE.CPP      Compile supported C++ source inside KIX OS");
  console_write_line("  html FILE.HTML    Open a local HTML page (basic tags, no scripts)");
  console_write_line("  user NAME         Set the local account username");
  console_write_line("  passwd            Set a password (stored as a salted PBKDF2 verifier)");
@@ -250,6 +252,23 @@ void shell_execute(char* line){
  else if(text_equals(line,"devgames")||text_equals(line,"kgl"))program_run("KIXGLDG.KX");
  else if(text_equals(line,"kixgl")||text_equals(line,"kixglab"))program_run("KIXGLAB.KX");
  else if(text_equals(line,"cppstudio")||text_equals(line,"cpp"))program_run("CPPEDIT.KX");
+  else if(text_equals(line,"cc")||text_equals(line,"c++")){
+   u32 n=0;while(args[n])++n;
+   bool is_c=n>=3u&&args[n-2u]=='.'&&(args[n-1u]=='c'||args[n-1u]=='C');
+   bool is_cpp=n>=5u&&args[n-4u]=='.'&&
+               (args[n-3u]=='c'||args[n-3u]=='C')&&
+               (args[n-2u]=='p'||args[n-2u]=='P')&&
+               (args[n-1u]=='p'||args[n-1u]=='P');
+   bool safe=n>0u&&n<=12u;
+   for(u32 i=0;i<n;++i){char c=args[i];if(!((c>='A'&&c<='Z')||
+      (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))safe=false;}
+   if(!safe||!((text_equals(line,"cc")&&is_c)||(text_equals(line,"c++")&&is_cpp)))
+    console_write_line("Usage: cc FILE.C | c++ FILE.CPP (root FAT32 8.3 name).");
+   else if(!filesystem_write_file("CCINPUT.TXT",args,n))
+    console_write_line("Compiler: could not save source selection.");
+   else program_run("KIXCC.KX");
+  }
+
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basic"))basic_run(args);
  else if(text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer"))window_open_app(WINDOW_APP_PNG_VIEWER,args);

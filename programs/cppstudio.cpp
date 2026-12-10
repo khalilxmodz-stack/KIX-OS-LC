@@ -6,7 +6,7 @@
 #include "kix_ui.h"
 #define W 320u
 #define H 240u
-#define CAP 2048u
+#define CAP 8192u
 static unsigned char* frame;
 static char source[CAP];
 static unsigned int length=0,cursor=0,scroll_line=0;
@@ -18,9 +18,9 @@ static int utf8_cont(unsigned char c){return (c&0xC0u)==0x80u;}
 static unsigned int codepoint_column(unsigned int start,unsigned int end){unsigned int n=0;for(unsigned int i=start;i<end;++i)if(!utf8_cont((unsigned char)source[i]))++n;return n;}
 static unsigned int byte_for_column(unsigned int start,unsigned int end,unsigned int wanted){unsigned int n=0;for(unsigned int i=start;i<end;++i)if(!utf8_cont((unsigned char)source[i])){if(n==wanted)return i;++n;}return end;}
 static void defaults(void){
- static const char cpp_sample[]="#include \"kix_cpp_runtime.hpp\"\nextern \"C\" void _start(const KixProgramAPI* api) {\n    kix::initialize(api);\n    kix::Vector<int> values;\n    if (!values.push_back(42)) { kix::print(\"C++ runtime allocation failed.\\n\"); return; }\n    kix::print(\"KIX C++ runtime: PASS\\nvalue = \");\n    kix::print_int(values[0]);\n    kix::print(\"\\n\");\n}\n";
- static const char c_sample[]="#include \"kix_program.h\"\nvoid _start(const KixProgramAPI* api) {\n    api->puts(\"KIX C runtime: PASS\\n\");\n}\n";
- const char* sample=filename[6]==0?c_sample:cpp_sample;
+ static const char cpp_sample[]="#include \"kix_program.h\"\nextern \"C\" void _start(const KixProgramAPI* api) {\n    api->puts(\"KIX embedded C++: PASS\\n\");\n}\n";
+ static const char c_sample[]="#include \"kix_program.h\"\nvoid _start(const KixProgramAPI* api) {\n    api->puts(\"KIX embedded C: PASS\\n\");\n}\n";
+const char* sample=filename[6]==0?c_sample:cpp_sample;
  length=0;while(sample[length]&&length+1u<CAP){source[length]=sample[length];++length;}source[length]=0;cursor=0;scroll_line=0;
 }
 static int load_file(const KixProgramAPI* api){
@@ -71,8 +71,8 @@ static void draw_editor(void){
   if(at>=length)break;if(source[at]=='\n')++at;++line;
  }
  kixui_rect(frame,W,H,0,216,W,24,10,23,37);
- kixui_text(frame,W,H,7,220,"CTRL+S SAVE  CTRL+R RUN  CTRL+O MODE",138,211,235);
- kixui_text(frame,W,H,7,231,"RUNS PREBUILT .KX  |  CTRL+Q / ESC EXIT",138,211,235);
+ kixui_text(frame,W,H,7,220,"CTRL+S SAVE  CTRL+R COMPILE/RUN",138,211,235);
+ kixui_text(frame,W,H,7,231,"TAB=4 SPACES  |  NO AUTOCOMPLETE  |  ESC EXIT",138,211,235);
 }
 void _start(const KixProgramAPI* api){
  if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->sleep)return;
@@ -93,11 +93,17 @@ void _start(const KixProgramAPI* api){
   }
   else if(key==18){
    if(!save_file(api))api->puts("KIXCPP_RUN_SAVE_FAIL\n");
-   else if(!api->program_spawn)api->puts("KIXCPP_RUN_UNAVAILABLE\n");
-   else if(api->program_spawn(filename[6]==0?"MAINC.KX":"MAIN.KX"))api->puts("KIXCPP_RUN_OK\n");
-   else api->puts("KIXCPP_RUN_FAIL\n");
+   else if(!api->program_spawn||!api->file_write)api->puts("KIXCPP_RUN_UNAVAILABLE\n");
+   else {
+    unsigned int name_length=0;
+    while(filename[name_length])++name_length;
+    if(api->file_write("CCINPUT.TXT",(const unsigned char*)filename,name_length)!=0)
+     api->puts("KIXCPP_RUN_FAIL\n");
+    else if(api->program_spawn("KIXCC.KX"))api->puts("KIXCPP_RUN_OK\n");
+    else api->puts("KIXCPP_RUN_FAIL\n");
+   }
   }
-  else if(key==KIX_KEY_LEFT)move_left();
+else if(key==KIX_KEY_LEFT)move_left();
   else if(key==KIX_KEY_RIGHT)move_right();
   else if(key==KIX_KEY_UP)move_vertical(-1);
   else if(key==KIX_KEY_DOWN)move_vertical(1);
@@ -106,6 +112,7 @@ void _start(const KixProgramAPI* api){
   else if(key==KIX_KEY_DELETE)erase_at();
   else if(key==8||key==127)erase_before();
   else if(key=='\n'||key=='\r')insert_char('\n');
+  else if(key==9){insert_char(' ');insert_char(' ');insert_char(' ');insert_char(' ');}
   else if(key>=32&&key<=126)insert_char((char)key);
   else if(key>=0x80&&key<0x110000&&!(key>=KIX_KEY_UP&&key<=KIX_KEY_PAGE_DOWN))insert_codepoint((unsigned int)key);
   if(key>=0){draw_editor();(void)api->gui_blit(win,frame,W,H);}

@@ -51,3 +51,52 @@ if len(sys.argv) > 3:
     exe.write_bytes(header + code)
     print(f"Created BIOS graphics fixture {exe}")
 print(f"Created {out}")
+
+if len(sys.argv) > 4:
+    fileio = Path(sys.argv[4])
+    code = bytearray()
+    labels = {}
+    rel8 = []
+    abs16 = []
+    def op(*values):
+        code.extend(values)
+    def mov_dx(name):
+        op(0xBA, 0x00, 0x00)
+        abs16.append((len(code) - 2, name))
+    def branch(opcode, name):
+        op(opcode, 0x00)
+        rel8.append((len(code) - 1, name))
+    op(0xB8, 0x00, 0x3D)
+    mov_dx("filename")
+    op(0xCD, 0x21)
+    branch(0x72, "failed")
+    op(0x89, 0xC3, 0xB4, 0x3F, 0xB9, 0x04, 0x00)
+    mov_dx("buffer")
+    op(0xCD, 0x21)
+    branch(0x72, "failed")
+    op(0x3D, 0x04, 0x00)
+    branch(0x75, "failed")
+    op(0xB4, 0x3E, 0xCD, 0x21)
+    branch(0x72, "failed")
+    mov_dx("success")
+    op(0xB4, 0x09, 0xCD, 0x21, 0xB8, 0x00, 0x4C, 0xCD, 0x21)
+    labels["failed"] = len(code)
+    mov_dx("failure")
+    op(0xB4, 0x09, 0xCD, 0x21, 0xB8, 0x01, 0x4C, 0xCD, 0x21)
+    labels["filename"] = len(code)
+    code.extend(b"HELLO.COM\0")
+    labels["buffer"] = len(code)
+    code.extend(b"\0\0\0\0")
+    labels["success"] = len(code)
+    code.extend(b"DOS FILE READ PASS\r\n$")
+    labels["failure"] = len(code)
+    code.extend(b"DOS FILE READ FAIL\r\n$")
+    for at, name in abs16:
+        code[at:at + 2] = (0x100 + labels[name]).to_bytes(2, "little")
+    for at, name in rel8:
+        delta = labels[name] - (at + 1)
+        if not -128 <= delta <= 127:
+            raise SystemExit("FILEIO.COM branch is out of range")
+        code[at] = delta & 0xFF
+    fileio.write_bytes(code)
+    print(f"Created {fileio}")
