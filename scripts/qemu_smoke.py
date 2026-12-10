@@ -840,7 +840,7 @@ if not usb_only:
     # Reattach through a second QEMU block backend opened with share-rw.
     # This avoids racing asynchronous release of the original device's drive.
     connected = count_marker("USB hot-plug: UHCI device connected")
-    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive_reconnect")
+    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,port=1,drive=usbdrive_reconnect")
     if re.search(r"(^|\n)\s*(Error|Could not|Failed)", reconnect_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
     if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
