@@ -828,10 +828,10 @@ if not usb_only:
     type_command("touch OFFLINE.TXT")
     if not wait_for("touch: failed.", 5):
         raise SystemExit("QEMU USB unplug test: FAT32 write was not rejected after removal\\n" + log_text()[-7000:])
+    disconnected = count_marker("USB hot-plug: UHCI device disconnected")
     delete_reply = monitor_command("device_del usbdrive_dev")
     if re.search(r"(^|\n)\s*(Error|Could not|Failed)", delete_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected device removal: " + delete_reply)
-    disconnected = count_marker("USB hot-plug: UHCI device disconnected")
     if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", disconnected, 8):
         raise SystemExit("QEMU USB unplug test: storage removal was not detected; device_del: " +
                          delete_reply + "\\n" + log_text()[-7000:])
