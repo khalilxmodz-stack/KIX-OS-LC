@@ -685,6 +685,8 @@ if not wait_for("KIXPAINT_DONE", 6):
 send_key("esc")
 type_command("close")
 
+# Turn NumLock on so keypad 6 is delivered as a digit instead of an arrow.
+send_key("num_lock")
 # Test the numeric keypad as a separate physical input path.
 paint_keypad_before = count_marker("KIXPAINT_RING3_READY")
 type_command("apps")
