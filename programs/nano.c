@@ -94,7 +94,7 @@ void _start(const KixProgramAPI* api){
   else if(key==8||key==127)backspace();
   else if(key=='\n'||key=='\r')insert('\n');
   else if(key>=32&&key<=126)insert((char)key);
-  else if(key>=0x80&&key<0x110000)insert_codepoint((unsigned int)key);
+  else if(key>=0x80&&key<0x110000&&!(key>=KIX_KEY_UP&&key<=KIX_KEY_PAGE_DOWN))insert_codepoint((unsigned int)key);
   if(key>=0){draw();(void)api->gui_blit(win,frame,W,H);}
   api->sleep(1u);
  }
