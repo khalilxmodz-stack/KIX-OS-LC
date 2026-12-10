@@ -595,7 +595,7 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
         "Software-rendered triangle demo", "KIXGL texture and world lab",
         "Freestanding C++ source editor", "Run a local Game Boy ROM",
         "Run bounded DOS COM and EXE files", "PC speaker sound effects",
-        "Play PCM WAV audio files", "Create and preview KGL scenes", "Run the native C sample", "Run the native C++ sample", "Run the x86 Assembly sample"
+        "Play PCM WAV audio files", "Create and preview KGL scenes", "Run the native C sample", "Run the native C++ sample", "Run the x86 Assembly sample", "Edit, save and run KIX BASIC programs"
     };
     static const u32 icon_colors[APP_LAUNCHER_COUNT] = {
         0x287DADu,0x2E9A78u,0x426CA8u,0xB17A34u,0x557CBAu,
