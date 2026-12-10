@@ -44,6 +44,7 @@ void print_help(){
  console_write_line("  asm [FILE.ASM]    Open x86 Assembly Studio");
  console_write_line("  wallpaper         Choose a desktop background");
  console_write_line("  apps              Open the application launcher");
+ console_write_line("  appstest          Test launcher Enter, keypad and EN/FR shortcuts");
  console_write_line("  paint             Open Paint Studio (Ring 3)");
  console_write_line("  dosbox            Run DOSBox Lite (8086 .COM compatibility)");
  console_write_line("  sound             Open the PC-speaker Sound Player");
@@ -179,6 +180,8 @@ void shell_execute(char* line){
    console_write_line(keyboard_layout_self_test()?"Keyboard layout self-test: PASS":"Keyboard layout self-test: FAIL");
   }else console_write_line("Usage: keymap [en|fr|test]");
  }
+ else if(text_equals(line,"appstest"))
+  console_write_line(window_launcher_key_self_test()?"Apps launcher key self-test: PASS":"Apps launcher key self-test: FAIL");
  else if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
