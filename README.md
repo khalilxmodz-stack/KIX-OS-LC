@@ -125,6 +125,10 @@ The `sound` command opens a Ring 3 player using the shared KIX Audio effect bank
 
 A duration unit is one timer tick (about 10 ms). These effects use the bounded monophonic PC-speaker service. Separately, `wav` plays PCM RIFF/WAVE files through the kernel-owned AC97 DMA path when a compatible AC97 controller and codec are present; this is hardware-dependent and does not imply MP3 or other compressed-audio support.
 
+## Keyboard layouts
+
+Use `keymap en` for English QWERTY or `keymap fr` for French AZERTY. The selection is shared by USB HID and PS/2 keyboards for the current session. French layout includes direct `é`, `è`, `à`, `ç`, `ù` input plus circumflex and diaeresis dead-key composition. The shell stores UTF-8 input; `keymap test` runs built-in translation checks.
+
 ## Useful terminal commands
 
 | Command | Purpose |
