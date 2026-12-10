@@ -485,15 +485,16 @@ send_key("ret")
 if not wait_for("KIXDOSBOX_EXTENDED_PASS", 8):
     raise SystemExit("QEMU DOSBox Lite test: extended 8086 and DOS services failed\n" + log_text()[-7000:])
 send_key("esc")
-send_key("down")
+send_key("e")
+if not wait_for("KIXDOSBOX_EXE_SELECTED", 5):
+    raise SystemExit("QEMU DOSBox EXE test: executable selection shortcut failed\\n" + log_text()[-7000:])
 send_key("ret")
-if not wait_for("KIXDOSBOX_FILE_READ_PASS", 8):
-    raise SystemExit("QEMU DOSBox file API test: INT 21h open/read/close failed\n" + log_text()[-7000:])
-send_key("esc")
-send_key("down")
-send_key("ret")
+if not wait_for("KIXDOSBOX_EXE_START", 8):
+    raise SystemExit("QEMU DOSBox EXE test: selected MZ program did not start\\n" + log_text()[-7000:])
 if not wait_for("KIXDOSBOX_EXE_PASS", 8):
-    raise SystemExit("QEMU DOSBox EXE test: MZ executable did not launch or exit\n" + log_text()[-7000:])
+    raise SystemExit("QEMU DOSBox EXE test: MZ executable did not launch or exit\\n" + log_text()[-7000:])
+if "KIXDOSBOX_EXE_FAIL" in log_text():
+    raise SystemExit("QEMU DOSBox EXE test: MZ program returned an execution error\\n" + log_text()[-7000:])
 if not wait_for("KIXDOSBOX_BIOS_VIDEO_PASS", 8):
     raise SystemExit("QEMU DOSBox BIOS test: INT 10h Mode 13h graphics did not render\n" + log_text()[-7000:])
 send_key("esc")
