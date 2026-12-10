@@ -660,6 +660,9 @@ bool launch_launcher_app(u32 selected){
   case 21u:return program_run("HELLO.KX");
   case 22u:return program_run("HELLOCPP.KX");
   case 23u:return program_run("HELLOASM.KX");
+  case 24u:
+   if(!filesystem_write_file("BASPATH.TXT","DEMO.BAS",8u))return false;
+   return program_run("BASICST.KX");
   default:return selected<11u&&window_open_app(launcher_application(selected),"");
  }
 }
