@@ -112,16 +112,20 @@ def drain_monitor():
 # Consume QEMU's initial banner and prompt before sending the first command.
 read_monitor_response(1.0)
 
-def send_key(key, delay=0.12):
-    sock.sendall(("sendkey " + key + "\n").encode("ascii"))
-    time.sleep(delay)
-    read_monitor_response(1.0)
+def send_key(key, delay=0.045):
+    # Use a short explicit key press and defer monitor output reads. Waiting for
+    # a monitor prompt after every character dominates this keyboard-driven
+    # smoke suite, while the guest shell already consumes input asynchronously.
+    sock.sendall(("sendkey " + key + " 35\\n").encode("ascii"))
+    if delay:
+        time.sleep(delay)
 
-def type_command(text, key_delay=0.12):
+def type_command(text, key_delay=0.045):
     mapping = {" ": "spc", ".": "dot", "-": "minus", "_": "underscore", "/": "slash"}
     for char in text.lower():
         send_key(mapping.get(char, char), key_delay)
     send_key("ret", key_delay)
+    read_monitor_response(1.0)
 
 def wait_for(marker, seconds=8):
     end = time.monotonic() + seconds
