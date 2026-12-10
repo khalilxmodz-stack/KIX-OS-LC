@@ -78,7 +78,20 @@ bool usb_xhci_start(){
             doorbell<XHCI_MMIO_WINDOW&&runtime<XHCI_MMIO_WINDOW&&
             cap_length+0x400u+max_ports*0x10u<=XHCI_MMIO_WINDOW;
  if(!valid){
-  console_write_line("USB xHCI: invalid capability registers; refusing to touch the controller.");
+  console_write("USB xHCI: invalid capability registers; BAR=0x");write_hex(physical);
+  console_write(" CAPLENGTH=0x");write_hex(cap_length);
+  console_write(" HCIVERSION=0x");write_hex(version);
+  console_write(" HCSPARAMS1=0x");write_hex(hcs1);
+  console_write(" HCCPARAMS1=0x");write_hex(hcc1);
+  console_write(" DBOFF=0x");write_hex(mmio_read(mapped,0x14u));
+  console_write(" RTSOFF=0x");write_hex(mmio_read(mapped,0x18u));
+  console_write_line("");
+  console_write("USB xHCI: decoded slots=");write_number(max_slots);
+  console_write(" interrupters=");write_number(max_intrs);
+  console_write(" ports=");write_number(max_ports);
+  console_write(" doorbell=");write_number(doorbell);
+  console_write(" runtime=");write_number(runtime);
+  console_write_line("");
   (void)driver_resource_unmap_mmio(mapped,XHCI_MMIO_WINDOW);
   if(restore_memory_enable)pci_config_write16(&controller,0x04u,pci_command);
   return false;
