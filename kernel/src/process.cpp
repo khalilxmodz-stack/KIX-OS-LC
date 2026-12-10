@@ -10,6 +10,7 @@ u32 program_spawn(const char* path);
 #include "arch.hpp"
 #include "ac97.hpp"
 #include "service.hpp"
+#include "basic.hpp"
 #include "window.hpp"
 namespace {
 const u32 MAX_PROCESSES=16u,MAX_IMAGE_PAGES=1024u,MAX_HEAP_ALLOCS=32u,PAGE_SIZE=4096u;
@@ -133,6 +134,8 @@ void build_user_api(Process& p){
  api->wallpaper_set_theme=reinterpret_cast<int(*)(unsigned int)>(USER_API_PAGE+0x380u);
  api->wallpaper_set_rgb24=reinterpret_cast<int(*)(const unsigned char*,unsigned int,unsigned int)>(USER_API_PAGE+0x3A0u);
  api->program_spawn=reinterpret_cast<unsigned int(*)(const char*)>(USER_API_PAGE+0x3C0u);
+ emit_stub(page,0x3E0u,32u);
+ api->basic_run=reinterpret_cast<int(*)(const char*)>(USER_API_PAGE+0x3E0u);
 }
 TrapFrame* schedule_next();
 bool process_resources_valid(const Process& p){
@@ -703,6 +706,25 @@ TrapFrame* process_syscall(TrapFrame* frame){
     frame->eax=0xFFFFFFFFu;return frame;
    }
    console_gui_set_wallpaper_image(user_image_staging,width,height);frame->eax=0u;return frame;
+  }
+  case 32u:{
+   char path[13]={0};bool terminated=false;u32 length=0,dot=13u;
+   if(!frame->ebx||!filesystem_ready()){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<sizeof(path);++i){
+    char value=0;if(frame->ebx>0xFFFFFFFFu-i||!paging_copy_from_user(&p.space,&value,frame->ebx+i,1u))break;
+    path[i]=value;if(!value){terminated=true;length=i;break;}
+   }
+   if(!terminated||!length||length>12u||path[0]=='.'||path[length-1u]=='.'){frame->eax=0xFFFFFFFFu;return frame;}
+   for(u32 i=0;i<length;++i){
+    char c=path[i];if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+    if(c=='.'){if(dot!=13u){frame->eax=0xFFFFFFFFu;return frame;}dot=i;continue;}
+    if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-')){frame->eax=0xFFFFFFFFu;return frame;}
+   }
+   if(dot==13u||dot==0u||dot>8u||length-dot-1u!=3u){frame->eax=0xFFFFFFFFu;return frame;}
+   char a=path[dot+1u],b=path[dot+2u],c=path[dot+3u];
+   if(a>='a'&&a<='z')a=(char)(a-'a'+'A');if(b>='a'&&b<='z')b=(char)(b-'a'+'A');if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+   if(a!='B'||b!='A'||c!='S'){frame->eax=0xFFFFFFFFu;return frame;}
+   basic_run(path);frame->eax=0u;return frame;
   }
   default:frame->eax=0xFFFFFFFFu;return frame;
  }
