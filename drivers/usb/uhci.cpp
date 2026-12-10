@@ -81,19 +81,37 @@ bool start_controller(){
 }
 bool reset_port(u16 port){
  if(in8(port)==0xFFu)return false;
- u16 v=in16(port);if(!(v&1u)){console_write_line("USB: root port has no connected device.");return false;}
- out16(port,(u16)(v|0x0200u));
+ // PORTSC CSC/PEC flags are write-one-to-clear. Do not echo the complete
+ // status word: a concurrent reconnect can otherwise be acknowledged away.
+ u16 v=in16(port);
+ if(!(v&0x0001u)){console_write_line("USB: root port has no connected device.");return false;}
+ out16(port,0x000Au); // clear stale connect/enable-change flags
+ out16(port,0x0200u); // assert PORT_RESET without writing W1C bits
  if(!wait_frames(50u)){console_write_line("USB: UHCI frame timer stalled during port reset.");return false;}
- v=in16(port);out16(port,(u16)((v&~0x0200u)|0x0002u));
+ v=in16(port);
+ if(!(v&0x0001u)){console_write_line("USB: device disconnected during reset.");return false;}
+ out16(port,0x000Au); // deassert reset; keep PE disabled until reset settles
  if(!wait_frames(10u)){console_write_line("USB: UHCI frame timer stalled after port reset.");return false;}
  v=in16(port);
- if(!(v&1u)){console_write_line("USB: device disconnected during reset.");return false;}
+ if(!(v&0x0001u)){console_write_line("USB: device disconnected after reset.");return false;}
  low_speed=(v&(1u<<8))!=0;
- out16(port,(u16)((v&~0x0200u)|0x000Eu));
+ // Explicitly set PORT_ENABLE after the reset settle interval.
+ out16(port,0x000Eu); // PE=1, CSC=1, PEC=1
  if(!wait_frames(1u)){console_write_line("USB: UHCI frame timer stalled while enabling port.");return false;}
  v=in16(port);
- if(!(v&1u)||!(v&4u)){console_write_line("USB: root port enable bit did not stay set.");return false;}
- out16(port,(u16)(v|0x000Au));
+ if(!(v&0x0001u)){console_write_line("USB: device disconnected while enabling port.");return false;}
+ if(!(v&0x0004u)){
+  out16(port,0x000Eu);
+  if(!wait_frames(1u)){console_write_line("USB: UHCI frame timer stalled during port-enable retry.");return false;}
+  v=in16(port);
+ }
+ if(!(v&0x0004u)){
+  console_write("USB: UHCI port did not enable after reset; PORTSC=");
+  console_write_hex(v);console_write_line("");
+  return false;
+ }
+ // Clear only the two W1C event flags; preserve PE through explicit write.
+ out16(port,0x000Eu);
  return true;
 }
 u32 token_len(u32 n){return n?((n-1u)&0x7FFu):0x7FFu;}
@@ -137,10 +155,12 @@ bool command_once(const u8* c,u8 clen,void* data,u32 size,bool input){
  CBW cbw;cbw.signature=CBW_SIG;cbw.tag=tag_counter++;cbw.transfer_length=size;cbw.flags=input?0x80u:0u;cbw.lun=0;cbw.command_length=clen;
  for(u32 i=0;i<16u;++i)cbw.command[i]=i<clen?c[i]:0;
  if(!bulk(ep_out,ep_out_size,&cbw,sizeof(cbw),false)){
+  console_write_line("UHCI BOT: CBW bulk-OUT transfer failed.");
   if(write_command)console_write_line("UHCI BOT WRITE: command block transfer failed.");
   return false;
  }
  if(size&&!bulk(input?ep_in:ep_out,input?ep_in_size:ep_out_size,data,size,input)){
+  console_write_line(input?"UHCI BOT: data bulk-IN transfer failed.":"UHCI BOT: data bulk-OUT transfer failed.");
   if(write_command)console_write_line("UHCI BOT WRITE: data stage failed.");
   return false;
  }
@@ -160,6 +180,7 @@ bool command_once(const u8* c,u8 clen,void* data,u32 size,bool input){
  }
  if(!status_ok){
   toggle_in=status_toggle;
+  console_write_line("UHCI BOT: CSW bulk-IN transfer failed after DATA toggle retry.");
   if(write_command){
    console_write_line("UHCI BOT WRITE: status stage failed after toggle resync.");
    console_write("  TD status=");console_write_hex(tds[0].status);
@@ -175,7 +196,15 @@ bool command_once(const u8* c,u8 clen,void* data,u32 size,bool input){
  u32 tag=(u32)csw_data[4]|((u32)csw_data[5]<<8)|((u32)csw_data[6]<<16)|((u32)csw_data[7]<<24);
  u32 residue=(u32)csw_data[8]|((u32)csw_data[9]<<8)|((u32)csw_data[10]<<16)|((u32)csw_data[11]<<24);
  const bool ok=sig==CSW_SIG&&tag==cbw.tag&&csw_data[12]==0&&residue==0;
- if(write_command&&!ok)console_write_line("UHCI BOT WRITE: command status or residue rejected.");
+ if(!ok){
+  console_write("UHCI BOT: invalid CSW signature=");console_write_hex(sig);
+  console_write(" tag=");console_write_hex(tag);
+  console_write(" expected-tag=");console_write_hex(cbw.tag);
+  console_write(" residue=");console_write_number(residue);
+  console_write(" status=");console_write_number(csw_data[12]);
+  console_write_line("");
+  if(write_command)console_write_line("UHCI BOT WRITE: command status or residue rejected.");
+ }
  return ok;
 }
 bool bot_reset_recovery(){
