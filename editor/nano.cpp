@@ -55,19 +55,39 @@ namespace {
         return position;
     }
 
+    bool utf8_continuation(char value) {
+        return (((u8)value & 0xC0u) == 0x80u);
+    }
+
+    u32 codepoint_column(u32 start, u32 position) {
+        u32 column = 0;
+        for (u32 i = start; i < position; ++i)
+            if (!utf8_continuation(document[i])) ++column;
+        return column;
+    }
+
+    u32 byte_at_column(u32 start, u32 end, u32 wanted) {
+        u32 column = 0;
+        for (u32 i = start; i < end; ++i) {
+            if (!utf8_continuation(document[i])) {
+                if (column == wanted) return i;
+                ++column;
+            }
+        }
+        return end;
+    }
+
     void cursor_location(u32* line, u32* column) {
         u32 current_line = 0;
         u32 current_column = 0;
-
         for (u32 i = 0; i < cursor; ++i) {
             if (document[i] == '\n') {
                 ++current_line;
                 current_column = 0;
-            } else {
+            } else if (!utf8_continuation(document[i])) {
                 ++current_column;
             }
         }
-
         *line = current_line;
         *column = current_column;
     }
@@ -317,6 +337,45 @@ namespace {
         status_message[0] = '\0';
     }
 
+    void insert_codepoint(int value) {
+        if (value < 0x80) {
+            insert_character((char)value);
+            return;
+        }
+        char encoded[4];
+        u32 count = 0;
+        if (value <= 0x7FF) {
+            encoded[0] = (char)(0xC0u | ((u32)value >> 6));
+            encoded[1] = (char)(0x80u | ((u32)value & 0x3Fu));
+            count = 2u;
+        } else if (value <= 0xFFFF && !(value >= 0xD800 && value <= 0xDFFF)) {
+            encoded[0] = (char)(0xE0u | ((u32)value >> 12));
+            encoded[1] = (char)(0x80u | (((u32)value >> 6) & 0x3Fu));
+            encoded[2] = (char)(0x80u | ((u32)value & 0x3Fu));
+            count = 3u;
+        } else if (value <= 0x10FFFF) {
+            encoded[0] = (char)(0xF0u | ((u32)value >> 18));
+            encoded[1] = (char)(0x80u | (((u32)value >> 12) & 0x3Fu));
+            encoded[2] = (char)(0x80u | (((u32)value >> 6) & 0x3Fu));
+            encoded[3] = (char)(0x80u | ((u32)value & 0x3Fu));
+            count = 4u;
+        }
+        if (count && document_length + count < BUFFER_CAPACITY)
+            for (u32 i = 0; i < count; ++i) insert_character(encoded[i]);
+    }
+
+    void move_cursor_left() {
+        if (!cursor) return;
+        --cursor;
+        while (cursor && utf8_continuation(document[cursor])) --cursor;
+    }
+
+    void move_cursor_right() {
+        if (cursor >= document_length) return;
+        ++cursor;
+        while (cursor < document_length && utf8_continuation(document[cursor])) ++cursor;
+    }
+
     void insert_newline_with_indent() {
         u32 indent = 0;
         const u32 start = line_start(cursor);
@@ -331,51 +390,42 @@ namespace {
     }
 
     void remove_character_before_cursor() {
-        if (cursor == 0) {
-            return;
-        }
-
-        for (u32 i = cursor - 1u; i + 1u < document_length; ++i) {
-            document[i] = document[i + 1u];
-        }
-        --cursor;
-        --document_length;
+        if (cursor == 0) return;
+        u32 first = cursor - 1u;
+        while (first && utf8_continuation(document[first])) --first;
+        const u32 removed = cursor - first;
+        for (u32 i = first; i + removed < document_length; ++i)
+            document[i] = document[i + removed];
+        document_length -= removed;
+        cursor = first;
         modified = true;
     }
 
     void remove_character_at_cursor() {
-        if (cursor >= document_length) {
-            return;
-        }
-
-        for (u32 i = cursor; i + 1u < document_length; ++i) {
-            document[i] = document[i + 1u];
-        }
-        --document_length;
+        if (cursor >= document_length) return;
+        u32 end = cursor + 1u;
+        while (end < document_length && utf8_continuation(document[end])) ++end;
+        const u32 removed = end - cursor;
+        for (u32 i = cursor; i + removed < document_length; ++i)
+            document[i] = document[i + removed];
+        document_length -= removed;
         modified = true;
     }
 
     void move_vertical(bool down) {
         const u32 start = line_start(cursor);
-        const u32 column = cursor - start;
-
+        const u32 column = codepoint_column(start, cursor);
         if (down) {
             const u32 end = line_end(cursor);
-            if (end >= document_length) {
-                return;
-            }
+            if (end >= document_length) return;
             const u32 next_start = end + 1u;
             const u32 next_end = line_end(next_start);
-            const u32 available = next_end - next_start;
-            cursor = next_start + (column < available ? column : available);
+            cursor = byte_at_column(next_start, next_end, column);
         } else {
-            if (start == 0) {
-                return;
-            }
+            if (start == 0) return;
             const u32 previous_end = start - 1u;
             const u32 previous_start = line_start(previous_end);
-            const u32 available = previous_end - previous_start;
-            cursor = previous_start + (column < available ? column : available);
+            cursor = byte_at_column(previous_start, previous_end, column);
         }
     }
 
@@ -442,9 +492,9 @@ void editor_run(const char* filename) {
         quit_pending = false;
 
         if (key == KEY_LEFT) {
-            if (cursor > 0) --cursor;
+            move_cursor_left();
         } else if (key == KEY_RIGHT) {
-            if (cursor < document_length) ++cursor;
+            move_cursor_right();
         } else if (key == KEY_UP) {
             move_vertical(false);
         } else if (key == KEY_DOWN) {
@@ -463,8 +513,8 @@ void editor_run(const char* filename) {
             remove_character_before_cursor();
         } else if (key == '\n') {
             insert_character('\n');
-        } else if (key >= 32 && key <= 126) {
-            insert_character((char)key);
+        } else if (key >= 32 && key < KEY_UP && key != 127) {
+            insert_codepoint(key);
         }
 
         draw_editor();
