@@ -11,7 +11,7 @@
 #define PSP_SEG 0x1000u
 #define LOAD_SEG 0x1010u
 #define MAX_EXE_IMAGE 0x70000u
-#define MAX_FILES 32u
+#define MAX_FILES 64u
 #define MAX_OUTPUT 1600u
 #define CF 0x0001u
 #define ZF 0x0040u
