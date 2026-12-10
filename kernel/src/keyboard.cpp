@@ -320,7 +320,7 @@ int keyboard_translate_hid_key(u8 usage, u8 modifiers, bool caps_lock_state) {
             case 0x22: value = '['; break;    // AltGr+5.
             case 0x23: value = '|'; break;    // AltGr+6.
             case 0x24: value = 0x60; break;   // AltGr+7.
-            case 0x25: value = '\\\\'; break; // AltGr+8.
+            case 0x25: value = '\\'; break; // AltGr+8.
             case 0x26: value = '^'; break;    // AltGr+9.
             case 0x27: value = '@'; break;    // AltGr+0.
             case 0x2D: value = ']'; break;
@@ -374,7 +374,7 @@ bool keyboard_layout_self_test() {
          keyboard_translate_hid_key(0x22u,0x40u,false) == '[' &&
          keyboard_translate_hid_key(0x23u,0x40u,false) == '|' &&
          keyboard_translate_hid_key(0x24u,0x40u,false) == 0x60 &&
-         keyboard_translate_hid_key(0x25u,0x40u,false) == '\\\\' &&
+         keyboard_translate_hid_key(0x25u,0x40u,false) == '\\' &&
          keyboard_translate_hid_key(0x26u,0x40u,false) == '^' &&
          keyboard_translate_hid_key(0x27u,0x40u,false) == '@';
 
