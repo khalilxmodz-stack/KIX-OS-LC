@@ -74,6 +74,8 @@ void print_help(){
  console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
  console_write_line("  uptime            Show uptime service time");
  console_write_line("  mouse stats       Show PS/2 mouse initialization and packet counters");
+ console_write_line("  keymap en|fr      Select English QWERTY or French AZERTY input");
+ console_write_line("  keymap test       Run keyboard layout translation checks");
 
 
 
@@ -164,6 +166,18 @@ void shell_execute(char* line){
  if(text_equals(line,"mouse")) {
   if(text_equals(args,"stats"))keyboard_mouse_stats();
   else console_write_line("Usage: mouse stats");
+ }
+ else if(text_equals(line,"keymap")){
+  if(!*args){
+   console_write("Keyboard layout: ");
+   console_write_line(keyboard_get_layout()==KEYBOARD_LAYOUT_FR?"FR (AZERTY)":"EN (QWERTY)");
+  }else if(text_equals_ci(args,"en")){
+   keyboard_set_layout(KEYBOARD_LAYOUT_EN);console_write_line("Keyboard layout set to EN (QWERTY).");
+  }else if(text_equals_ci(args,"fr")){
+   keyboard_set_layout(KEYBOARD_LAYOUT_FR);console_write_line("Keyboard layout set to FR (AZERTY).");
+  }else if(text_equals_ci(args,"test")){
+   console_write_line(keyboard_layout_self_test()?"Keyboard layout self-test: PASS":"Keyboard layout self-test: FAIL");
+  }else console_write_line("Usage: keymap [en|fr|test]");
  }
  else if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
