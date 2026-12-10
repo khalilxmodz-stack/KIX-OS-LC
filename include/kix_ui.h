@@ -72,10 +72,20 @@ static inline void kixui_text(unsigned char* p,unsigned int w,unsigned int h,int
   else if(cp=='(')kixui_pixel(p,w,h,x+2,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+2,r,g,b),kixui_pixel(p,w,h,x+2,y+3,r,g,b);
   else if(cp==')')kixui_pixel(p,w,h,x,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+2,r,g,b),kixui_pixel(p,w,h,x,y+3,r,g,b);
   else if(cp=='_')kixui_rect(p,w,h,x,y+4,3,1,r,g,b);
-  if(cp==0x00E9u||cp==0x00C9u||cp==0x00E2u||cp==0x00EAu||cp==0x00EEu||cp==0x00F4u||cp==0x00FBu)
-   kixui_pixel(p,w,h,x+2,y-1,r,g,b);
-  else if(cp==0x00E8u||cp==0x00C8u)kixui_pixel(p,w,h,x,y-1,r,g,b);
-  else if(cp==0x00E7u||cp==0x00C7u)kixui_pixel(p,w,h,x+2,y+5,r,g,b);
+  if(cp==0x00E9u||cp==0x00C9u)
+   kixui_line(p,w,h,x,y-1,x+2,y-2,r,g,b);
+  else if(cp==0x00E8u||cp==0x00C8u||cp==0x00E0u||cp==0x00C0u||cp==0x00F9u||cp==0x00D9u)
+   kixui_line(p,w,h,x,y-2,x+2,y-1,r,g,b);
+  else if(cp==0x00E2u||cp==0x00C2u||cp==0x00EAu||cp==0x00CAu||
+          cp==0x00EEu||cp==0x00CEu||cp==0x00F4u||cp==0x00D4u||
+          cp==0x00FBu||cp==0x00DBu){
+   kixui_pixel(p,w,h,x,y-1,r,g,b);kixui_pixel(p,w,h,x+1,y-2,r,g,b);kixui_pixel(p,w,h,x+2,y-1,r,g,b);
+  }else if(cp==0x00E4u||cp==0x00C4u||cp==0x00EBu||cp==0x00CBu||
+           cp==0x00EFu||cp==0x00CFu||cp==0x00F6u||cp==0x00D6u||
+           cp==0x00FCu||cp==0x00DCu||cp==0x00FFu||cp==0x0178u){
+   kixui_pixel(p,w,h,x,y-1,r,g,b);kixui_pixel(p,w,h,x+2,y-1,r,g,b);
+  }else if(cp==0x00E7u||cp==0x00C7u)
+   kixui_pixel(p,w,h,x+1,y+5,r,g,b);
   x+=4;
  }
 }
