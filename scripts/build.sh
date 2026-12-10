@@ -78,6 +78,7 @@ bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/dosbox.c" "$BUILD_DIR/DOSB
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/sound.c" "$BUILD_DIR/SOUND.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/wavplayer.c" "$BUILD_DIR/WAVPLAY.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/nano.c" "$BUILD_DIR/NANO.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/basicstudio.c" "$BUILD_DIR/BASICST.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/taskmgr.c" "$BUILD_DIR/TASKMGR.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/sysmon.c" "$BUILD_DIR/SYSMON.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/devgames.c" "$BUILD_DIR/KIXGLDG.KX"
