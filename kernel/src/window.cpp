@@ -1498,6 +1498,44 @@ bool window_open_app(WindowApplication application, const char* argument) {
     return true;
 }
 
+ 
+void window_handle_wheel(i32 delta) {
+    if (!delta || focused_window < 0 || (u32)focused_window >= window_count) return;
+    Window& window = windows[(u32)focused_window];
+    u32 steps = (u32)(delta < 0 ? -delta : delta);
+    if (steps > 8u) steps = 8u;
+    bool changed = false;
+    for (u32 i = 0; i < steps; ++i) {
+        if (window.application == APP_LAUNCHER) {
+            if (delta > 0 && window.selected) { --window.selected; changed = true; }
+            else if (delta < 0 && window.selected + 1u < APP_LAUNCHER_COUNT) { ++window.selected; changed = true; }
+        } else if (window.application == APP_FILES) {
+            if (delta > 0 && window.selected) { --window.selected; changed = true; }
+            else if (delta < 0 && window.selected + 1u < window.entry_count) { ++window.selected; changed = true; }
+        } else if (window.application == APP_HTML) {
+            const u32 max_scroll = html_viewer_line_count(window.width - 28u);
+            if (delta > 0 && window.offset) { --window.offset; changed = true; }
+            else if (delta < 0 && window.offset < max_scroll) { ++window.offset; changed = true; }
+        } else if (window.application == APP_WALLPAPER) {
+            if (delta > 0 && window.selected) { --window.selected; changed = true; }
+            else if (delta < 0 && window.selected + 1u < WALLPAPER_CHOICE_COUNT) { ++window.selected; changed = true; }
+        } else {
+            break;
+        }
+    }
+    if (!changed) return;
+    if (window.selected < window.offset) window.offset = window.selected;
+    if (window.application == APP_LAUNCHER) {
+        const u32 visible = window.height > 150u ? (window.height - 145u) / 32u : 1u;
+        if (visible && window.selected >= window.offset + visible)
+            window.offset = window.selected - visible + 1u;
+    } else if (window.application == APP_FILES) {
+        if (window.selected >= window.offset + FILE_VIEW_ROWS)
+            window.offset = window.selected - (FILE_VIEW_ROWS - 1u);
+    }
+    redraw_window_region(window);
+}
+
 void window_render_all() {
     if (!console_gui_available()) return;
     const u32 width = console_gui_screen_width();
