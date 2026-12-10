@@ -819,16 +819,6 @@ if not usb_only:
     # Remove the USB disk while the filesystem is still mounted. The following
     # read and create requests must fail at the block layer without false EOFs.
     disconnected = count_marker("USB hot-plug: UHCI device disconnected")
-    monitor_command("device_del usbdrive_dev")
-    if not wait_for_new_marker("USB hot-plug: UHCI device disconnected", disconnected, 8):
-        raise SystemExit("QEMU USB unplug test: storage removal was not detected\n" + log_text()[-7000:])
-    type_command("cat HELLO.KX")
-    if not wait_for("cat: cannot read file (missing, too large, or disk error).", 5):
-        raise SystemExit("QEMU USB unplug test: FAT32 read did not fail safely after removal\n" + log_text()[-7000:])
-    type_command("touch OFFLINE.TXT")
-    if not wait_for("touch: failed.", 5):
-        raise SystemExit("QEMU USB unplug test: FAT32 write was not rejected after removal\\n" + log_text()[-7000:])
-    disconnected = count_marker("USB hot-plug: UHCI device disconnected")
     delete_reply = monitor_command("device_del usbdrive_dev")
     if re.search(r"(^|\n)\s*(Error|Could not|Failed)", delete_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected device removal: " + delete_reply)
