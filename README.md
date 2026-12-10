@@ -242,7 +242,7 @@ This is an initial C/C++ language subset, **not GCC, Clang, or a full ISO C/C++ 
 - Built-in integer functions: `ABS`, `SGN`, `MIN`, `MAX`, `SQR` and bounded pseudo-random `RND`.
 - Flow control: `IF ... THEN line`, `FOR ... TO ... STEP ... / NEXT`, `WHILE / WEND`, `GOTO`, `GOSUB` and `RETURN`.
 
-Programs are bounded by source, line, array, loop-stack and instruction limits. KIX BASIC is a growing integer BASIC dialect, **not yet a complete general-purpose language**: floating-point arithmetic, user-defined functions, structures, pointers, file I/O statements, graphics statements, modules and a bytecode compiler are not implemented. The Ring 3 editor calls the interpreter through a validated .BAS system service; the editor itself does not execute arbitrary source in Ring 0.
+Programs are bounded by source, line, array, loop-stack and instruction limits. KIX BASIC is a growing integer BASIC dialect, **not yet a complete general-purpose language**: floating-point arithmetic, user-defined functions, structures, pointers, file I/O statements, graphics statements, modules and a bytecode compiler are not implemented. The Ring 3 editor calls the kernel-resident interpreter through a validated .BAS system service. The interpreter therefore currently executes BASIC statements in Ring 0; this is a trusted, bounded feature, not an isolated user-mode runtime, and a future language milestone should move its parser/execution engine into Ring 3.
 
 The FAT32 image includes `DEMO.BAS` and `BASICTST.BAS`. The automated QEMU suite runs the feature test for arrays, loops, strings, built-ins and subroutines.
 
