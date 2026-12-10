@@ -808,9 +808,15 @@ if not usb_only:
     if not wait_for("FAT32 unmounted.", 5):
         raise SystemExit("QEMU USB unplug test: could not unmount stale volume\\n" + log_text()[-7000:])
     connected = count_marker("USB hot-plug: UHCI device connected")
-    monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,port=1,drive=usbdrive")
-    if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 10):
-        raise SystemExit("QEMU USB unplug test: storage reconnection was not detected\n" + log_text()[-7000:])
+    # Reattach with the same bus-selection behavior used by the initial QEMU
+    # command line. Let QEMU choose a free root port after the hot-unplug.
+    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,drive=usbdrive")
+    if "Error" in reconnect_reply:
+        raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
+    if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
+        usb_listing = monitor_command("info usb")
+        raise SystemExit("QEMU USB unplug test: storage reconnection was not detected; info usb: " +
+                         usb_listing + "\\n" + log_text()[-7000:])
     type_command("mount")
     if not wait_for("FAT32 mounted via USB", 10):
         raise SystemExit("QEMU USB unplug test: FAT32 did not remount after reconnection\n" + log_text()[-7000:])
