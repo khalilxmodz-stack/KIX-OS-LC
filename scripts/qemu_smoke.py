@@ -116,7 +116,7 @@ def send_key(key, delay=0.045):
     # Use a short explicit key press and defer monitor output reads. Waiting for
     # a monitor prompt after every character dominates this keyboard-driven
     # smoke suite, while the guest shell already consumes input asynchronously.
-    sock.sendall(("sendkey " + key + " 35\\n").encode("ascii"))
+    sock.sendall(("sendkey " + key + " 35" + chr(10)).encode("ascii"))
     if delay:
         time.sleep(delay)
 
