@@ -83,7 +83,7 @@ bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/kixgl_lab.c" "$BUILD_DIR/K
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/cppstudio.cpp" "$BUILD_DIR/CPPEDIT.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/fileops_probe.c" "$BUILD_DIR/FILEOP.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/pngview.cpp" "$BUILD_DIR/PNGVIEW.KX"
-bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/wallpaper.c" "$BUILD_DIR/WALLPAP.KX"
+bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/wallpaper.cpp" "$BUILD_DIR/WALLPAP.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/htmlview.c" "$BUILD_DIR/HTMLVIEW.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/games.c" "$BUILD_DIR/GAMES.KX"
 python3 "$ROOT_DIR/scripts/make_gameboy_demo.py" "$BUILD_DIR/GAMEBOY.GB"
