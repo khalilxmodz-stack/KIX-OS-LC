@@ -239,11 +239,45 @@ bool command(const u8* c,u8 clen,void* data,u32 size,bool input){
  return command_once(c,clen,data,size,input);
 }
 bool capacity_read(){
- u8 c[10]={0x25u,0,0,0,0,0,0,0,0,0};for(u32 i=0;i<8u;++i)capacity[i]=0;
- if(!command(c,10,capacity,8u,true))return false;
+ u8 c[10]={0x25u,0,0,0,0,0,0,0,0,0};
+ for(u32 i=0;i<8u;++i)capacity[i]=0;
+ if(!command_once(c,10,capacity,8u,true)){
+  // A newly attached USB mass-storage device can report SCSI UNIT ATTENTION
+  // (for example, medium changed) on the first command after enumeration.
+  // Consume the sense data before retrying READ CAPACITY; a BOT reset alone
+  // does not clear the device's SCSI contingent-allegiance condition.
+  alignas(16) u8 sense[18]={};
+  const u8 sense_command[6]={0x03u,0u,0u,0u,18u,0u};
+  console_write_line("USB: READ CAPACITY returned CHECK CONDITION; requesting SCSI sense.");
+  if(!command_once(sense_command,6u,sense,18u,true)){
+   console_write_line("USB: REQUEST SENSE failed after READ CAPACITY CHECK CONDITION.");
+   return false;
+  }
+  u8 sense_key=0,asc=0,ascq=0;
+  if((sense[0]&0x7Fu)==0x72u){
+   sense_key=(u8)(sense[1]&0x0Fu);asc=sense[2];ascq=sense[3];
+  }else{
+   sense_key=(u8)(sense[2]&0x0Fu);asc=sense[12];ascq=sense[13];
+  }
+  console_write("USB: SCSI sense key=");console_write_number(sense_key);
+  console_write(" ASC=");console_write_hex(asc);
+  console_write(" ASCQ=");console_write_hex(ascq);console_write_line("");
+  for(u32 i=0;i<8u;++i)capacity[i]=0;
+  if(!command_once(c,10u,capacity,8u,true)){
+   console_write_line("USB: READ CAPACITY retry failed after REQUEST SENSE.");
+   return false;
+  }
+  console_write_line("USB: READ CAPACITY recovered after REQUEST SENSE.");
+ }
  u32 last=((u32)capacity[0]<<24)|((u32)capacity[1]<<16)|((u32)capacity[2]<<8)|capacity[3];
  u32 size=((u32)capacity[4]<<24)|((u32)capacity[5]<<16)|((u32)capacity[6]<<8)|capacity[7];
- if(size!=512u||last==0xFFFFFFFFu)return false;sectors=last+1u;return sectors!=0;
+ if(size!=512u||last==0xFFFFFFFFu){
+  console_write("USB: READ CAPACITY returned last LBA=");console_write_number(last);
+  console_write(" block-size=");console_write_number(size);console_write_line("");
+  return false;
+ }
+ sectors=last+1u;
+ return sectors!=0;
 }
 bool add_hid_schedule(u8 addr,u8 iface,u8 protocol,u8 endpoint,u16 packet,u8 interval) {
  if(hid_count>=MAX_HID_ENDPOINTS)return false;
