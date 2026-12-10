@@ -390,7 +390,7 @@ void basic_run(const char* filename) {
                 }
                 continue;
             }
-            if (for_depth >= 8u) { report_error(current_line, "FOR stack overflow."); return; }
+            if (for_depth >= 16u) { report_error(current_line, "FOR stack overflow."); return; }
             for_stack[for_depth++] = {pc + 1u, variable, limit, step};
         } else if (word_equal(statement, "LET")) {
             const char* p=after_word(statement);
