@@ -487,7 +487,7 @@ void _start(const KixProgramAPI* api){
    else api->puts("KIXDOSBOX_NO_EXE_FOUND\\n");
    draw_list();(void)api->gui_blit(win,frame,W,H);
   }
-  else if(key=='\\n'&&selected<file_count){
+  else if(key=='\n'&&selected<file_count){
    output_length=0;output[0]=0;const int executable=is_exe(files[selected].name);
    if(executable)api->puts("KIXDOSBOX_EXE_START\\n");
    int ok=executable?run_exe(api,files[selected].name):run_com(api,files[selected].name);
