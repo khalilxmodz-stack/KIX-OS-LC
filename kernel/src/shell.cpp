@@ -67,7 +67,7 @@ void shell_run() {
             if (key >= 32 && key <= 126 && length + 1u < sizeof(command_line)) {
                 command_line[length++] = (char)key;
                 console_put_char((char)key);
-            } else if (key >= 0x80 && key < 0x110000) {
+            } else if (key >= 0x80 && key < 0x110000 && !(key >= KEY_UP && key <= KEY_PAGE_DOWN)) {
                 char encoded[4];
                 const u32 count = encode_input_codepoint(key, encoded);
                 if (count && length + count < sizeof(command_line)) {
