@@ -52,6 +52,8 @@ static inline int kixui_glyph(unsigned int cp){
  if(cp>='0'&&cp<='9')return 26+(int)(cp-'0');
  return -1;
 }
+static inline void kixui_line(unsigned char* p,unsigned int w,unsigned int h,int x0,int y0,int x1,int y1,
+                       unsigned char r,unsigned char g,unsigned char b);
 static inline void kixui_text(unsigned char* p,unsigned int w,unsigned int h,int x,int y,const char* s,unsigned char r,unsigned char g,unsigned char b){
  while(*s&&x<(int)w-4){
   const unsigned int cp=kixui_next_codepoint(&s);
