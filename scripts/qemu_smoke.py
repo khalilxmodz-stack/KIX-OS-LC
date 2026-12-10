@@ -226,6 +226,8 @@ if not wait_for("Resource manager self-test: PASS", 16):
 type_command("proctest")
 if not wait_for("Process lifecycle self-test: PASS", 35):
     raise SystemExit("QEMU smoke test: repeated process teardown leaked pages or failed\\n" + log_text()[-7000:])
+if not wait_for("Process GUI X-close lifecycle self-test: PASS", 6):
+    raise SystemExit("QEMU smoke test: title-bar/close process termination path failed\\n" + log_text()[-7000:])
 
 type_command("run demo.bas")
 if not wait_for("BASIC PASS", 8) or not wait_for("KIX BASIC finished.", 8):

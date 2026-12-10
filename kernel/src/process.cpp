@@ -1026,6 +1026,32 @@ bool process_self_test(){
     memory_free_pages()!=close_pages||resource_active_count()!=close_resources){
   console_write_line("PROCTEST_DETAIL: blocked-window close did not release resources.");return false;
  }
+ // Exercise the actual top-window close route used by the title-bar X
+ // button and the shell's close command, with a live Ring 3 owner.
+ if(console_gui_available()){
+  const u32 x_close_pid=process_create("window-x-close-test",image,sizeof(image),PAGE_SIZE,0u);
+  Process* x_close=find_pid(x_close_pid);
+  if(!x_close){console_write_line("PROCTEST_DETAIL: X-close test process creation failed.");return false;}
+  const ProcessHandle x_close_handle=x_close->handle;
+  x_close->state=PROCESS_RUNNING;
+  if(window_user_create(x_close_handle,"Window X-close test")!=x_close_handle){
+   x_close->state=PROCESS_DEAD;(void)destroy_process(*x_close);
+   console_write_line("PROCTEST_DETAIL: X-close test window creation failed.");return false;
+  }
+  const bool closed=window_close_top();
+  if(!closed||!x_close->terminate_requested||x_close->state!=PROCESS_RUNNING||
+     window_user_is_focused(x_close_handle)){
+   (void)window_user_close(x_close_handle);
+   x_close->state=PROCESS_DEAD;(void)destroy_process(*x_close);
+   console_write_line("PROCTEST_DETAIL: title-bar/close route did not request owner termination.");return false;
+  }
+  x_close->state=PROCESS_DEAD;
+  if(!destroy_process(*x_close)||process_handle_is_valid(x_close_handle)||
+     memory_free_pages()!=baseline||resource_active_count()!=resource_baseline){
+   console_write_line("PROCTEST_DETAIL: X-close owner teardown leaked resources.");return false;
+  }
+  console_write_line("Process GUI X-close lifecycle self-test: PASS");
+ }
  console_write_line("Process GUI close lifecycle self-test: PASS");
  return memory_free_pages()==baseline&&resource_active_count()==resource_baseline;
 }
