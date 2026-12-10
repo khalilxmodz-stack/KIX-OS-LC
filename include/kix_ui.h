@@ -18,14 +18,66 @@ static inline void kixui_rect(unsigned char* p,unsigned int w,unsigned int h,int
  if(rw<=0||rh<=0)return;
  for(int yy=y;yy<y+rh;++yy)for(int xx=x;xx<x+rw;++xx)kixui_pixel(p,w,h,xx,yy,r,g,b);
 }
-static inline int kixui_glyph(char c){
- if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
- if(c>='A'&&c<='Z')return c-'A';
- if(c>='0'&&c<='9')return 26+c-'0';
+static inline unsigned int kixui_next_codepoint(const char** text){
+ const unsigned char* p=(const unsigned char*)*text;
+ unsigned int cp=0,need=0;
+ if(!p||!*p)return 0;
+ if(p[0]<0x80u){cp=p[0];*text+=1;return cp;}
+ if(p[0]>=0xC2u&&p[0]<=0xDFu){cp=p[0]&0x1Fu;need=1u;}
+ else if(p[0]>=0xE0u&&p[0]<=0xEFu){cp=p[0]&0x0Fu;need=2u;}
+ else if(p[0]>=0xF0u&&p[0]<=0xF4u){cp=p[0]&0x07u;need=3u;}
+ else{*text+=1;return 0xFFFDu;}
+ for(unsigned int i=1u;i<=need;++i){
+  if(!p[i]||(p[i]&0xC0u)!=0x80u){*text+=1;return 0xFFFDu;}
+  cp=(cp<<6)|(p[i]&0x3Fu);
+ }
+ *text+=need+1u;
+ if((need==1u&&cp<0x80u)||(need==2u&&cp<0x800u)||(need==3u&&cp<0x10000u)||
+    cp>0x10FFFFu||(cp>=0xD800u&&cp<=0xDFFFu))return 0xFFFDu;
+ return cp;
+}
+static inline int kixui_glyph(unsigned int cp){
+ if(cp>='a'&&cp<='z')cp=(unsigned int)(cp-'a'+'A');
+ switch(cp){
+  case 0x00C0:case 0x00C2:case 0x00C4:case 0x00E0:case 0x00E2:case 0x00E4:cp='A';break;
+  case 0x00C7:case 0x00E7:cp='C';break;
+  case 0x00C8:case 0x00C9:case 0x00CA:case 0x00CB:
+  case 0x00E8:case 0x00E9:case 0x00EA:case 0x00EB:cp='E';break;
+  case 0x00CE:case 0x00CF:case 0x00EE:case 0x00EF:cp='I';break;
+  case 0x00D4:case 0x00D6:case 0x00F4:case 0x00F6:cp='O';break;
+  case 0x00D9:case 0x00DB:case 0x00DC:case 0x00F9:case 0x00FB:case 0x00FC:cp='U';break;
+  case 0x00FF:case 0x0178:cp='Y';break;
+ }
+ if(cp>='A'&&cp<='Z')return (int)(cp-'A');
+ if(cp>='0'&&cp<='9')return 26+(int)(cp-'0');
  return -1;
 }
 static inline void kixui_text(unsigned char* p,unsigned int w,unsigned int h,int x,int y,const char* s,unsigned char r,unsigned char g,unsigned char b){
- while(*s&&x<(int)w-4){int id=kixui_glyph(*s);if(id>=0){for(unsigned int row=0;row<5u;++row)for(unsigned int col=0;col<3u;++col)if(kixui_font[id][row]&(1u<<(2u-col)))kixui_pixel(p,w,h,x+(int)col,y+(int)row,r,g,b);}else if(*s=='+'){kixui_pixel(p,w,h,x+1,y,r,g,b);kixui_pixel(p,w,h,x+1,y+2,r,g,b);kixui_pixel(p,w,h,x,y+1,r,g,b);kixui_pixel(p,w,h,x+2,y+1,r,g,b);}else if(*s=='-')kixui_rect(p,w,h,x,y+2,3,1,r,g,b);else if(*s=='*'){kixui_pixel(p,w,h,x+1,y,r,g,b);kixui_pixel(p,w,h,x,y+1,r,g,b);kixui_pixel(p,w,h,x+2,y+1,r,g,b);kixui_pixel(p,w,h,x+1,y+2,r,g,b);}else if(*s=='/')kixui_pixel(p,w,h,x+2,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x,y+2,r,g,b);else if(*s=='.')kixui_pixel(p,w,h,x+1,y+4,r,g,b);else if(*s=='=')kixui_rect(p,w,h,x,y+1,3,1,r,g,b),kixui_rect(p,w,h,x,y+3,3,1,r,g,b);else if(*s==':')kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+4,r,g,b);else if(*s=='(')kixui_pixel(p,w,h,x+2,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+2,r,g,b),kixui_pixel(p,w,h,x+2,y+3,r,g,b);else if(*s==')')kixui_pixel(p,w,h,x,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+2,r,g,b),kixui_pixel(p,w,h,x,y+3,r,g,b);else if(*s=='_')kixui_rect(p,w,h,x,y+4,3,1,r,g,b);x+=4;++s;}
+ while(*s&&x<(int)w-4){
+  const unsigned int cp=kixui_next_codepoint(&s);
+  int id=kixui_glyph(cp);
+  if(id>=0){
+   for(unsigned int row=0;row<5u;++row)for(unsigned int col=0;col<3u;++col)
+    if(kixui_font[id][row]&(1u<<(2u-col)))kixui_pixel(p,w,h,x+(int)col,y+(int)row,r,g,b);
+  }else if(cp=='+'){
+   kixui_pixel(p,w,h,x+1,y,r,g,b);kixui_pixel(p,w,h,x+1,y+2,r,g,b);
+   kixui_pixel(p,w,h,x,y+1,r,g,b);kixui_pixel(p,w,h,x+2,y+1,r,g,b);
+  }else if(cp=='-')kixui_rect(p,w,h,x,y+2,3,1,r,g,b);
+  else if(cp=='*'){
+   kixui_pixel(p,w,h,x+1,y,r,g,b);kixui_pixel(p,w,h,x,y+1,r,g,b);kixui_pixel(p,w,h,x+2,y+1,r,g,b);kixui_pixel(p,w,h,x+1,y+2,r,g,b);
+  }else if(cp=='/')kixui_pixel(p,w,h,x+2,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x,y+2,r,g,b);
+  else if(cp=='.')kixui_pixel(p,w,h,x+1,y+4,r,g,b);
+  else if(cp=='=')kixui_rect(p,w,h,x,y+1,3,1,r,g,b),kixui_rect(p,w,h,x,y+3,3,1,r,g,b);
+  else if(cp==':')kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+4,r,g,b);
+  else if(cp=='(')kixui_pixel(p,w,h,x+2,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+2,r,g,b),kixui_pixel(p,w,h,x+2,y+3,r,g,b);
+  else if(cp==')')kixui_pixel(p,w,h,x,y,r,g,b),kixui_pixel(p,w,h,x+1,y+1,r,g,b),kixui_pixel(p,w,h,x+1,y+2,r,g,b),kixui_pixel(p,w,h,x,y+3,r,g,b);
+  else if(cp=='_')kixui_rect(p,w,h,x,y+4,3,1,r,g,b);
+  if(cp==0x00E9u||cp==0x00C9u||cp==0x00E2u||cp==0x00EAu||cp==0x00EEu||cp==0x00F4u||cp==0x00FBu)
+   kixui_pixel(p,w,h,x+2,y-1,r,g,b);
+  else if(cp==0x00E8u||cp==0x00C8u)kixui_pixel(p,w,h,x,y-1,r,g,b);
+  else if(cp==0x00E7u||cp==0x00C7u)kixui_pixel(p,w,h,x+2,y+5,r,g,b);
+  x+=4;
+ }
 }
 static inline void kixui_number(unsigned char* p,unsigned int w,unsigned int h,int x,int y,
                          unsigned int value,unsigned char r,unsigned char g,unsigned char b){
