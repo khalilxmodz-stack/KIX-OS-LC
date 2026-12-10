@@ -418,6 +418,10 @@ static int has_extension(const char* name,char a,char b,char d){
 }
 static int is_com(const char* name){return has_extension(name,'C','O','M');}
 static int is_exe(const char* name){return has_extension(name,'E','X','E');}
+static int select_first_executable(void){
+ for(unsigned int i=0;i<file_count;++i)if(is_exe(files[i].name)){selected=i;return 1;}
+ return 0;
+}
 static void refresh(const KixProgramAPI* api){
  KixFileEntry all[MAX_FILES];unsigned int count=0;file_count=0;selected=0;
  if(api->file_list(all,MAX_FILES,&count)!=0)return;
@@ -427,7 +431,7 @@ static void refresh(const KixProgramAPI* api){
 static void draw_list(void){
  kixui_rect(frame,W,H,0,0,W,H,7,17,29);kixui_rect(frame,W,H,0,0,W,20,15,54,78);
  kixui_text(frame,W,H,8,7,"KIX DOSBOX - COM + MZ EXE",155,226,255);
- kixui_text(frame,W,H,8,28,"ENTER RUN   UP/DOWN SELECT   R REFRESH",145,206,228);
+ kixui_text(frame,W,H,8,28,"ENTER RUN   UP/DOWN SELECT   E FIRST EXE",145,206,228);
  for(unsigned int i=0;i<12u&&i<file_count;++i){
   int y=48+(int)i*13;if(i==selected)kixui_rect(frame,W,H,5,y-2,308,12,25,57,82);
   kixui_text(frame,W,H,13,y,files[i].name,230,240,248);kixui_number(frame,W,H,250,y,files[i].size,140,190,215);
@@ -478,7 +482,18 @@ void _start(const KixProgramAPI* api){
   else if(key==KIX_KEY_UP){if(selected)--selected;draw_list();(void)api->gui_blit(win,frame,W,H);}
   else if(key==KIX_KEY_DOWN){if(selected+1u<file_count)++selected;draw_list();(void)api->gui_blit(win,frame,W,H);}
   else if(key=='r'||key=='R'){refresh(api);draw_list();(void)api->gui_blit(win,frame,W,H);}
-  else if(key=='\n'&&selected<file_count){output_length=0;output[0]=0;int ok=is_exe(files[selected].name)?run_exe(api,files[selected].name):run_com(api,files[selected].name);if(!ok)api->puts("KIXDOSBOX_LIMIT_OR_UNSUPPORTED\n");viewing=1;draw_output();(void)api->gui_blit(win,frame,W,H);}
+  else if(key=='e'||key=='E'){
+   if(select_first_executable())api->puts("KIXDOSBOX_EXE_SELECTED\\n");
+   else api->puts("KIXDOSBOX_NO_EXE_FOUND\\n");
+   draw_list();(void)api->gui_blit(win,frame,W,H);
+  }
+  else if(key=='\\n'&&selected<file_count){
+   output_length=0;output[0]=0;const int executable=is_exe(files[selected].name);
+   if(executable)api->puts("KIXDOSBOX_EXE_START\\n");
+   int ok=executable?run_exe(api,files[selected].name):run_com(api,files[selected].name);
+   if(!ok)api->puts(executable?"KIXDOSBOX_EXE_FAIL\\n":"KIXDOSBOX_LIMIT_OR_UNSUPPORTED\\n");
+   viewing=1;draw_output();(void)api->gui_blit(win,frame,W,H);
+  }
   if(api->gui_poll_mouse(win,&mx,&my,&buttons)==0&&(buttons&1u)&&!(previous&1u)&&!viewing&&my>=48u&&my<204u){
    unsigned int row=(my-48u)/13u;if(row<file_count){selected=row;output_length=0;output[0]=0;int ok=is_exe(files[selected].name)?run_exe(api,files[selected].name):run_com(api,files[selected].name);if(!ok)api->puts("KIXDOSBOX_LIMIT_OR_UNSUPPORTED\n");viewing=1;draw_output();(void)api->gui_blit(win,frame,W,H);}
   }
