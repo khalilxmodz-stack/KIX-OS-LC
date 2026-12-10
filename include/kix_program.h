@@ -57,6 +57,8 @@ typedef struct KixProgramAPI {
     int (*wallpaper_set_rgb24)(const unsigned char* rgb24,unsigned int width,unsigned int height);
     /* Starts a validated root-directory KX32 executable as a separate Ring 3 process. */
     unsigned int (*program_spawn)(const char* path);
+    /* Runs a validated .BAS source through the bounded in-kernel BASIC runtime. */
+    int (*basic_run)(const char* path);
 } KixProgramAPI;
 #define KIX_PROCESS_ACCESS_QUERY 1u
 #define KIX_PROCESS_ACCESS_TERMINATE 2u
