@@ -69,13 +69,14 @@ jobs:
         run: |
           set -euo pipefail
           rm -f qemu-monitor.sock qemu-debug.log
+          cp build/kix-os-usb.img build/kix-os-usb-reconnect.img
           qemu-system-i386 \
             -machine pc -m 128M \
             -audiodev driver=none,id=audio0 \
             -device AC97,audiodev=audio0 \
             -cdrom build/kix-os.iso \
-            -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw,share-rw=on \
-            -drive if=none,id=usbdrive_reconnect,file=build/kix-os-usb.img,format=raw,share-rw=on \
+            -drive if=none,id=usbdrive,file=build/kix-os-usb.img,format=raw \
+            -drive if=none,id=usbdrive_reconnect,file=build/kix-os-usb-reconnect.img,format=raw \
             -device piix3-usb-uhci,id=uhci \
             -device usb-storage,id=usbdrive_dev,drive=usbdrive \
             -display none -serial none \
