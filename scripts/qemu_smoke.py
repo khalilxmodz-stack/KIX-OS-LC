@@ -145,6 +145,20 @@ def monitor_command(command):
     sock.sendall((command + "\n").encode("ascii"))
     return read_monitor_response(3.0)
 
+def monitor_command_retry_busy(command, busy_text, timeout=10.0, interval=0.2):
+    # QEMU's device_del is asynchronous. A USB guest may already observe the
+    # disconnect while the block backend is still being released by QEMU.
+    deadline = time.monotonic() + timeout
+    reply = ""
+    while True:
+        reply = monitor_command(command)
+        if busy_text.lower() not in reply.lower():
+            return reply
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return reply
+        time.sleep(min(interval, remaining))
+
 if usb_only:
     # USB topology jobs validate storage enumeration and basic FAT32 I/O only.
     # The full GUI, PNG, 3D, Game Boy and process suites run once in the main job.
@@ -838,7 +852,10 @@ if not usb_only:
     if not wait_for_new_marker("FAT32 unmounted.", unmount_count, 5):
         raise SystemExit("QEMU USB unplug test: could not unmount stale volume\\n" + log_text()[-7000:])
     connected = count_marker("USB hot-plug: UHCI device connected")
-    reconnect_reply = monitor_command("device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive")
+    reconnect_reply = monitor_command_retry_busy(
+        "device_add usb-storage,id=usbdrive_dev2,bus=uhci.0,drive=usbdrive",
+        "already in use", timeout=10.0
+    )
     if re.search(r"(^|\n)\s*(Error|Could not|Failed)", reconnect_reply, re.IGNORECASE):
         raise SystemExit("QEMU USB unplug test: QEMU rejected storage reattachment: " + reconnect_reply)
     if not wait_for_new_marker("USB hot-plug: UHCI device connected", connected, 15):
