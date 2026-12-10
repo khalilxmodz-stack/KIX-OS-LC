@@ -11,13 +11,26 @@ struct HidDevice {
     u16 packet;
     u8 previous[8];
     bool caps_lock;
+    u8 mouse_buttons;
 };
 HidDevice devices[MAX_HID_DEVICES];
 int key_queue[KEY_QUEUE_SIZE];
 u32 key_read=0,key_write=0;
-i32 mouse_dx=0,mouse_dy=0;
-u8 mouse_buttons=0;
-u32 hotplug_events=0,keyboard_reports=0,mouse_reports=0;
+i32 mouse_dx=0,mouse_dy=0,mouse_wheel=0;
+u32 hotplug_events=0,keyboard_reports=0,mouse_reports=0,mouse_wheel_reports=0;
+void add_mouse_delta(i32* target,i32 delta) {
+    if(!target)return;
+    const i32 limit=32767;
+    if(delta>0&&*target>limit-delta)*target=limit;
+    else if(delta<0&&*target< -limit-delta)*target=-limit;
+    else *target+=delta;
+}
+void write_number(u32 value) {
+    char digits[11];u32 count=0;
+    if(!value){console_put_char('0');return;}
+    while(value&&count<sizeof(digits)){digits[count++]=(char)('0'+value%10u);value/=10u;}
+    while(count)console_put_char(digits[--count]);
+}
 
 bool contains_key(const u8* report,u8 key) {
     for(u32 i=2;i<8u;++i)if(report[i]==key)return true;
@@ -83,9 +96,15 @@ void usb_hid_report(int slot,const u8* report,u32 length) {
         for(u32 i=0;i<8u;++i)device.previous[i]=report[i];
     } else if(device.protocol==2u&&length>=3u) {
         ++mouse_reports;
-        mouse_buttons=report[0];
-        mouse_dx+=(i8)report[1];
-        mouse_dy+=(i8)report[2];
+        // Keep independent button state for each connected mouse.
+        device.mouse_buttons=(u8)(report[0]&0x1Fu);
+        add_mouse_delta(&mouse_dx,(i8)report[1]);
+        add_mouse_delta(&mouse_dy,(i8)report[2]);
+        // A number of boot-compatible devices append a signed wheel byte.
+        if(length>=4u) {
+            const i8 wheel=(i8)report[3];
+            if(wheel){add_mouse_delta(&mouse_wheel,wheel);++mouse_wheel_reports;}
+        }
     }
 }
 int usb_hid_get_key() {
@@ -95,13 +114,33 @@ int usb_hid_get_key() {
     return value;
 }
 void usb_hid_mouse_read(i32* dx,i32* dy,u8* buttons) {
+    u8 combined_buttons=0;
+    for(u32 i=0;i<MAX_HID_DEVICES;++i)
+        if(devices[i].active&&devices[i].protocol==2u)
+            combined_buttons=(u8)(combined_buttons|devices[i].mouse_buttons);
     if(dx)*dx=mouse_dx;
     if(dy)*dy=mouse_dy;
-    if(buttons)*buttons=mouse_buttons;
+    if(buttons)*buttons=combined_buttons;
     mouse_dx=0;mouse_dy=0;
+}
+void usb_hid_mouse_wheel_read(i32* wheel) {
+    if(wheel)*wheel=mouse_wheel;
+    mouse_wheel=0;
 }
 u32 usb_hid_device_count() {
     u32 count=0;for(u32 i=0;i<MAX_HID_DEVICES;++i)if(devices[i].active)++count;return count;
+}
+u32 usb_hid_mouse_count() {
+    u32 count=0;
+    for(u32 i=0;i<MAX_HID_DEVICES;++i)
+        if(devices[i].active&&devices[i].protocol==2u)++count;
+    return count;
+}
+void usb_hid_mouse_stats() {
+    console_write("USB HID mice: ");write_number(usb_hid_mouse_count());
+    console_write(" reports: ");write_number(mouse_reports);
+    console_write(" wheel reports: ");write_number(mouse_wheel_reports);
+    console_write_line("");
 }
 void usb_hid_hotplug_notice(u8 controller,bool attached) {
     ++hotplug_events;
@@ -112,18 +151,13 @@ void usb_hid_hotplug_notice(u8 controller,bool attached) {
 u32 usb_hid_hotplug_event_count() { return hotplug_events; }
 void usb_hid_stats() {
     console_write("USB HID reports: Keyboard=");
-    char digits[11];u32 n=0,value=keyboard_reports;
-    if(!value)console_put_char('0');
-    else {while(value&&n<10u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    write_number(keyboard_reports);
     console_write(" Mouse=");
-    n=0;value=mouse_reports;
-    if(!value)console_put_char('0');
-    else {while(value&&n<10u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    write_number(mouse_reports);
     console_write(" Hotplug=");
-    n=0;value=hotplug_events;
-    if(!value)console_put_char('0');
-    else {while(value&&n<10u){digits[n++]=(char)('0'+value%10u);value/=10u;}while(n)console_put_char(digits[--n]);}
+    write_number(hotplug_events);
     console_write_line("");
+    usb_hid_mouse_stats();
 }
 void usb_hid_list() {
     console_write_line("USB HID DEVICES");
