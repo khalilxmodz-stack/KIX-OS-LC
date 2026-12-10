@@ -469,6 +469,7 @@ void _start(const KixProgramAPI* api){
  if(!api||!api->alloc||!api->free||!api->gui_open||!api->gui_blit||!api->gui_poll_key||!api->gui_poll_mouse||!api->file_list||!api->file_read||!api->sleep)return;
  frame=(unsigned char*)api->alloc(W*H*3u);if(!frame)return;ram=(unsigned char*)api->alloc(RAM_SIZE);if(!ram){api->free(frame);return;}
  unsigned int win=api->gui_open("KIX DOSBox - COM and MZ EXE");if(!win){api->free(ram);api->free(frame);return;}
+ dos_api=api;dos_window=win;
  refresh(api);api->puts("KIXDOSBOX_RING3_READY\n");int done=0,viewing=0;unsigned int mx=0,my=0,buttons=0,previous=0;
  draw_list();(void)api->gui_blit(win,frame,W,H);
  while(!done){int key=api->gui_poll_key(win);
@@ -483,7 +484,7 @@ void _start(const KixProgramAPI* api){
   }
   previous=buttons;api->sleep(1u);
  }
- (void)api->gui_close(win);api->free(ram);api->free(frame);api->puts("KIXDOSBOX_DONE\n");
+ dos_close_all();dos_api=0;dos_window=0; (void)api->gui_close(win);api->free(ram);api->free(frame);api->puts("KIXDOSBOX_DONE\n");
 }
 
 #if defined(__GNUC__)
