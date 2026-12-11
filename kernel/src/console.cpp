@@ -1,4 +1,5 @@
 #include "console.hpp"
+#include "filesystem.hpp"
 #include "service.hpp"
 #include "font8x8.hpp"
 #include "paging.hpp"
@@ -244,7 +245,7 @@ static u32 utf8_next(const u8** cursor){
 }
 void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color){
  if(!framebuffer_active||x>framebuffer_width||y>framebuffer_height)return;
- if(codepoint>=128u&&!unicode_font_active())(void)unicode_font_ensure_loaded();
+ if(filesystem_ready()&&!unicode_font_active())(void)unicode_font_ensure_loaded();
  const u8* glyph=0;u32 glyph_width=0,glyph_height=0,stride=0;
  if(!unicode_font_get_glyph(codepoint,&glyph,&glyph_width,&glyph_height,&stride)){
   draw_char(x,y,codepoint<128u?(char)codepoint:'?',color);return;
@@ -523,6 +524,9 @@ bool console_enable_framebuffer(u32 multiboot_info_address){
  for(u32 i=0;i<MAX_COLUMNS*MAX_ROWS;++i)cells[i]={' ',terminal_color};
  draw_terminal_frame();render_body();console_gui_draw_taskbar();flush_full();
  console_write("GUI: VBE RGB");console_write_number(bpp);console_write_line("-bit framebuffer active; translucent terminal ready.");
+ console_write("KIX_DISPLAY_RESOLUTION:");console_write_number(framebuffer_width);console_put_char('x');console_write_number(framebuffer_height);
+ if(framebuffer_width>=1280u&&framebuffer_height>=720u)console_write_line(" KIX_DISPLAY_720P_PASS");
+ else console_write_line(" KIX_DISPLAY_FALLBACK: 1280x720 VBE mode unavailable");
  return true;
 }
 void console_clear(){

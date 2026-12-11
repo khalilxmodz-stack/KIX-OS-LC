@@ -92,7 +92,7 @@ The repository currently contains the following main applications and tools:
 
 Applications and compatibility layers have different levels of completeness. See [Hardware support and limitations](#hardware-support-and-limitations) before relying on a feature.
 
-## KIX BASIC — the first complete native KIX language
+## KIX BASIC — the first native text-game language
 
 KIX BASIC is being developed as the **first complete programming language built specifically for KIX OS**, with its own language runtime and editor. Its intended 1.0 scope is deliberately focused:
 
@@ -116,7 +116,7 @@ The current numbered-line interpreter includes:
 - `RANDOMIZE` and bounded pseudo-random values for game logic.
 - Simple numeric and string value persistence through `SAVE`, `LOAD`, `SAVE$` and `LOAD$`.
 
-String helpers use one-based positions for `MID$` and `INSTR`. String operations remain bounded by the 64-byte BASIC string limit; `STRING$` is limited by the same output capacity. Conditions currently support simple comparisons joined by `AND` / `OR`, with optional `NOT`; grouped Boolean parentheses are not yet supported.
+String helpers use one-based positions for `MID$` and `INSTR`. String operations remain bounded by the 64-byte BASIC string limit; `STRING$` is limited by the same output capacity. `INPUT` rejects values that exceed its bounded input buffer instead of silently accepting truncated input. Conditions support simple comparisons joined by `AND` / `OR`, with optional `NOT`; grouped Boolean parentheses are not yet supported. Before execution, the loader checks properly nested `FOR`/`NEXT` and `WHILE`/`WEND` blocks (up to 32 combined levels) and rejects mismatched loop terminators.
 
 Programs have bounded source size, line count, array sizes, call/loop depth and instruction count. Arithmetic overflow and invalid array access are checked.
 
@@ -147,7 +147,7 @@ Example programs are included in `examples/DEMO.BAS`, `examples/GUESS.BAS` and `
 
 ### BASIC development status
 
-The language is expanding toward a stable 1.0 specification. The current interpreter is still a bounded, kernel-resident implementation invoked through a validated service; moving parsing and execution fully into Ring 3 remains an important isolation milestone. The current language is not yet declared complete: floating-point types, structures, pointer support, a module/include system, a bytecode compiler and a fully isolated Ring 3 runtime are not implemented. These are separate language/runtime milestones, not a reason to add graphics to BASIC.
+The language is expanding toward a stable 1.0 specification for terminal text games. The interpreter remains bounded and kernel-resident behind the Ring 3 program API; moving parsing and execution into an isolated Ring 3 runtime is still outstanding. The current release is not declared 1.0 complete. Floating point, structures, pointers, modules/includes and bytecode compilation are not part of the initial text-game specification; they should not be confused with the separate runtime-isolation milestone. BASIC graphics remain intentionally out of scope.
 
 ## C, C++ and Assembly
 
@@ -159,12 +159,18 @@ The language is expanding toward a stable 1.0 specification. The current interpr
 
 `asm [FILE.ASM]` opens the Assembly Studio editor for GNU assembler Intel-syntax source. The source editor is shared with Nano but keeps the selected editing mode. The host build helper is `scripts/kixasm.sh`.
 
+## Display and typography
+
+GRUB requests a **1280×720×32 VBE framebuffer first**, then falls back to 1024×768 or 800×600 when the adapter cannot provide 720p. KIX OS reads the actual framebuffer dimensions rather than assuming every machine supports the preferred mode. The 720p RGB32 surface fits inside the kernel's 4 MiB framebuffer-mapping limit. On fallback hardware the system reports the actual mode rather than pretending it is 720p.
+
+The terminal uses the bundled KIX Unifont BMP atlas for Latin and Unicode glyphs after FAT32 is mounted. Glyph coverage is resampled into the 8×12 terminal cell with alpha blending, softening the old hard-edged 8×8 fallback. The compact bitmap fallback remains available if the font file cannot be loaded.
+
 ## Graphics and game development (outside BASIC)
 
 KIX OS includes a separate CPU-based software renderer for applications that need graphics:
 
 - KIXGL provides triangle submission, depth testing, transforms, camera controls, simple lighting and bounded RGB24 textures.
-- Mesh Studio edits low-poly models and previews them with the software renderer.
+- Mesh Studio edits low-poly models and previews them with the software renderer. It also supports antialiased wire lines, face visibility, Front/Top/Side views, home-view reset, KXM project save/load and Wavefront OBJ geometry export (`MODEL.OBJ`).
 - `kixgl_world.h` provides integer ray/AABB queries, nearest-hit selection and basic AABB collision resolution.
 - `raylib.h` is a small KIXRaylib Lite compatibility subset; it is not the upstream raylib library or ABI.
 - KIXGL DevGames uses the line-oriented KGL scene format for small 3D experiments.
@@ -257,12 +263,12 @@ The `VERSION` file is the single release-label source. The build injects it into
 - **HID:** USB boot keyboard/mouse reports are supported; arbitrary vendor-defined HID report descriptors are not implemented.
 - **Audio:** AC97 PCM depends on hardware compatibility; Intel HDA PCM is not yet implemented. PC speaker is the fallback.
 - **Graphics:** KIXGL is CPU software rendering, not hardware OpenGL. Programmable shaders, hardware acceleration and Vulkan are not provided.
-- **Unicode:** Rendering covers the Basic Multilingual Plane fallback path; Arabic shaping, bidirectional layout, supplementary planes and general complex-script input are not implemented.
+- **Unicode:** The bundled Unifont BMP atlas is coverage-resampled for smoother terminal glyph edges. Rendering covers the Basic Multilingual Plane; Arabic shaping, bidirectional layout, supplementary planes and general complex-script input are not implemented.
 - **HTML:** HTML Viewer is experimental and does not execute JavaScript.
 - **DOS:** DOSBox Lite is a limited compatibility subset, not a complete DOS/PC emulator.
 - **Game Boy:** Current support focuses on classic `.GB` ROMs and ROM-only/MBC1 cartridges.
 - **Networking:** Network initialization and Internet access are disabled in the current offline-first boot.
-- **BASIC:** The runtime is still kernel-resident and integer-focused; floating point, structures, pointers, modules and bytecode compilation are not implemented. Graphics are intentionally excluded from the BASIC language specification.
+- **BASIC:** The runtime is still kernel-resident and integer-focused. Its source, input buffers, string operations, DATA table, arrays and control-flow stacks are bounded; floating point, structures, pointers, modules and bytecode compilation are outside the initial text-game specification. Graphics are intentionally excluded.
 - **Hardware coverage:** A physical-computer boot has been reported by the maintainer, but devices and controllers must still be validated model by model. A successful QEMU run does not guarantee compatibility with every real machine.
 
 ## Project roadmap

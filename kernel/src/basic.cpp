@@ -5,7 +5,7 @@
 #include "types.hpp"
 
 namespace {
-const u32 BASIC_MAX_SOURCE=32768u,BASIC_MAX_LINES=256u,BASIC_LINE_BYTES=160u,BASIC_MAX_STEPS=500000u;
+const u32 BASIC_MAX_SOURCE=32768u,BASIC_MAX_LINES=256u,BASIC_LINE_BYTES=160u,BASIC_MAX_STEPS=500000u,BASIC_MAX_BLOCK_DEPTH=32u;
 const u32 BASIC_ARRAY_ITEMS=64u,BASIC_STRING_BYTES=64u,BASIC_STRING_ARRAY_ITEMS=16u;
 const u32 BASIC_MAX_DATA=256u,BASIC_FN_BODY=128u;
 struct BasicLine{u32 number;char text[BASIC_LINE_BYTES];};
@@ -13,6 +13,7 @@ struct Expression{const char* cursor;const i32* variables;bool valid;};
 struct ForFrame{u32 line_index;char variable;i32 limit;i32 step;};
 struct BasicFunction{bool defined;char parameter;char body[BASIC_FN_BODY];};
 struct BasicData{bool is_string;i32 number;u32 line_number;char text[BASIC_STRING_BYTES];};
+struct BasicBlock{u32 line_index;char kind;char variable;};
 BasicLine lines[BASIC_MAX_LINES];char source[BASIC_MAX_SOURCE+1u];i32 variables[26];
 i32 arrays[26][BASIC_ARRAY_ITEMS];u32 array_sizes[26];char string_variables[26][BASIC_STRING_BYTES];
 char string_arrays[26][BASIC_STRING_ARRAY_ITEMS][BASIC_STRING_BYTES];u32 string_array_sizes[26];
@@ -207,22 +208,18 @@ bool parse_variable(const char** cursor, char* variable) {
     *variable = c; *cursor = p + 1; return true;
 }
 bool read_integer_input(i32* result) {
-    char buffer[24]; u32 length = 0; bool negative = false;
+    char buffer[24]; u32 length = 0; bool negative = false, overflow = false;
     for (;;) {
         const int key = keyboard_get_key();
-        if (key == '\n' || key == '\r') {
-            console_put_char('\n'); break;
-        }
-        if (key == '\b') {
-            if (length) { --length; console_backspace(); }
-            continue;
-        }
+        if (key == '\n' || key == '\r') { console_put_char('\n'); break; }
+        if (key == '\b') { if (length) { --length; console_backspace(); } continue; }
         if (key == '-' && !length) { buffer[length++] = '-'; console_put_char('-'); continue; }
-        if (key >= '0' && key <= '9' && length + 1u < sizeof(buffer)) {
-            buffer[length++] = (char)key; console_put_char((char)key);
+        if (key >= '0' && key <= '9') {
+            if (length + 1u < sizeof(buffer)) { buffer[length++] = (char)key; console_put_char((char)key); }
+            else overflow = true;
         }
     }
-    if (!length || (length == 1u && buffer[0] == '-')) return false;
+    if (overflow || !length || (length == 1u && buffer[0] == '-')) return false;
     buffer[length] = 0;
     u32 at = buffer[0] == '-' ? 1u : 0u;
     negative = at != 0;
@@ -244,6 +241,7 @@ bool parse_target(const char* p, u32* target) {
         if (value > (0xFFFFFFFFu - d) / 10u) return false;
         value = value * 10u + d;
     }
+    if (!value || (*p && !is_space(*p) && *p != ',')) return false;
     *target = value; return true;
 }
 bool parse_assignment(const char* p,char* variable,i32* value){
@@ -421,11 +419,11 @@ bool print_statement(const char* p){
  if(newline)console_put_char('\n');return true;
 }
 bool read_string_input(char* output,u32 capacity){
- if(!output||capacity<2u)return false;u32 n=0;
+ if(!output||capacity<2u)return false;u32 n=0;bool overflow=false;
  for(;;){const int key=keyboard_get_key();if(key=='\n'||key=='\r'){console_put_char('\n');break;}
   if(key=='\b'||key==127){if(n){--n;console_backspace();}continue;}
-  if(key>=32&&key<127&&n+1u<capacity){output[n++]=(char)key;console_put_char((char)key);}
- }output[n]=0;return true;
+  if(key>=32&&key<127){if(n+1u<capacity){output[n++]=(char)key;console_put_char((char)key);}else overflow=true;}
+ }output[n]=0;return !overflow;
 }
 bool input_statement(const char* p){
  p=skip_spaces(p);
@@ -442,6 +440,61 @@ bool input_statement(const char* p){
  if(*skip_spaces(p))return false;i32 value=0;if(!read_integer_input(&value))return false;
  variables[slot]=value;return true;
 }
+bool validate_control_flow(u32 line_count) {
+    BasicBlock stack[BASIC_MAX_BLOCK_DEPTH];
+    u32 depth = 0u;
+    for (u32 i = 0; i < line_count; ++i) {
+        const char* statement = skip_spaces(lines[i].text);
+        if (word_equal(statement, "FOR")) {
+            const char* p = after_word(statement);
+            char variable = 0;
+            if (!parse_variable(&p, &variable)) continue;
+            if (depth >= BASIC_MAX_BLOCK_DEPTH) {
+                report_error(lines[i].number, "structured loop nesting exceeds 32 levels.");
+                return false;
+            }
+            stack[depth++] = {i, 'F', variable};
+        } else if (word_equal(statement, "WHILE")) {
+            if (depth >= BASIC_MAX_BLOCK_DEPTH) {
+                report_error(lines[i].number, "structured loop nesting exceeds 32 levels.");
+                return false;
+            }
+            stack[depth++] = {i, 'W', 0};
+        } else if (word_equal(statement, "NEXT")) {
+            if (!depth || stack[depth - 1u].kind != 'F') {
+                report_error(lines[i].number, "NEXT has no matching FOR at this nesting level.");
+                return false;
+            }
+            const char* p = after_word(statement);
+            if (*p) {
+                const char variable = upper(*p++);
+                if (variable != stack[depth - 1u].variable || *skip_spaces(p)) {
+                    report_error(lines[i].number, "NEXT variable does not match its FOR statement.");
+                    return false;
+                }
+            }
+            --depth;
+        } else if (word_equal(statement, "WEND")) {
+            if (!depth || stack[depth - 1u].kind != 'W') {
+                report_error(lines[i].number, "WEND has no matching WHILE at this nesting level.");
+                return false;
+            }
+            if (*after_word(statement)) {
+                report_error(lines[i].number, "WEND does not accept an argument.");
+                return false;
+            }
+            --depth;
+        }
+    }
+    if (depth) {
+        const BasicBlock& open = stack[depth - 1u];
+        report_error(lines[open.line_index].number,
+            open.kind == 'F' ? "FOR has no matching NEXT." : "WHILE has no matching WEND.");
+        return false;
+    }
+    return true;
+}
+
 bool load_program(const char* filename, u32* count) {
     u32 length = 0;
     if (!filesystem_ready()) { console_write_line("BASIC: mount a FAT32 volume first."); return false; }
@@ -515,7 +568,8 @@ bool load_program(const char* filename, u32* count) {
             if(!*p)break;if(*p++!=',')return false;
         }
     }
-    return *count != 0;
+    if (!*count) { console_write_line("BASIC: source file contains no numbered statements."); return false; }
+    return validate_control_flow(*count);
 }
 }
 
@@ -538,7 +592,7 @@ void basic_run(const char* filename) {
         if (word_equal(statement, "PRINT")) {
             if (!print_statement(after_word(statement))) { report_error(current_line, "invalid PRINT expression."); return; }
         } else if (word_equal(statement, "INPUT")) {
-            if (!input_statement(after_word(statement))) { report_error(current_line, "INPUT expects a variable and a numeric value."); return; }
+            if (!input_statement(after_word(statement))) { report_error(current_line, "INPUT failed: invalid value, type mismatch, or input exceeds the variable limit."); return; }
         } else if (word_equal(statement, "CLS")) {
             console_clear();
         } else if (word_equal(statement,"DATA")) {

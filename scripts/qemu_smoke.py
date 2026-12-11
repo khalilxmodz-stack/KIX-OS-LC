@@ -42,6 +42,9 @@ if "FAT32: mounted via USB " not in log_text():
 if "GUI: VBE RGB" not in log_text():
     raise SystemExit("QEMU smoke test: VBE terminal GUI did not activate\n" + log_text()[-5000:])
 
+if "KIX_DISPLAY_720P_PASS" not in log_text():
+    raise SystemExit("QEMU display test: 1280x720 VBE mode was not activated")
+
 if "GUI: off-screen backbuffer enabled" not in log_text():
     raise SystemExit("QEMU graphics test: off-screen framebuffer was not allocated" + log_text()[-5000:])
 if "KIX_UNICODE_FONT_AVAILABLE" not in log_text():
@@ -238,7 +241,7 @@ type_command("basicstudio basictst.bas")
 if not wait_for("KIXBASIC_EDITOR_READY", 8):
     raise SystemExit("QEMU BASIC Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
 send_key("ctrl-r")
-for marker in ("BASIC FEATURE PASS", "BASIC TEXT GAME FEATURE PASS", "BASIC STRING/LOGIC PASS", "ON GOSUB SELECTOR PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
+for marker in ("BASIC FEATURE PASS", "BASIC TEXT GAME FEATURE PASS", "BASIC STRING/LOGIC PASS", "BASIC NESTED LOOP PASS", "ON GOSUB SELECTOR PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
     if not wait_for(marker, 10):
         raise SystemExit("QEMU BASIC Studio test failed at " + marker + "\\n" + log_text()[-7000:])
 send_key("esc")
@@ -372,6 +375,18 @@ if not wait_for("KIXMESH_FRAME_PASS", 8):
     raise SystemExit("QEMU mesh test: model editor did not present a frame\\n" + log_text()[-7000:])
 if not wait_for("KIXMESH_MOUSE_API_PASS", 4):
     raise SystemExit("QEMU mesh test: Ring 3 mouse polling API failed\\n" + log_text()[-7000:])
+send_key("f")
+if not wait_for("KIXMESH_FACES_OFF_PASS", 4):
+    raise SystemExit("QEMU mesh test: face visibility toggle failed")
+send_key("v")
+if not wait_for("KIXMESH_VIEW_PRESET_PASS", 4):
+    raise SystemExit("QEMU mesh test: camera view presets failed")
+send_key("0")
+if not wait_for("KIXMESH_VIEW_RESET_PASS", 4):
+    raise SystemExit("QEMU mesh test: view reset failed")
+send_key("b")
+if not wait_for("KIXMESH_OBJ_EXPORT_PASS", 8):
+    raise SystemExit("QEMU mesh test: OBJ export failed")
 send_key("4")
 if not wait_for("KIXMESH_CYLINDER_PASS", 4):
     raise SystemExit("QEMU mesh test: cylinder primitive was not selected\\n" + log_text()[-7000:])
@@ -434,6 +449,9 @@ if not wait_for_new_marker("KIX:/>", prompt_before_mesh, 6):
 type_command("ls")
 if not wait_for("MODEL.KXM", 5):
     raise SystemExit("QEMU mesh test: MODEL.KXM export is missing\\n" + log_text()[-7000:])
+
+if not wait_for("MODEL.OBJ", 5):
+    raise SystemExit("QEMU mesh test: MODEL.OBJ file was not created")
 
 prompt_before_gb = count_marker("KIX:/>")
 type_command("gameboy gameboy.gb")
