@@ -186,6 +186,19 @@ namespace {
         return true;
     }
 
+    bool read_cluster_sectors(u32 cluster, u32 index, u32 count, u8* output) {
+        const u32 base = cluster_lba(cluster);
+        if (base == 0xFFFFFFFFu || !output || !count || count > 8u ||
+            index >= sectors_per_cluster || count > sectors_per_cluster - index) {
+            return false;
+        }
+        if (!block_read_sectors(base + index, count, output)) {
+            fat_io_failed = true;
+            return false;
+        }
+        return true;
+    }
+
     bool write_cluster_sector(u32 cluster, u32 index, const u8* input) {
         const u32 base = cluster_lba(cluster);
         if (base == 0xFFFFFFFFu || index >= sectors_per_cluster) return false;
@@ -1046,6 +1059,7 @@ bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* byt
     u32 copied = 0;
     u32 traversed = 0;
     u32 cluster = entry_cluster(found.bytes);
+    u8 batch[8u * SECTOR_SIZE];
 
     while (copied < size) {
         if (++traversed > cluster_count) return false;
@@ -1053,15 +1067,23 @@ bool filesystem_read_file(const char* path, char* output, u32 capacity, u32* byt
             return false;
         }
 
-        for (u32 s = 0; s < sectors_per_cluster && copied < size; ++s) {
-            u8 sector[SECTOR_SIZE];
-            if (!read_cluster_sector(cluster, s, sector)) {
+        for (u32 s = 0; s < sectors_per_cluster && copied < size;) {
+            u32 batch_sectors = sectors_per_cluster - s;
+            if (batch_sectors > 8u) batch_sectors = 8u;
+            const u32 remaining = size - copied;
+            const u32 needed_sectors = (remaining + SECTOR_SIZE - 1u) / SECTOR_SIZE;
+            if (batch_sectors > needed_sectors) batch_sectors = needed_sectors;
+            if (!read_cluster_sectors(cluster, s, batch_sectors, batch)) {
                 return false;
             }
 
-            for (u32 i = 0; i < SECTOR_SIZE && copied < size; ++i) {
-                output[copied++] = (char)sector[i];
+            u32 bytes = batch_sectors * SECTOR_SIZE;
+            if (bytes > remaining) bytes = remaining;
+            for (u32 i = 0; i < bytes; ++i) {
+                output[copied + i] = (char)batch[i];
             }
+            copied += bytes;
+            s += batch_sectors;
         }
 
         if (copied < size) {

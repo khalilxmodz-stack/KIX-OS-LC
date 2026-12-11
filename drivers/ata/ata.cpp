@@ -9,6 +9,7 @@ bool usb_ehci_mass_storage_stop();
 bool usb_mass_storage_init();
 bool usb_uhci_shutdown();
 bool usb_mass_storage_read(u32 lba,u8* buffer);
+bool usb_mass_storage_read_sectors(u32 lba,u32 count,u8* buffer);
 bool usb_mass_storage_write(u32 lba,const u8* buffer);
 u32 usb_mass_storage_sector_count();
 
@@ -198,6 +199,21 @@ bool block_read(u32 lba, u8* buffer) {
         buffer[i * 2u + 1u] = (u8)(value >> 8);
     }
     return wait_not_busy(device, false);
+}
+
+bool block_read_sectors(u32 lba, u32 count, u8* buffer) {
+    if (!buffer || !count || count > 8u || lba > 0xFFFFFFFFu - (count - 1u)) {
+        return false;
+    }
+    if (using_usb && !using_ehci) {
+        return usb_mass_storage_read_sectors(lba, count, buffer);
+    }
+    // EHCI and ATA keep their proven single-sector paths until their own
+    // multi-block command implementations are enabled.
+    for (u32 i = 0; i < count; ++i) {
+        if (!block_read(lba + i, buffer + i * 512u)) return false;
+    }
+    return true;
 }
 
 bool block_write(u32 lba, const u8* buffer) {

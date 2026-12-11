@@ -18,6 +18,7 @@ alignas(16) TD tds[MAX_TDS];alignas(16) QH queue;
 alignas(4096) u8 descriptor[512];
 alignas(16) u8 capacity[8],csw_data[13];
 alignas(4096) u8 sector_bounce[512];
+alignas(4096) u8 multi_sector_bounce[8u * 512u];
 u16 io_base=0,ep_in_size=0,ep_out_size=0;
 PciDevice controller_device={};bool controller_device_valid=false,quiescing=false;
 u8 address=0,ep_in=0,ep_out=0,toggle_in=0,toggle_out=0;
@@ -594,6 +595,21 @@ bool usb_mass_storage_init(){
  return true;
 }
 bool usb_mass_storage_read(u32 lba,u8* buffer){return scsi(lba,buffer,false);}
+bool usb_mass_storage_read_sectors(u32 lba,u32 count,u8* buffer){
+ if(!device_ready||!buffer||!count||count>8u||lba>=sectors||count>sectors-lba)return false;
+ address=storage_address;low_speed=storage_low_speed;
+ ep_in=storage_ep_in;ep_out=storage_ep_out;
+ ep_in_size=storage_ep_in_size;ep_out_size=storage_ep_out_size;
+ toggle_in=storage_toggle_in;toggle_out=storage_toggle_out;
+ u8 c[10]={};c[0]=0x28u;
+ c[2]=(u8)(lba>>24);c[3]=(u8)(lba>>16);c[4]=(u8)(lba>>8);c[5]=(u8)lba;
+ c[7]=(u8)(count>>8);c[8]=(u8)count;
+ const u32 byte_count=count*512u;
+ if(!command(c,10,multi_sector_bounce,byte_count,true))return false;
+ storage_toggle_in=toggle_in;storage_toggle_out=toggle_out;
+ for(u32 i=0;i<byte_count;++i)buffer[i]=multi_sector_bounce[i];
+ return true;
+}
 bool usb_mass_storage_write(u32 lba,const u8* buffer){return scsi(lba,(u8*)buffer,true);}
 u32 usb_mass_storage_sector_count(){return device_ready?sectors:0;}
 
