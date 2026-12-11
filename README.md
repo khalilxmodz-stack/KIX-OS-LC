@@ -163,7 +163,7 @@ The language is expanding toward a stable 1.0 specification for terminal text ga
 
 GRUB requests a **1280×720×32 VBE framebuffer first**, then falls back to 1024×768 or 800×600 when the adapter cannot provide 720p. KIX OS reads the actual framebuffer dimensions rather than assuming every machine supports the preferred mode. The 720p RGB32 surface fits inside the kernel's 4 MiB framebuffer-mapping limit. On fallback hardware the system reports the actual mode rather than pretending it is 720p.
 
-The terminal uses the bundled KIX Unifont BMP atlas for Latin and Unicode glyphs after FAT32 is mounted. Glyph coverage is resampled into the 8×12 terminal cell with alpha blending, softening the old hard-edged 8×8 fallback. The compact bitmap fallback remains available if the font file cannot be loaded.
+The terminal's built-in Latin font is coverage-filtered horizontally and vertically into the 8×12 cell, softening the older pixel-block edges without loading a large asset during startup. The bundled KIX Unifont BMP atlas is loaded only when a non-ASCII glyph is needed; if it is unavailable, the compact built-in font remains available.
 
 ## Graphics and game development (outside BASIC)
 

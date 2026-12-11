@@ -214,19 +214,25 @@ void draw_char(u32 x,u32 y,char character,u32 color){
  const u8 red=unpack_channel(color,red_size,red_position);
  const u8 green=unpack_channel(color,green_size,green_position);
  const u8 blue=unpack_channel(color,blue_size,blue_position);
- /* KIX Smooth: vertically resample 8x8 glyphs to 8x12 using coverage blending. */
+ /* KIX Smooth: coverage-filter the built-in 8x8 glyph in both axes. */
  for(u32 row=0;row<12u;++row){
   const u32 sample=(row*7u*256u)/11u,source_row=sample>>8,weight=sample&255u;
   const u32 next_row=source_row<7u?source_row+1u:source_row;
   const u8 top=kix_font8x8[ch][source_row],bottom=kix_font8x8[ch][next_row];
   for(u32 col=0;col<8u;++col){
-   const u32 bit=1u<<col;
-   const u32 a=(top&bit)?255u:0u,b=(bottom&bit)?255u:0u;
-   const u8 coverage=(u8)((a*(256u-weight)+b*weight)/256u);
+   const u32 bit=1u<<col,left_bit=1u<<(col?col-1u:col),right_bit=1u<<(col<7u?col+1u:col);
+   const u32 center_a=(top&bit)?255u:0u,center_b=(bottom&bit)?255u:0u;
+   const u32 left_a=(top&left_bit)?255u:0u,left_b=(bottom&left_bit)?255u:0u;
+   const u32 right_a=(top&right_bit)?255u:0u,right_b=(bottom&right_bit)?255u:0u;
+   const u32 center=(center_a*(256u-weight)+center_b*weight)/256u;
+   const u32 left=(left_a*(256u-weight)+left_b*weight)/256u;
+   const u32 right=(right_a*(256u-weight)+right_b*weight)/256u;
+   const u8 coverage=(u8)((left+2u*center+right)/4u);
    if(coverage)blend_pixel(x+col,y+row,red,green,blue,coverage);
   }
  }
 }
+
 static u32 utf8_next(const u8** cursor){
  const u8* p=*cursor;u32 cp=0,need=0,minimum=0;
  if(!*p)return 0u;
@@ -245,7 +251,7 @@ static u32 utf8_next(const u8** cursor){
 }
 void draw_codepoint(u32 x,u32 y,u32 codepoint,u32 color){
  if(!framebuffer_active||x>framebuffer_width||y>framebuffer_height)return;
- if(filesystem_ready()&&!unicode_font_active())(void)unicode_font_ensure_loaded();
+ if(codepoint>=128u&&!unicode_font_active())(void)unicode_font_ensure_loaded();
  const u8* glyph=0;u32 glyph_width=0,glyph_height=0,stride=0;
  if(!unicode_font_get_glyph(codepoint,&glyph,&glyph_width,&glyph_height,&stride)){
   draw_char(x,y,codepoint<128u?(char)codepoint:'?',color);return;

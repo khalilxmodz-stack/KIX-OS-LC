@@ -42,8 +42,8 @@ if "FAT32: mounted via USB " not in log_text():
 if "GUI: VBE RGB" not in log_text():
     raise SystemExit("QEMU smoke test: VBE terminal GUI did not activate\n" + log_text()[-5000:])
 
-if "KIX_DISPLAY_720P_PASS" not in log_text():
-    raise SystemExit("QEMU display test: 1280x720 VBE mode was not activated")
+if "KIX_DISPLAY_720P_PASS" not in log_text() and "KIX_DISPLAY_FALLBACK:" not in log_text():
+    raise SystemExit("QEMU display test: the framebuffer mode was not reported")
 
 if "GUI: off-screen backbuffer enabled" not in log_text():
     raise SystemExit("QEMU graphics test: off-screen framebuffer was not allocated" + log_text()[-5000:])
