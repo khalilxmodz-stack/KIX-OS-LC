@@ -304,8 +304,8 @@ bool parse_string_atom(const char** cursor,char* output,u32 capacity){
   do{digits[count++]=(char)('0'+magnitude%10u);magnitude/=10u;}while(magnitude&&count<sizeof(digits));
   if(neg)output[n++]='-';while(count&&n+1u<capacity)output[n++]=digits[--count];output[n]=0;*cursor=p;return true;
  }
- if((length==4u&&((name[0]=='L'&&name[1]=='E'&&name[2]=='F'&&name[3]=='T')||
-                  (name[0]=='R'&&name[1]=='I'&&name[2]=='G'&&name[3]=='H'))) ||
+ if((length==4u&&name[0]=='L'&&name[1]=='E'&&name[2]=='F'&&name[3]=='T') ||
+    (length==5u&&name[0]=='R'&&name[1]=='I'&&name[2]=='G'&&name[3]=='H'&&name[4]=='T') ||
     (length==3u&&name[0]=='M'&&name[1]=='I'&&name[2]=='D')){
   char text[BASIC_STRING_BYTES];if(!parse_string_expression(&p,text,sizeof(text)))return false;
   p=skip_spaces(p);if(*p++!=',')return false;
@@ -314,7 +314,7 @@ bool parse_string_atom(const char** cursor,char* output,u32 capacity){
   p=skip_spaces(p);if(*p++!=')')return false;
   u32 text_length=0;while(text[text_length])++text_length;u32 offset=0,count=0;
   if(length==4u&&name[0]=='L')count=(u32)first<text_length?(u32)first:text_length;
-  else if(length==4u){count=(u32)first<text_length?(u32)first:text_length;offset=text_length-count;}
+  else if(length==5u&&name[0]=='R'){count=(u32)first<text_length?(u32)first:text_length;offset=text_length-count;}
   else if(first>0&&(u32)first<=text_length){offset=(u32)first-1u;count=text_length-offset;if(amount>=0&&(u32)amount<count)count=(u32)amount;}
   if(count>=capacity)count=capacity-1u;for(u32 i=0;i<count;++i)output[i]=text[offset+i];output[count]=0;*cursor=p;return true;
  }
