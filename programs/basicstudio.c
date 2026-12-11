@@ -149,7 +149,7 @@ static int save_source(const KixProgramAPI* api) {
 }
 
 static int is_word_character(char c) {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '$';
 }
 
 static int is_keyword(const char* text, unsigned int length) {
@@ -157,7 +157,9 @@ static int is_keyword(const char* text, unsigned int length) {
         "PRINT", "INPUT", "LET", "IF", "THEN", "ELSE", "FOR", "TO",
         "STEP", "NEXT", "GOTO", "GOSUB", "RETURN", "END", "STOP",
         "CLS", "REM", "DIM", "WHILE", "WEND", "DATA", "READ", "RESTORE",
-        "RANDOMIZE", "ON", "DEF", "SAVE", "LOAD"
+        "RANDOMIZE", "ON", "DEF", "SAVE", "LOAD", "AND", "OR", "NOT",
+        "LEN", "ASC", "VAL", "ABS", "SGN", "MIN", "MAX", "SQR", "RND", "INSTR",
+        "CHR$", "STR$", "LEFT$", "RIGHT$", "MID$", "UCASE$", "LCASE$", "SPACE$", "STRING$"
     };
     for (unsigned int i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
         unsigned int j = 0;

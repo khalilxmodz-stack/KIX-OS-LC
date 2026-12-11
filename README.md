@@ -106,7 +106,8 @@ The current numbered-line interpreter includes:
 - Numeric arrays and bounded string arrays, declared with `DIM`.
 - String assignment, concatenation, display and input.
 - Checked 32-bit integer arithmetic, parentheses, exponentiation and arithmetic built-ins including `ABS`, `SGN`, `MIN`, `MAX`, `SQR` and `RND`.
-- String/numeric helpers including `LEN`, `ASC`, `VAL`, `CHR$` and `STR$`.
+- String/numeric helpers including `LEN`, `ASC`, `VAL`, `INSTR`, `CHR$`, `STR$`, `LEFT$`, `RIGHT$`, `MID$`, `UCASE$`, `LCASE$`, `SPACE$` and `STRING$`.
+- Compound numeric and string conditions with `AND`, `OR` and `NOT`; `AND` binds more tightly than `OR`.
 - Numeric user-defined single-parameter functions using `DEF FN...`.
 - `PRINT`, numeric/string `INPUT`, `LET`, `CLS`, `REM`, `END` and `STOP`.
 - `IF ... THEN ... ELSE ...`, including string comparisons.
@@ -114,6 +115,8 @@ The current numbered-line interpreter includes:
 - `DATA`, `READ`, `RESTORE`, `ON ... GOTO` and `ON ... GOSUB`.
 - `RANDOMIZE` and bounded pseudo-random values for game logic.
 - Simple numeric and string value persistence through `SAVE`, `LOAD`, `SAVE$` and `LOAD$`.
+
+String helpers use one-based positions for `MID$` and `INSTR`. String operations remain bounded by the 64-byte BASIC string limit; `STRING$` is limited by the same output capacity. Conditions currently support simple comparisons joined by `AND` / `OR`, with optional `NOT`; grouped Boolean parentheses are not yet supported.
 
 Programs have bounded source size, line count, array sizes, call/loop depth and instruction count. Arithmetic overflow and invalid array access are checked.
 

@@ -395,9 +395,15 @@ bool scan_hub(u8 hub_addr,u8 hub_mps,bool hub_low_speed,u32 depth) {
   if(!request(hub_addr,hub_mps,0xA3u,0u,0u,(u16)port,hub_port_status,4u,true))continue;
   u16 status=(u16)hub_port_status[0]|((u16)hub_port_status[1]<<8);
   u16 change=(u16)hub_port_status[2]|((u16)hub_port_status[3]<<8);
+  // A detached hub port still latches C_PORT_CONNECTION. Acknowledge it
+  // before the disconnected-port fast path, otherwise the topology poll sees
+  // the same stale event forever and repeatedly tears down every HID slot.
+  if(change&1u&&!request(hub_addr,hub_mps,0x23u,1u,16u,(u16)port,0,0u,false))
+   console_write_line("USB: could not clear hub connection-change flag.");
+  if(change&2u)(void)request(hub_addr,hub_mps,0x23u,1u,17u,(u16)port,0,0u,false);
+  if(change&0x10u)(void)request(hub_addr,hub_mps,0x23u,1u,20u,(u16)port,0,0u,false);
   if(!(status&1u))continue;
   record.connected_mask|=(u16)(1u<<(port-1u));
-  if(change&1u)request(hub_addr,hub_mps,0x23u,1u,16u,(u16)port,0,0u,false);
   if(!request(hub_addr,hub_mps,0x23u,3u,4u,(u16)port,0,0u,false)) {
    console_write_line("USB: hub port reset request failed.");continue;
   }

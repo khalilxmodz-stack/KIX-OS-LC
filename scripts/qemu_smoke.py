@@ -151,7 +151,7 @@ if usb_only:
 
     # Nested hub enumeration is slower than the direct controller path;
     # leave enough time for every injected PS/2 key to reach the shell.
-    type_command("run hello.kx", key_delay=0.10)
+    type_command("run hello.kx", key_delay=0.18)
     if not wait_for("Hello from a native KIX C program!", 6):
         raise SystemExit("QEMU USB test: executable could not be read from FAT32\\n" + log_text()[-7000:])
 
@@ -238,7 +238,7 @@ type_command("basicstudio basictst.bas")
 if not wait_for("KIXBASIC_EDITOR_READY", 8):
     raise SystemExit("QEMU BASIC Studio test: Ring 3 editor did not start\\n" + log_text()[-7000:])
 send_key("ctrl-r")
-for marker in ("BASIC FEATURE PASS", "BASIC TEXT GAME FEATURE PASS", "ON GOSUB SELECTOR PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
+for marker in ("BASIC FEATURE PASS", "BASIC TEXT GAME FEATURE PASS", "BASIC STRING/LOGIC PASS", "ON GOSUB SELECTOR PASS", "KIX BASIC finished.", "KIXBASIC_RUN_DONE"):
     if not wait_for(marker, 10):
         raise SystemExit("QEMU BASIC Studio test failed at " + marker + "\\n" + log_text()[-7000:])
 send_key("esc")
