@@ -301,27 +301,62 @@ static void export_obj(const KixProgramAPI* api,const ModelState* s){
 }
 static void move_light(ModelState* s,int axis,int delta){int* v=axis==0?&s->light_x:(axis==1?&s->light_y:&s->light_z);*v=clampi(*v+delta,-240,240);}
 static void handle_key(const KixProgramAPI* api,ModelState* s,int key,int* done){
- if(key==27){if(s->preview){s->preview=0;api->puts("KIXMESH_EDIT_PASS\n");}else *done=1;return;}
- if(s->preview){
-  int yaw=s->camera_yaw*360/64,siny=kixgl_sin_q10(yaw),cosy=kixgl_cos_q10(yaw);
-  if(key=='p'||key=='P'){s->preview=0;api->puts("KIXMESH_EDIT_PASS\n");return;}
-  if(key==KIX_KEY_LEFT)s->camera_yaw-=2;else if(key==KIX_KEY_RIGHT)s->camera_yaw+=2;
-  else if(key==KIX_KEY_UP)s->camera_pitch=clampi(s->camera_pitch+2,-14,14);else if(key==KIX_KEY_DOWN)s->camera_pitch=clampi(s->camera_pitch-2,-14,14);
+  if(key==27){if(s->preview){s->preview=0;api->puts("KIXMESH_EDIT_PASS\n");}else *done=1;return;}
+  if(s->preview){
+   int yaw=s->camera_yaw*360/64,siny=kixgl_sin_q10(yaw),cosy=kixgl_cos_q10(yaw);
+   if(key=='p'||key=='P'){s->preview=0;api->puts("KIXMESH_EDIT_PASS\n");return;}
+   if(key==KIX_KEY_LEFT)s->camera_yaw-=2;else if(key==KIX_KEY_RIGHT)s->camera_yaw+=2;
+   else if(key==KIX_KEY_UP)s->camera_pitch=clampi(s->camera_pitch+2,-14,14);else if(key==KIX_KEY_DOWN)s->camera_pitch=clampi(s->camera_pitch-2,-14,14);
+   else if(key=='w'||key=='W'){s->camera_x+=siny*s->move_speed/1024;s->camera_z+=cosy*s->move_speed/1024;if(!s->camera_moves++)api->puts("KIXMESH_CAMERA_MOVE_PASS\n");}
+   else if(key=='s'||key=='S'){s->camera_x-=siny*s->move_speed/1024;s->camera_z-=cosy*s->move_speed/1024;}
+   else if(key=='a'||key=='A'){s->camera_x-=cosy*s->move_speed/1024;s->camera_z+=siny*s->move_speed/1024;}
+   else if(key=='d'||key=='D'){s->camera_x+=cosy*s->move_speed/1024;s->camera_z-=siny*s->move_speed/1024;}
+   else if(key=='q'||key=='Q')s->camera_y+=s->move_speed;else if(key=='e'||key=='E')s->camera_y-=s->move_speed;
+   else if(key=='+'||key=='=')s->move_speed=clampi(s->move_speed+1,1,24);else if(key=='-')s->move_speed=clampi(s->move_speed-1,1,24);
+   return;
+  }
+  if(key=='l'||key=='L'){s->light_mode=!s->light_mode;s->drag_light=0;api->puts(s->light_mode?"KIXMESH_LIGHT_MODE_PASS\n":"KIXMESH_LIGHT_MODE_OFF_PASS\n");return;}
+  if(key=='t'||key=='T'){s->light_type=!s->light_type;api->puts("KIXMESH_LIGHT_TYPE_PASS\n");return;}
+  if(key=='k'||key=='K'){s->light_enabled=!s->light_enabled;api->puts("KIXMESH_LIGHT_TOGGLE_PASS\n");return;}
+  if(key=='u'||key=='U'){if(undo_mesh(s))api->puts("KIXMESH_UNDO_PASS\n");return;}
+  if(key=='y'||key=='Y'){if(redo_mesh(s))api->puts("KIXMESH_REDO_PASS\n");return;}
+  if(key=='o'||key=='O'){(void)load_model(api,s);return;}
+  if(key=='n'||key=='N'){s->snap_enabled=!s->snap_enabled;api->puts(s->snap_enabled?"KIXMESH_SNAP_ON_PASS\n":"KIXMESH_SNAP_OFF_PASS\n");return;}
+  if(s->light_mode){
+   if(key=='x'||key=='X')s->mesh.axis=0;else if(key=='y'||key=='Y')s->mesh.axis=1;else if(key=='z'||key=='Z')s->mesh.axis=2;
+   else if(key=='a'||key=='A')move_light(s,(int)s->mesh.axis,-5);else if(key=='d'||key=='D')move_light(s,(int)s->mesh.axis,5);
+   else if(key==KIX_KEY_LEFT)move_light(s,0,-5);else if(key==KIX_KEY_RIGHT)move_light(s,0,5);
+   else if(key==KIX_KEY_UP)move_light(s,1,5);else if(key==KIX_KEY_DOWN)move_light(s,1,-5);
+   else if(key=='q'||key=='Q')move_light(s,2,-5);else if(key=='e'||key=='E')move_light(s,2,5);
+   else if(key=='+'||key=='=')s->light_intensity=clampi(s->light_intensity+10,0,255);else if(key=='-')s->light_intensity=clampi(s->light_intensity-10,0,255);
+   else if(key=='[')s->ambient=clampi(s->ambient-5,0,255);else if(key==']')s->ambient=clampi(s->ambient+5,0,255);
+   return;
+  }
+  if(key=='p'||key=='P'){s->preview=1;s->camera_x=0;s->camera_y=0;s->camera_z=-210;s->camera_yaw=0;s->camera_pitch=0;s->camera_moves=0;if(!s->move_speed)s->move_speed=5;api->puts("KIXMESH_PREVIEW_PASS\n");return;}
+  if(key==KIX_KEY_LEFT)s->angle_y-=2;else if(key==KIX_KEY_RIGHT)s->angle_y+=2;else if(key==KIX_KEY_UP)s->angle_x-=2;else if(key==KIX_KEY_DOWN)s->angle_x+=2;
+  else if(key=='q'||key=='Q')s->angle_z-=2;else if(key=='e'||key=='E')s->angle_z+=2;
+  else if(key=='+'||key=='=')s->zoom=clampi(s->zoom+10,100,360);else if(key=='-')s->zoom=clampi(s->zoom-10,100,360);
+  else if(key>='1'&&key<='8'){record_mesh(s);create_mesh(s,(unsigned int)(key-'1'));if(key=='4')api->puts("KIXMESH_CYLINDER_PASS\n");api->puts("KIXMESH_PRIMITIVE_PASS\n");}
+  else if(key==9)s->mesh.selected=(s->mesh.selected+1u)%s->mesh.vertex_count;
+  else if(key=='x'||key=='X')s->mesh.axis=0;else if(key=='y'||key=='Y')s->mesh.axis=1;else if(key=='z'||key=='Z')s->mesh.axis=2;
+  else if(key=='a'||key=='A'){record_mesh(s);int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v-2,-150,150);if(s->snap_enabled)*v=snap_value(*v);}
+  else if(key=='d'||key=='D'){record_mesh(s);int* v=&s->mesh.vertex[s->mesh.selected][s->mesh.axis];*v=clampi(*v+2,-150,150);if(s->snap_enabled)*v=snap_value(*v);}
   else if(key=='w'||key=='W')s->show_wire=!s->show_wire;else if(key=='g'||key=='G')s->show_grid=!s->show_grid;else if(key=='h'||key=='H')s->show_axes=!s->show_axes;
- else if(key=='f'||key=='F'){s->show_faces=!s->show_faces;api->puts(s->show_faces?"KIXMESH_FACES_ON_PASS\n":"KIXMESH_FACES_OFF_PASS\n");}
- else if(key=='v'||key=='V'){
-  s->view_preset=(s->view_preset+1)%3;s->angle_x=s->view_preset==1?16:0;
-  s->angle_y=s->view_preset==2?16:0;s->angle_z=0;api->puts("KIXMESH_VIEW_PRESET_PASS\n");
- }else if(key=='0'){
-  s->angle_x=s->angle_y=s->angle_z=0;s->zoom=250;s->view_preset=0;
-  api->puts("KIXMESH_VIEW_RESET_PASS\n");
- }else if(key=='b'||key=='B')export_obj(api,s);
- else if(key=='c'||key=='C'){s->paint_mode=!s->paint_mode;api->puts(s->paint_mode?"KIXMESH_PAINT_MODE_PASS\n":"KIXMESH_EDIT_TOOLS_PASS\n");}
- else if(key=='['||key==']'){if(s->paint_mode)s->paint_color=(s->paint_color+(key=='['?5:1))%6;else{record_mesh(s);for(unsigned int i=0;i<s->mesh.vertex_count;++i)for(unsigned int a=0;a<3u;++a)s->mesh.vertex[i][a]=clampi(s->mesh.vertex[i][a]*(key=='['?95:105)/100,-150,150);}}
- else if(key==' ')s->auto_rotate=!s->auto_rotate;
- else if(key=='r'||key=='R'){record_mesh(s);create_mesh(s,s->mesh.kind);s->angle_x=s->angle_y=s->angle_z=0;s->zoom=250;}
- else if(key=='s'||key=='S')save_model(api,s);
+  else if(key=='f'||key=='F'){s->show_faces=!s->show_faces;api->puts(s->show_faces?"KIXMESH_FACES_ON_PASS\n":"KIXMESH_FACES_OFF_PASS\n");}
+  else if(key=='v'||key=='V'){
+   s->view_preset=(s->view_preset+1)%3;s->angle_x=s->view_preset==1?16:0;
+   s->angle_y=s->view_preset==2?16:0;s->angle_z=0;api->puts("KIXMESH_VIEW_PRESET_PASS\n");
+  }else if(key=='0'){
+   s->angle_x=s->angle_y=s->angle_z=0;s->zoom=250;s->view_preset=0;
+   api->puts("KIXMESH_VIEW_RESET_PASS\n");
+  }else if(key=='b'||key=='B')export_obj(api,s);
+  else if(key=='c'||key=='C'){s->paint_mode=!s->paint_mode;api->puts(s->paint_mode?"KIXMESH_PAINT_MODE_PASS\n":"KIXMESH_EDIT_TOOLS_PASS\n");}
+  else if(key=='['||key==']'){if(s->paint_mode)s->paint_color=(s->paint_color+(key=='['?5:1))%6;else{record_mesh(s);for(unsigned int i=0;i<s->mesh.vertex_count;++i)for(unsigned int a=0;a<3u;++a)s->mesh.vertex[i][a]=clampi(s->mesh.vertex[i][a]*(key=='['?95:105)/100,-150,150);}}
+  else if(key==' ')s->auto_rotate=!s->auto_rotate;
+  else if(key=='r'||key=='R'){record_mesh(s);create_mesh(s,s->mesh.kind);s->angle_x=s->angle_y=s->angle_z=0;s->zoom=250;}
+  else if(key=='s'||key=='S')save_model(api,s);
 }
+
 static int poll_mouse(const KixProgramAPI* api,ModelState* s){
  unsigned int x=0xFFFFFFFFu,y=0xFFFFFFFFu,buttons=0,previous=(unsigned int)s->mouse_buttons;
  const int old_x=s->mouse_x,old_y=s->mouse_y,old_buttons=s->mouse_buttons;
