@@ -17,6 +17,8 @@
 #include <sys/mman.h>
 #include <sys/time.h>
 #include <time.h>
+#include <sys/mman.h>
+#include <time.h>
 
 #define APP_W 320u
 #define APP_H 240u
@@ -38,7 +40,9 @@ static void add_symbol(TCCState *s,const char *name,const void *address){
 
 static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,printf);
+    KIX_TCC_SYMBOL(s,vprintf);
     KIX_TCC_SYMBOL(s,fprintf);
+    KIX_TCC_SYMBOL(s,vfprintf);
     KIX_TCC_SYMBOL(s,snprintf);
     KIX_TCC_SYMBOL(s,sprintf);
     KIX_TCC_SYMBOL(s,vsnprintf);
@@ -67,6 +71,12 @@ static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,strtoull);
     KIX_TCC_SYMBOL(s,time);
     KIX_TCC_SYMBOL(s,gettimeofday);
+    KIX_TCC_SYMBOL(s,time);
+    KIX_TCC_SYMBOL(s,localtime);
+    KIX_TCC_SYMBOL(s,gmtime);
+    KIX_TCC_SYMBOL(s,ctime);
+    KIX_TCC_SYMBOL(s,difftime);
+    KIX_TCC_SYMBOL(s,getenv);
     KIX_TCC_SYMBOL(s,open);
     KIX_TCC_SYMBOL(s,close);
     KIX_TCC_SYMBOL(s,read);
@@ -80,6 +90,10 @@ static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,chdir);
     KIX_TCC_SYMBOL(s,getpid);
     KIX_TCC_SYMBOL(s,mprotect);
+    KIX_TCC_SYMBOL(s,stdin);
+    KIX_TCC_SYMBOL(s,stdout);
+    KIX_TCC_SYMBOL(s,stderr);
+    KIX_TCC_SYMBOL(s,environ);
     KIX_TCC_SYMBOL(s,malloc);
     KIX_TCC_SYMBOL(s,calloc);
     KIX_TCC_SYMBOL(s,realloc);
@@ -123,6 +137,13 @@ static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,isalnum);
     KIX_TCC_SYMBOL(s,isdigit);
     KIX_TCC_SYMBOL(s,isspace);
+    KIX_TCC_SYMBOL(s,isupper);
+    KIX_TCC_SYMBOL(s,islower);
+    KIX_TCC_SYMBOL(s,isprint);
+    KIX_TCC_SYMBOL(s,isgraph);
+    KIX_TCC_SYMBOL(s,ispunct);
+    KIX_TCC_SYMBOL(s,iscntrl);
+    KIX_TCC_SYMBOL(s,isxdigit);
     KIX_TCC_SYMBOL(s,toupper);
     KIX_TCC_SYMBOL(s,tolower);
     KIX_TCC_SYMBOL(s,fabs);
