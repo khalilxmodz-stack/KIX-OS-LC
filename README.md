@@ -39,7 +39,7 @@ The C source is **not** wrapped in KX32 and is not converted to a KX32 executabl
 
 ### Runtime and standard headers
 
-- TinyCC targets 32-bit x86/i386.
+- TinyCC targets 32-bit x86/i386. On KIX, `long double` is configured to use 64-bit precision (the same as `double`) to match the freestanding soft-float runtime.
 - The compiler runs as a separate Ring 3 process.
 - KIX supplies a bounded C runtime for memory allocation, console output, and read-only FAT32 file access.
 - Common headers such as `stdio.h`, `stdlib.h`, `string.h`, `stdint.h`, `math.h`, `ctype.h`, and `time.h` are copied to the FAT32 root.

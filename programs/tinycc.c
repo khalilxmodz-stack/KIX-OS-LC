@@ -93,7 +93,6 @@ static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,stdin);
     KIX_TCC_SYMBOL(s,stdout);
     KIX_TCC_SYMBOL(s,stderr);
-    KIX_TCC_SYMBOL(s,environ);
     KIX_TCC_SYMBOL(s,malloc);
     KIX_TCC_SYMBOL(s,calloc);
     KIX_TCC_SYMBOL(s,realloc);

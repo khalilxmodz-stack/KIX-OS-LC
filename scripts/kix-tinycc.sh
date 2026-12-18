@@ -22,7 +22,7 @@ WORK="$(mktemp -d "$BUILD_DIR/tinycc.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 COMMON_FLAGS=(
-    -m32 -std=gnu11 -O2 -w
+    -m32 -mlong-double-64 -std=gnu11 -O2 -w
     -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector
     -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-omit-frame-pointer
     -ffunction-sections -fdata-sections -fno-common

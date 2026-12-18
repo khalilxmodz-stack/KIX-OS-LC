@@ -56,7 +56,7 @@ int g_user_exit_active;
 int g_user_exit_code;
 static unsigned int g_rand_seed=0x4B495831u;
 int errno;
-char **environ;
+char **environ=0;
 
 static unsigned int align8(unsigned int n){return(n+7u)&~7u;}
 static void out_char(char c){

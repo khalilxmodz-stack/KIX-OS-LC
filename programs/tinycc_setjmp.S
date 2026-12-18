@@ -35,3 +35,5 @@ kix_longjmp:
 .set setjmp,kix_setjmp
 .global longjmp
 .set longjmp,kix_longjmp
+
+.section .note.GNU-stack,"",@progbits
