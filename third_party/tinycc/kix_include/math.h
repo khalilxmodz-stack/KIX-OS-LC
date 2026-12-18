@@ -19,6 +19,7 @@ double pow(double,double);
 double fmod(double,double);
 double frexp(double,int *);
 double ldexp(double,int);
+long double ldexpl(long double,int);
 double modf(double,double *);
 double sin(double);
 double cos(double);

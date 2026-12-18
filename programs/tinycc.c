@@ -153,6 +153,7 @@ static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,fmod);
     KIX_TCC_SYMBOL(s,frexp);
     KIX_TCC_SYMBOL(s,ldexp);
+    KIX_TCC_SYMBOL(s,ldexpl);
     KIX_TCC_SYMBOL(s,modf);
     (void)tcc_add_symbol(s,"errno",(const void *)(uintptr_t)&errno);
 }
