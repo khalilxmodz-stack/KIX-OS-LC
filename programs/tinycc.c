@@ -229,12 +229,19 @@ void _start(const KixProgramAPI *api){
     if(!state){
         kix_tcc_output_line("TinyCC: could not allocate compiler state.");
     }else{
+        api->puts("KIX_TCC_STATE_VALID\n");
         tcc_set_error_func(state,0,report_tcc_error);
+        api->puts("KIX_TCC_ERROR_FUNC_PASS\n");
         (void)tcc_add_sysinclude_path(state,"/");
+        api->puts("KIX_TCC_SYSINCLUDE_PASS\n");
         (void)tcc_add_include_path(state,"/");
+        api->puts("KIX_TCC_INCLUDE_PASS\n");
         (void)tcc_set_options(state,"-nostdlib -std=gnu11");
+        api->puts("KIX_TCC_OPTIONS_PASS\n");
         tcc_define_symbol(state,"__KIX_OS__","1");
+        api->puts("KIX_TCC_DEFINE_PASS\n");
         register_runtime(state);
+        api->puts("KIX_TCC_SYMBOLS_PASS\n");
         if(tcc_set_output_type(state,TCC_OUTPUT_MEMORY)!=0){
             kix_tcc_output_line("TinyCC: could not initialize memory output.");
         }else{
