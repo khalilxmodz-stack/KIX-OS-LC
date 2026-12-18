@@ -36,79 +36,46 @@ bool parse_number(const char* text,u32* result){
  *result=value;return true;
 }
 void print_help(){
- console_write_line("KIX OS commands:");
- console_write_line("  help              Show this help");console_write_line("  clear             Clear the console");
- console_write_line("  about             About KIX OS");console_write_line("  version           Show version");console_write_line("  echo TEXT         Print text");
- console_write_line("  cpu               Show CPU target");console_write_line("  mem               Show physical and heap memory");
- console_write_line("  heaptest          Validate heap splitting, coalescing and reclamation");
- console_write_line("  ls [PATH]         List a FAT32 directory");console_write_line("  cd [PATH]         Change directory");
- console_write_line("  pwd               Show current directory");console_write_line("  mkdir NAME        Create a directory");
- console_write_line("  touch NAME        Create an empty file");console_write_line("  cat NAME          Print a text file");
- console_write_line("  rm NAME           Remove a file or empty directory");console_write_line("  nano NAME         Open the isolated Ring 3 Nano editor");
- console_write_line("  asm [FILE.ASM]    Open x86 Assembly Studio");
- console_write_line("  wallpaper         Choose a desktop background");
- console_write_line("  apps              Open the application launcher");
- console_write_line("  appstest          Test launcher Enter, keypad and EN/FR shortcuts");
- console_write_line("  paint             Open Paint Studio (Ring 3)");
- console_write_line("  dosbox            Run DOSBox Lite (8086 .COM compatibility)");
- console_write_line("  sound             Open the PC-speaker Sound Player");
- console_write_line("  wav               Open the AC97 PCM WAV Player");
- console_write_line("  fonttest          Check the Unicode BMP font atlas");
- console_write_line("  games             Open Pac-Man and Tetris (GUI)");
- console_write_line("  basic FILE.BAS    Run a numbered KIX BASIC program");console_write_line("  basicstudio [FILE.BAS]  Edit, save and run BASIC in the GUI");
- console_write_line("  png FILE.PNG      Open a PNG image (or choose from the folder)");
- console_write_line("  run NAME.KX       Run a Ring 3 program; .BAS files use KIX BASIC");
- console_write_line("  mesh              Open the KIX Mesh Studio 3D model editor");
- console_write_line("  cube3d            Start the interactive 3D Lab");
- console_write_line("  gltri             Start the KIXGL software 3D triangle demo");
- console_write_line("  devgames          Open KIXGL DevGames and run/edit KGL 3D games");
- console_write_line("  kixgl             Open KIXGL texture, raycast and collision lab");
- console_write_line("  cppstudio         Open the Ring 3 C/C++ source editor");
- console_write_line("  cc FILE.C         Compile supported C source inside KIX OS");
- console_write_line("  c++ FILE.CPP      Compile supported C++ source inside KIX OS");
- console_write_line("  html FILE.HTML    Open a local HTML page (basic tags, no scripts)");
+ console_write_line("KIX OS - essential tools");
+ console_write_line("  help              Show this help");
+ console_write_line("  clear             Clear the console");
+ console_write_line("  about             About KIX OS");
+ console_write_line("  version           Show version");
+ console_write_line("  cpu               Show CPU target");
+ console_write_line("  mem               Show memory usage");
+ console_write_line("  ls [PATH]         List files");
+ console_write_line("  cd [PATH]         Change directory");
+ console_write_line("  pwd               Show current directory");
+ console_write_line("  mkdir NAME        Create a directory");
+ console_write_line("  touch NAME        Create an empty file");
+ console_write_line("  cat NAME          Print a text file");
+ console_write_line("  rm NAME           Remove a file or empty directory");
+ console_write_line("  files             Open the File Manager");
+ console_write_line("  nano [FILE.HC]    Open Nano Editor");
+ console_write_line("  holyc FILE.HC     Compile and run HolyC source");
+ console_write_line("  apps              Open the two-app launcher");
+ console_write_line("  windows           List application windows");
+ console_write_line("  close             Close the focused window");
  console_write_line("  user NAME         Set the local account username");
- console_write_line("  passwd            Set a password (stored as a salted PBKDF2 verifier)");
+ console_write_line("  passwd            Set a password");
  console_write_line("  lock              Lock the current terminal session");
  console_write_line("  auth status       Show local account settings");
- console_write_line("  auth boot on/off  Require the password after boot");
- console_write_line("  gameboy ROM.GB     Select and run a Game Boy ROM (DMG / MBC1)");
- console_write_line("  spawn NAME.KX     Create a ready process");
- console_write_line("  runall            Schedule all ready processes");console_write_line("  ps                List processes");console_write_line("  kill PID          Stop a ready process");
- console_write_line("  proctest          Stress process creation, teardown and memory reclamation");
- console_write_line("  restest           Test resource references, stale handles, teardown, faults and preemption");
- console_write_line("  pmmtest           Test physical allocator failure injection and atomic rollback");
- console_write_line("  service list      List registered services");console_write_line("  service start NAME / service stop NAME");
- console_write_line("  uptime            Show uptime service time");
- console_write_line("  mouse stats       Show PS/2 and USB mouse reports, ID, buttons and wheel");
- console_write_line("  mouse test        Test PS/2 wheel/5-button and multiple USB mouse packets");
- console_write_line("  keymap en|fr      Select English QWERTY or French AZERTY input");
- console_write_line("  keymap test       Run keyboard layout translation checks");
-
-
-
-
-
-
-
- console_write_line("  kmod list         List loaded kernel modules");console_write_line("  kmod load FILE    Load a trusted ELF32 Ring 0 module");console_write_line("  kmod unload NAME  Unload a module");
- console_write_line("  pci               List discovered PCI hardware");
- console_write_line("  drivers           List registered hardware drivers");
- console_write_line("  driver start NAME / driver retry NAME / driver stop NAME / driver recover NAME");
- console_write_line("  mount             Mount FAT32 after storage recovery");
- console_write_line("  umount            Unmount FAT32 before stopping storage");
- console_write_line("  drivertest        Test driver registration, failure rollback and safe removal");
- console_write_line("  taskmgr           Open the Ring 3 Task Manager");console_write_line("  calc              Open the Calculator window");
-  console_write_line("  monitor           Open the Ring 3 System Monitor");console_write_line("  files             Open the File Manager window");
-  console_write_line("  nano [FILE]       Open the Nano Editor window");
-  console_write_line("  apps              Open the application launcher");
-  console_write_line("  paint             Open Paint Studio");
-  console_write_line("  png [FILE.PNG]    Open a PNG image; press W to set as wallpaper");
-  console_write_line("  asm [FILE.ASM]    Edit GNU AS Intel-syntax Assembly");
-  console_write_line("  wallpaper         Change built-in or PNG desktop backgrounds");
-  console_write_line("  windows           List open application windows");
-  console_write_line("  close             Close the focused or topmost window");
-  console_write_line("  reboot            Restart the computer");console_write_line("  halt              Halt the CPU");
+ console_write_line("  auth boot on/off  Require a password after boot");
+ console_write_line("  mouse stats       Show mouse diagnostics");
+ console_write_line("  mouse test        Test mouse protocol handling");
+ console_write_line("  keymap en|fr      Select keyboard layout");
+ console_write_line("  mount / umount    Mount or unmount FAT32");
+ console_write_line("  drivers / pci     Inspect hardware");
+ console_write_line("  service list      List registered services");
+ console_write_line("  uptime            Show uptime");
+ console_write_line("  heaptest          Test heap allocation");
+ console_write_line("  pmmtest           Test physical memory allocation");
+ console_write_line("  vmtest            Test paging and process isolation");
+ console_write_line("  restest           Test resource management");
+ console_write_line("  proctest          Test process lifecycle");
+ console_write_line("  fattest           Test FAT32 read/write");
+ console_write_line("  reboot            Restart the computer");
+ console_write_line("  halt              Halt the CPU");
 }
 void reboot_system(){console_write_line("Restarting...");for(u32 i=0;i<100000u;++i)asm volatile("pause");asm volatile("outb %0, %1"::"a"((unsigned char)0xFE),"Nd"((unsigned short)0x64));for(;;)asm volatile("cli; hlt");}
 void halt_system(){console_write_line("CPU halted.");for(;;)asm volatile("cli; hlt");}
@@ -171,6 +138,29 @@ void command_service(char* args){
 void shell_execute(char* line){
  if(!line||!*line)return;char* args=line;while(*args&&*args!=' ')++args;
  if(*args==' '){*args++='\0';while(*args==' ')++args;}
+ const bool removed_app =
+  text_equals(line,"asm")||text_equals(line,"wallpaper")||text_equals(line,"paint")||
+  text_equals(line,"dosbox")||text_equals(line,"dos")||
+  (text_equals(line,"audio")&&!text_equals(args,"status"))||
+  text_equals(line,"sound")||text_equals(line,"wav")||text_equals(line,"wavplayer")||
+  text_equals(line,"devgames")||text_equals(line,"kgl")||text_equals(line,"kixgl")||
+  text_equals(line,"kixglab")||text_equals(line,"cppstudio")||text_equals(line,"cpp")||
+  text_equals(line,"cc")||text_equals(line,"c++")||text_equals(line,"games")||
+  text_equals(line,"basic")||text_equals(line,"basicstudio")||text_equals(line,"basicedit")||
+  text_equals(line,"png")||text_equals(line,"image")||text_equals(line,"viewer")||
+  text_equals(line,"taskmgr")||text_equals(line,"taskman")||
+  text_equals(line,"calc")||text_equals(line,"calculator")||
+  text_equals(line,"monitor")||text_equals(line,"sysmon")||text_equals(line,"appstest")||
+  text_equals(line,"run")||text_equals(line,"mesh")||text_equals(line,"model3d")||
+  text_equals(line,"cube3d")||text_equals(line,"3d")||text_equals(line,"gltri")||
+  text_equals(line,"triangle3d")||text_equals(line,"html")||
+  text_equals(line,"gameboy")||text_equals(line,"gb")||
+  text_equals(line,"spawn")||text_equals(line,"runall")||
+  text_equals(line,"ps")||text_equals(line,"kill");
+ if(removed_app){
+  console_write_line("This application was removed. Available apps: files, nano, holyc.");
+  return;
+ }
  if(text_equals(line,"mouse")) {
   if(text_equals(args,"stats"))keyboard_mouse_stats();
   else if(text_equals(args,"test")){
@@ -222,7 +212,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"nano")){
   if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");
   else if(console_gui_available()){
-   const char* filename=*args?args:"UNTITLED.TXT";u32 length=0;bool valid=true;u32 dot=13u;
+   const char* filename=*args?args:"UNTITLED.HC";u32 length=0;bool valid=true;u32 dot=13u;
    while(filename[length]){
     const char ch=filename[length];if(length>=12u){valid=false;break;}
     if(ch=='.'){if(dot!=13u){valid=false;break;}dot=length;}
@@ -293,6 +283,18 @@ void shell_execute(char* line){
  else if(text_equals(line,"calc")||text_equals(line,"calculator"))program_run("CALC.KX");
  else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))program_run("SYSMON.KX");
  else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))program_run("FILES.KX");
+ else if(text_equals(line,"holyc")){
+  if(!*args)console_write_line("Usage: holyc FILE.HC");
+  else{
+   u32 n=0;while(args[n])++n;
+   bool valid=n>=4u&&n<=12u&&args[n-3u]=='.'&&ascii_lower(args[n-2u])=='h'&&ascii_lower(args[n-1u])=='c';
+   for(u32 i=0;i<n;++i){char ch=args[i];if(!((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||
+     (ch>='0'&&ch<='9')||ch=='.'||ch=='_'||ch=='-'))valid=false;}
+   if(!valid)console_write_line("holyc: use a root FAT32 8.3 filename ending in .HC.");
+   else if(!filesystem_write_file("HCPATH.TXT",args,n))console_write_line("holyc: could not save source selection.");
+   else (void)program_run("HOLYC.KX");
+  }
+ }
  else if(text_equals(line,"user")){if(auth_set_username(args))console_write_line("Username saved.");}
  else if(text_equals(line,"passwd"))(void)auth_set_password_interactive();
  else if(text_equals(line,"lock"))(void)auth_lock();

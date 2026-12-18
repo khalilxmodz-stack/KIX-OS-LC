@@ -34,7 +34,7 @@ const u32 APP_TETRIS = WINDOW_APP_TETRIS;
 const u32 USER_SURFACE_MAX_WIDTH = 320u;
 const u32 USER_SURFACE_MAX_HEIGHT = 240u;
 const u32 USER_SURFACE_BYTES = USER_SURFACE_MAX_WIDTH * USER_SURFACE_MAX_HEIGHT * 3u;
-const u32 APP_LAUNCHER_COUNT = 25u;
+const u32 APP_LAUNCHER_COUNT = 2u;
 const u32 FILE_CLIPBOARD_MAX = 65536u;
 u8 file_clipboard[FILE_CLIPBOARD_MAX + 1u];
 u32 file_clipboard_size = 0u;
@@ -583,36 +583,13 @@ void draw_launcher_icon(u32 kind,u32 x,u32 y) {
 }
 
 void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height) {
-    static const char* names[APP_LAUNCHER_COUNT] = {
-        "Task Manager", "Calculator", "System Monitor", "File Manager",
-        "Nano Editor", "Paint Studio", "PNG Image Viewer",
-        "Assembly Studio", "Wallpaper Settings", "HTML Viewer", "Games",
-        "Mesh Studio", "3D Lab", "KIXGL Triangle", "KIXGL Lab",
-        "C++ Studio", "KixBoy Emulator", "DOSBox Lite", "Sound Player",
-        "WAV Player", "KIXGL DevGames", "C Program Demo", "C++ Program Demo", "Assembly Demo", "KIX BASIC Studio"
-    };
+    static const char* names[APP_LAUNCHER_COUNT] = { "File Manager", "Nano Editor" };
     static const char* details[APP_LAUNCHER_COUNT] = {
-        "Processes and task control", "Integer and expression calculator",
-        "Memory, heap and uptime metrics", "Browse, create and manage files",
-        "Edit text documents", "Draw and save bitmap artwork",
-        "Open, zoom and apply PNG images", "Write x86 Assembly source code",
-        "Choose a built-in or PNG background", "Render a local HTML page", "Pac-Man and Tetris GUI games",
-        "3D sculpt, paint and export models", "Interactive 3D model viewer",
-        "Software-rendered triangle demo", "KIXGL texture and world lab",
-        "Freestanding C++ source editor", "Run a local Game Boy ROM",
-        "Run bounded DOS COM and EXE files", "PC speaker sound effects",
-        "Play PCM WAV audio files", "Create and preview KGL scenes", "Run the native C sample", "Run the native C++ sample", "Run the x86 Assembly sample", "Edit, save and run KIX BASIC programs"
+        "Browse and manage FAT32 files", "Edit text and HolyC .HC source files"
     };
-    static const u32 icon_colors[APP_LAUNCHER_COUNT] = {
-        0x287DADu,0x2E9A78u,0x426CA8u,0xB17A34u,0x557CBAu,
-        0xA94F82u,0x376A9Au,0x9A6839u,0x6757A8u,0xB45E36u,0x2F9E9Au,
-        0x287DADu,0x426CA8u,0x2E9A78u,0x376A9Au,0x557CBAu,
-        0xA94F82u,0xB17A34u,0x2F9E9Au,0x426CA8u,0x6757A8u,
-        0x2E9A78u,0x557CBAu,0x9A6839u,0x2F9E9Au
-    };
-    /* Each launcher tile has a small pictogram drawn from primitives, not text initials. */
+    static const u32 icon_colors[APP_LAUNCHER_COUNT] = { 0xB17A34u, 0x557CBAu };
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
-    draw_text(x, y + 20u, "Select an application  /  Enter to launch", 0xA9C6DAu);
+    draw_text(x, y + 20u, "Only the essential tools are installed", 0xA9C6DAu);
     u32 rows = height > 105u ? (height - 91u) / 32u : 1u;
     if (rows > APP_LAUNCHER_COUNT) rows = APP_LAUNCHER_COUNT;
     for (u32 row = 0; row < rows; ++row) {
@@ -624,53 +601,22 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
             console_gui_fill_rect(x - 4u, row_y - 4u, 3u, 28u, 0x58D8FFu);
         }
         console_gui_fill_rect(x + 2u, row_y - 2u, 26u, 24u, icon_colors[index]);
-        draw_launcher_icon(index,x+2u,row_y-2u);
+        draw_launcher_icon(index, x + 2u, row_y - 2u);
         draw_text(x + 38u, row_y, names[index], 0xE7F4FFu);
         draw_text(x + 208u, row_y, details[index], 0x8CB8D4u);
     }
-    if (window.status[0])
-        draw_text(x, y + height - 44u, window.status, 0xFFB7A3u);
-    draw_text(x, y + height - 24u, "Arrows Select  Enter Launch  1-9 / 0 Quick Launch", 0x8CB8D4u);
+    if (window.status[0]) draw_text(x, y + height - 44u, window.status, 0xFFB7A3u);
+    draw_text(x, y + height - 24u, "Arrows Select  Enter Launch", 0x8CB8D4u);
 }
 
-WindowApplication launcher_application(u32 selected) {
-    switch (selected) {
-        case 0: return WINDOW_APP_TASK_MANAGER;
-        case 1: return WINDOW_APP_CALCULATOR;
-        case 2: return WINDOW_APP_SYSTEM_MONITOR;
-        case 3: return WINDOW_APP_FILE_MANAGER;
-        case 4: return WINDOW_APP_NANO;
-        case 5: return WINDOW_APP_PAINT;
-        case 6: return WINDOW_APP_PNG_VIEWER;
-        case 7: return WINDOW_APP_ASSEMBLY_STUDIO;
-        case 8: return WINDOW_APP_WALLPAPER_SETTINGS;
-        case 9: return WINDOW_APP_HTML_VIEWER;
-        default: return WINDOW_APP_GAMES;
+bool launch_launcher_app(u32 selected) {
+    if (selected == 0u) return program_run("FILES.KX");
+    if (selected == 1u) {
+        static const char untitled[] = "UNTITLED.HC";
+        if (!filesystem_write_file("NANOPATH.TXT", untitled, sizeof(untitled) - 1u)) return false;
+        return program_run("NANO.KX");
     }
-}
-bool launch_launcher_app(u32 selected){
- switch(selected){
-  case 1u:return program_run("CALC.KX");
-  case 3u:return program_run("FILES.KX");
-  case 5u:return program_run("PAINT.KX");
-  case 11u:return program_run("MODEL3D.KX");
-  case 12u:return program_run("CUBE3D.KX");
-  case 13u:return program_run("GLTRI.KX");
-  case 14u:return program_run("KIXGLAB.KX");
-  case 15u:return program_run("CPPEDIT.KX");
-  case 16u:return window_open_app(WINDOW_APP_FILE_MANAGER,"GAMEBOY");
-  case 17u:return program_run("DOSBOX.KX");
-  case 18u:return program_run("SOUND.KX");
-  case 19u:return program_run("WAVPLAY.KX");
-  case 20u:return program_run("KIXGLDG.KX");
-  case 21u:return program_run("HELLO.KX");
-  case 22u:return program_run("HELLOCPP.KX");
-  case 23u:return program_run("HELLOASM.KX");
-  case 24u:
-   if(!filesystem_write_file("BASPATH.TXT","DEMO.BAS",8u))return false;
-   return program_run("BASICST.KX");
-  default:return selected<11u&&window_open_app(launcher_application(selected),"");
- }
+    return false;
 }
 
 int launcher_digit_value(int key) {
@@ -692,9 +638,7 @@ int launcher_digit_value(int key) {
 }
 
 bool launcher_launch_key(Window& window, u32 selected) {
-    const bool started = selected == 10u
-        ? window_open_app(WINDOW_APP_GAMES, "")
-        : (selected < APP_LAUNCHER_COUNT && launch_launcher_app(selected));
+    const bool started = selected < APP_LAUNCHER_COUNT && launch_launcher_app(selected);
     if (!started) {
         copy_text(window.status, sizeof(window.status),
             "Launch failed. Check the app image and FAT32 volume.");
@@ -1839,8 +1783,7 @@ bool window_handle_key(int key) {
             const int digit = launcher_digit_value(key);
             if (digit >= 1 && digit <= 9)
                 return launcher_launch_key(window, (u32)(digit - 1));
-            if (digit == 0)
-                return launcher_launch_key(window, 10u);
+            if (digit == 0) return true;
         }
         if (window.selected < window.offset) window.offset = window.selected;
         const u32 visible = window.height > 150u ? (window.height - 145u) / 32u : 1u;
