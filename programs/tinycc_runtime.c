@@ -444,17 +444,8 @@ double sqrt(double x){(void)x;return 0.0;}
 double pow(double x,double y){(void)x;(void)y;return 0.0;}
 double fmod(double x,double y){(void)x;(void)y;return 0.0;}
 double frexp(double x,int *e){(void)x;if(e)*e=0;return 0.0;}
-double ldexp(double x,int e){
-    if(x==0.0)return x;
-    if(e>1020){while(e>0){x*=2.0;--e;}return x;}
-    if(e<-1020){while(e<0){x*=0.5;++e;}return x;}
-    while(e>=16){x*=65536.0;e-=16;}
-    while(e<=-16){x/=65536.0;e+=16;}
-    while(e>0){x*=2.0;--e;}
-    while(e<0){x*=0.5;++e;}
-    return x;
-}
-long double ldexpl(long double x,int e){return (long double)ldexp((double)x,e);}
+double ldexp(double x,int e){(void)x;(void)e;return 0.0;}
+
 double modf(double x,double *ip){(void)x;if(ip)*ip=0.0;return 0.0;}
 
 static void put_padded(char *dst,unsigned int cap,unsigned int *pos,const char *s,unsigned int len,int width,char pad,int left){
