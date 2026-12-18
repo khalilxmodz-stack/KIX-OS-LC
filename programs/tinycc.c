@@ -26,6 +26,7 @@
 static unsigned char app_frame[APP_W*APP_H*3u];
 static char source_name[13];
 static char source_text[SOURCE_CAP];
+static char compile_text[SOURCE_CAP+32u];
 
 static void report_tcc_error(void *opaque,const char *message){
     (void)opaque;
@@ -238,7 +239,11 @@ void _start(const KixProgramAPI *api){
         api->puts("KIX_TCC_INCLUDE_PASS\n");
         (void)tcc_set_options(state,"-nostdlib -std=gnu11");
         api->puts("KIX_TCC_OPTIONS_PASS\n");
-        tcc_define_symbol(state,"__KIX_OS__","1");
+        static const char kix_define[]="#define __KIX_OS__ 1\n";
+        unsigned int define_length=(unsigned int)sizeof(kix_define)-1u;
+        unsigned int source_length=(unsigned int)strlen(source_text);
+        memcpy(compile_text,kix_define,define_length);
+        memcpy(compile_text+define_length,source_text,source_length+1u);
         api->puts("KIX_TCC_DEFINE_PASS\n");
         register_runtime(state);
         api->puts("KIX_TCC_SYMBOLS_PASS\n");
@@ -246,7 +251,7 @@ void _start(const KixProgramAPI *api){
             kix_tcc_output_line("TinyCC: could not initialize memory output.");
         }else{
             kix_tcc_output_line("Compiling source...");
-            if(tcc_compile_string(state,source_text)==0){
+            if(tcc_compile_string(state,compile_text)==0){
                 compile_ok=1;
                 api->puts("KIX_TINYCC_COMPILE_PASS\n");
                 if(tcc_add_file(state,"libtcc1.a")!=0){
