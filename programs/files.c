@@ -32,11 +32,28 @@ static void refresh(const KixProgramAPI* api){
  else{status[0]='R';status[1]='E';status[2]='A';status[3]='D';status[4]='Y';status[5]=0;api->puts("KIXFILES_LIST_PASS\\n");}
  dirty=1;
 }
+static int has_extension(const char* name,const char* extension){
+ unsigned int n=0,e=0;while(name[n])++n;while(extension[e])++e;
+ if(n<e+1u||name[n-e-1u]!='.')return 0;
+ for(unsigned int i=0;i<e;++i){
+  char a=name[n-e+i],b=extension[i];
+  if(a>='a'&&a<='z')a=(char)(a-'a'+'A');
+  if(b>='a'&&b<='z')b=(char)(b-'a'+'A');
+  if(a!=b)return 0;
+ }
+ return 1;
+}
 static void open_selected(const KixProgramAPI* api){
  if(selected>=entry_count)return;
  if(entries[selected].is_directory){
   if(api->dir_change(entries[selected].name)==0)refresh(api);
   else{status[0]='C';status[1]='D';status[2]=' ';status[3]='F';status[4]='A';status[5]='I';status[6]='L';status[7]=0;dirty=1;}
+ }else if(has_extension(entries[selected].name,"HC")||has_extension(entries[selected].name,"TXT")){
+  unsigned int n=0;while(entries[selected].name[n])++n;
+  if(api->file_write("NANOPATH.TXT",(const unsigned char*)entries[selected].name,n)==0&&
+     api->program_spawn&&api->program_spawn("NANO.KX"))set_status("OPENED IN NANO");
+  else set_status("NANO COULD NOT OPEN FILE");
+  dirty=1;
  }else{
   unsigned int n=0;if(api->file_read(entries[selected].name,(unsigned char*)preview,sizeof(preview)-1u,&n)==0){
    preview[n]=0;viewing=1;dirty=1;
