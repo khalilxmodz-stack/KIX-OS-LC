@@ -245,11 +245,11 @@ void _start(const KixProgramAPI *api){
         memcpy(compile_text,kix_define,define_length);
         memcpy(compile_text+define_length,source_text,source_length+1u);
         api->puts("KIX_TCC_DEFINE_PASS\n");
-        register_runtime(state);
-        api->puts("KIX_TCC_SYMBOLS_PASS\n");
         if(tcc_set_output_type(state,TCC_OUTPUT_MEMORY)!=0){
             kix_tcc_output_line("TinyCC: could not initialize memory output.");
         }else{
+            register_runtime(state);
+            api->puts("KIX_TCC_SYMBOLS_PASS\n");
             kix_tcc_output_line("Compiling source...");
             if(tcc_compile_string(state,compile_text)==0){
                 compile_ok=1;
