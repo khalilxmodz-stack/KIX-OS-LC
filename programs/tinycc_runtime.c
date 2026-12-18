@@ -83,6 +83,9 @@ void kix_tcc_runtime_init(const KixProgramAPI *api){
             g_first_blocks[i]->size=TCC_ARENA_BYTES-(unsigned int)sizeof(HeapBlock);
             g_first_blocks[i]->free=1u;
             g_first_blocks[i]->next=0;
+            if(api->puts)api->puts("KIX_TCC_ARENA_PASS\n");
+        }else{
+            if(api->puts)api->puts("KIX_TCC_ARENA_FAIL\n");
         }
     }
     for(unsigned int i=0;i<TCC_FD_COUNT;++i)g_fds[i].used=0;

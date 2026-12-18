@@ -204,10 +204,13 @@ static int read_source(const KixProgramAPI *api){
 void _start(const KixProgramAPI *api){
     if(!api||!api->alloc||!api->file_read||!api->gui_open||!api->gui_blit||
        !api->gui_poll_key||!api->sleep)return;
+    api->puts("KIX_TCC_INIT_BEGIN\n");
     kix_tcc_runtime_init(api);
+    api->puts("KIX_TCC_INIT_PASS\n");
     api->puts("KIX_TINYCC_RING3_READY\n");
     kix_tcc_output_line("Tiny C Compiler (TinyCC) - i386");
     kix_tcc_output_line("Copyright upstream TinyCC contributors; LGPL 2.1+");
+    api->puts("KIX_TCC_SOURCE_BEGIN\n");
     if(!read_source(api)){
         unsigned int win=api->gui_open("TinyCC - Error");
         if(win){draw_result("TINYCC ERROR",kix_tcc_output());api->gui_blit(win,app_frame,APP_W,APP_H);
@@ -215,9 +218,13 @@ void _start(const KixProgramAPI *api){
             api->gui_close(win);}
         return;
     }
+    api->puts("KIX_TCC_SOURCE_PASS\n");
 
     tcc_set_realloc(kix_tcc_realloc);
+    api->puts("KIX_TCC_ALLOCATOR_PASS\n");
+    api->puts("KIX_TCC_NEW_BEGIN\n");
     TCCState *state=tcc_new();
+    api->puts("KIX_TCC_NEW_RETURNED\n");
     int compile_ok=0,run_result=-1;
     if(!state){
         kix_tcc_output_line("TinyCC: could not allocate compiler state.");
