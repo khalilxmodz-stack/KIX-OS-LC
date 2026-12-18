@@ -186,7 +186,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS " KIX_VERSION " (Ring 3 apps, DOSBox Lite, KIXRaylib, AC97 PCM, Unicode BMP)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS " KIX_VERSION " (File Manager, Nano Editor, KIX HolyC)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
