@@ -23,6 +23,6 @@ done
     -ffreestanding -fno-pic -fno-pie -fno-stack-protector -fno-builtin \
     -fno-unwind-tables -fno-asynchronous-unwind-tables \
     -mno-sse -mno-mmx -msoft-float -I"$ROOT_DIR/include" \
-    -c "$SOURCE" -o "$BUILD_DIR/program.o"
+    -x c -c "$SOURCE" -o "$BUILD_DIR/program.o"
 "$LD" -m elf_i386 --build-id=none -T "$ROOT_DIR/scripts/program-elf.ld" \
     -nostdlib -o "$OUTPUT" "$BUILD_DIR/program.o"
