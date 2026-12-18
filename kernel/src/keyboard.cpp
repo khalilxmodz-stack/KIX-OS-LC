@@ -501,16 +501,24 @@ bool keyboard_init() {
         if (!(status & 0x20u)) ps2_defer_scancode(byte);
     }
 
+    // Firmware may leave the first PS/2 channel disabled after USB legacy
+    // hand-off. Explicitly enable it: keyboard input is polled from port 0x60,
+    // so IRQ1 is not required for the polling path.
     if (!ps2_wait_input_empty()) return false;
+    outb(0x64u, 0xAEu); // Enable first PS/2 port (keyboard).
+    if (!ps2_wait_input_empty()) return false;
+
+    // Enable the second PS/2 channel for a directly attached mouse.
     outb(0x64u, 0xA8u);
     if (!ps2_wait_input_empty()) return false;
     ps2_aux_enabled = true;
 
-    // Enable the auxiliary clock, but keep IRQ12 masked because the driver polls.
+    // Clear both channel-disable bits while keeping IRQ12 masked: keyboard
+    // and mouse input are polled by keyboard_poll_key().
     outb(0x64u, 0x20u);
     u8 command_byte = 0;
     if (!ps2_read_controller_byte(&command_byte)) { ps2_aux_enabled = false; return false; }
-    command_byte = (u8)(command_byte & (u8)~0x22u);
+    command_byte = (u8)(command_byte & (u8)~0x32u);
     if (!ps2_wait_input_empty()) { ps2_aux_enabled = false; return false; }
     outb(0x64u, 0x60u);
     if (!ps2_wait_input_empty()) { ps2_aux_enabled = false; return false; }
