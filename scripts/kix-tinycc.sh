@@ -57,6 +57,7 @@ echo "[TinyCC] Compiling upstream libtcc (i386, in-memory mode)..."
 compile_c "$ROOT_DIR/programs/tinycc_runtime.c" "$WORK/tinycc_runtime.o"
 compile_c "$ROOT_DIR/programs/tinycc.c" "$WORK/tinycc_app.o"
 compile_asm "$ROOT_DIR/programs/tinycc_setjmp.S" "$WORK/tinycc_setjmp.o"
+"$CC" "${TCC_FLAGS[@]}" -c "$ROOT_DIR/programs/tinycc_x87.c" -o "$WORK/tinycc_x87.o"
 
 echo "[TinyCC] Building the upstream i386 libtcc1 runtime archive..."
 LIB_OBJECTS=()
@@ -78,7 +79,7 @@ echo "[TinyCC] Linking the Ring 3 compiler application..."
 "$CC" -m32 -mfpmath=387 -m80387 -mno-sse -mno-mmx -nostdlib -no-pie \
     -Wl,-T,"$ROOT_DIR/scripts/program.ld" \
     -Wl,--gc-sections -Wl,--build-id=none \
-    "$WORK/libtcc.o" "$WORK/tinycc_runtime.o" "$WORK/tinycc_app.o" "$WORK/tinycc_setjmp.o" \
+    "$WORK/libtcc.o" "$WORK/tinycc_runtime.o" "$WORK/tinycc_app.o" "$WORK/tinycc_setjmp.o" "$WORK/tinycc_x87.o" \
     -lgcc -o "$WORK/TCC.ELF"
 "$OBJCOPY" -O binary --only-section=.text --only-section=.rodata --only-section=.data \
     "$WORK/TCC.ELF" "$WORK/TCC.BIN"
