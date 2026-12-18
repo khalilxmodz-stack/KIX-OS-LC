@@ -14,7 +14,7 @@ if [[ "${EXTENSION,,}" != "c" ]]; then
 fi
 BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
-CC="${CC:-gcc}"
+CC="$(command -v gcc)"
 LD="${LD:-ld}"
 for tool in "$CC" "$LD"; do
     command -v "$tool" >/dev/null 2>&1 || { echo "Missing build tool: $tool" >&2; exit 1; }
