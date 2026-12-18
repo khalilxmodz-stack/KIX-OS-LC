@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <time.h>
 #include <sys/mman.h>
 
 #define TCC_ARENA_BYTES 0x000F0000u
@@ -485,8 +486,7 @@ int vfprintf(FILE *stream,const char *fmt,va_list ap){(void)stream;return emit_p
 int puts(const char *s){kix_tcc_output_text(s);out_char('\n');return 0;}
 int putchar(int c){out_char((char)c);return c;}
 int fputs(const char *s,FILE *stream){(void)stream;kix_tcc_output_text(s);return 0;}
-int getchar(void){return EOF;}
-void longjmp(jmp_buf env,int value){kix_longjmp(env,value);}
+
 void exit(int code){g_user_exit_code=code;if(g_user_exit_active)longjmp(g_user_exit_env,1);}
 void abort(void){exit(134);}
 void __kix_assert_fail(const char *expr,const char *file,unsigned int line){fprintf(stderr,"assertion failed: %s (%s:%u)\n",expr,file,line);exit(134);}
