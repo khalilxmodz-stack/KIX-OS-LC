@@ -2,7 +2,7 @@
 
 KIX OS LC is a lightweight 32-bit x86 operating-system project for Legacy BIOS PCs. This edition keeps the user-facing workspace focused on two applications: **File Manager** and **Nano Editor**.
 
-> **C toolchain status:** Nano edits C source and header files and provides C syntax highlighting. TinyCC has **not** yet been ported into the running OS, and the C **Run** action is not available in this revision. This build does not claim to compile or execute user C programs.
+Nano now edits C source/header files with C syntax highlighting and a **Run** button for `.C` files. The upstream TinyCC compiler is included as a Ring 3 application and compiles source in memory; compiled user code is executed in the isolated compiler process without conversion into KX32.
 
 ## Included applications
 
@@ -16,27 +16,39 @@ KIX OS LC is a lightweight 32-bit x86 operating-system project for Legacy BIOS P
 ### Nano Editor
 
 - Edit and save text files on the mounted FAT32 volume.
+- Run C source directly from the title bar; Ctrl+R is also supported.
 - Open C source files (`.C`) and C headers (`.H`).
 - C syntax highlighting for language keywords and types, standard-library calls, strings, character literals, numbers, preprocessor lines, and comments.
 - Keyboard editing, save, and close controls.
 
 Nano's existing GUI is used; no separate editor application is added.
 
-## C and TinyCC
+## TinyCC C compiler
 
-The intended compiler integration is the upstream **Tiny C Compiler (TinyCC)** targeting 32-bit x86.
+This build vendors the real upstream TinyCC compiler source, pinned to commit `3d75aa81765c1231b00a54249e3febb3619f0fb0`, and builds its i386 `libtcc` into a KIX Ring 3 application.
 
-The required design is:
+### Run C from Nano
 
-1. Nano saves the active `.C` file.
-2. TinyCC parses and compiles standard C source.
-3. TinyCC writes a native 32-bit x86 ELF executable, **not a KX32/K32 file**.
-4. KIX validates and loads the ELF image into an isolated Ring 3 process.
-5. The process receives the KIX program API for output and system services.
+1. Open a `.C` source file in Nano.
+2. Press **Run** in the editor title bar.
+3. Nano saves the current file and passes its root FAT32 filename to `TCC.KX`.
+4. The TinyCC app reads the source, compiles it using `tcc_compile_string`, links the upstream i386 `libtcc1.a` helpers, and relocates the generated machine code in memory.
+5. TinyCC calls the compiled `main()` from its own isolated Ring 3 process and displays compiler output, program output, and the return code.
 
-The kernel now accepts static 32-bit x86 ELF executables (ET_EXEC, EM_386) as well as the existing KX32 system-app container. Dynamic ELF interpreters and shared-library execution are not supported. The in-OS TinyCC runtime port and Nano Run action are still not available in this revision; no fake Run button or fallback C-to-KX32 conversion is included.
+The C source is **not** wrapped in KX32 and is not converted to a KX32 executable. `TCC.KX` is the compiler application container only; the user's compiled C code is generated and executed in memory by TinyCC.
 
-TinyCC upstream source and license: <https://github.com/TinyCC/tinycc> (GNU LGPL; see the upstream COPYING file).
+### Runtime and standard headers
+
+- TinyCC targets 32-bit x86/i386.
+- The compiler runs as a separate Ring 3 process.
+- KIX supplies a bounded C runtime for memory allocation, console output, and read-only FAT32 file access.
+- Common headers such as `stdio.h`, `stdlib.h`, `string.h`, `stdint.h`, `math.h`, `ctype.h`, and `time.h` are copied to the FAT32 root.
+- The in-memory compiler uses a fixed 3.5 MiB compiler arena and the process's 4 MiB user heap. Very large translation units or programs that require unsupported host OS APIs/shared libraries are not supported.
+- The current KIX C runtime is freestanding and intentionally does not provide POSIX, dynamic linking, a full libc, or arbitrary file writes from compiled user programs.
+
+The kernel also supports static 32-bit x86 ELF executables (ET_EXEC, EM_386) through the separate `run FILE.ELF` command. That capability is independent of Nano's in-memory TinyCC Run path.
+
+TinyCC upstream source and license: <https://github.com/TinyCC/tinycc>. The upstream LGPL license and the libtcc1 linking-exception notice are preserved under `third_party/tinycc/`.
 
 ## System architecture
 
@@ -55,6 +67,7 @@ TinyCC upstream source and license: <https://github.com/TinyCC/tinycc> (GNU LGPL
 help
 files
 nano [FILE.C]
+tcc FILE.C
 ls [PATH]
 cd [PATH]
 pwd
@@ -94,12 +107,14 @@ The build creates:
 - `build/kernel.elf`
 - `build/FILES.KX`
 - `build/NANO.KX`
+- `build/TCC.KX` (TinyCC Ring 3 compiler app)
+- `build/libtcc1.a` (upstream i386 arithmetic/runtime helpers)
 - `build/HELLO.ELF` (native ELF32 test program)
 - `build/KIXUNI.KXF`
 - `build/kix-os.iso`
 - `build/kix-os-usb.img`
 
-The FAT32 USB image contains the File Manager, Nano Editor, Unifont font atlas, and `HELLO.C` source example. The Ring 3 system applications continue to use the OS's existing KX32 application packaging; that is separate from the planned format for user-compiled C programs.
+The FAT32 USB image contains File Manager, Nano Editor, the TinyCC app and its i386 runtime archive, the compiler's C headers, and `TCCHELLO.C` test source. System apps such as TinyCC itself use KX32 packaging; **user C code is compiled and executed directly in memory by TinyCC and is never converted to KX32**.
 
 ## Hardware target
 
@@ -107,7 +122,7 @@ The primary target is a modest Legacy BIOS x86 PC. A practical test baseline is 
 
 ## Testing
 
-GitHub Actions builds the BIOS ISO and FAT32 USB image and runs QEMU checks for boot, FAT32 access, input, memory management, paging, resources, process lifecycle, drivers, Nano C-file editing, static ELF32 execution, and File Manager operation.
+GitHub Actions builds the BIOS ISO and FAT32 USB image and runs QEMU checks for boot, FAT32 access, input, memory management, paging, resources, process lifecycle, drivers, Nano C-file editing, TinyCC compile/run in Ring 3, static ELF32 execution, and File Manager operation.
 
 ## License and notices
 

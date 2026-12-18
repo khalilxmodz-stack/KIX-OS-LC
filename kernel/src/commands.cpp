@@ -52,6 +52,7 @@ void print_help(){
  console_write_line("  rm NAME           Remove a file or empty directory");
  console_write_line("  files             Open the File Manager");
  console_write_line("  nano [FILE.C]     Open Nano Editor");
+ console_write_line("  tcc FILE.C        Compile and run C with TinyCC in Ring 3");
  console_write_line("  run FILE.ELF      Run a static x86 ELF program in Ring 3");
  console_write_line("  apps              Open the two-app launcher");
  console_write_line("  windows           List application windows");
@@ -186,7 +187,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS " KIX_VERSION " (File Manager, Nano Editor, C source editing)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS " KIX_VERSION " (File Manager, Nano Editor, TinyCC C compiler)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -226,6 +227,26 @@ void shell_execute(char* line){
     console_write_line("nano: could not store editor path.");
    else (void)program_run("NANO.KX");
   }else if(*args)editor_run(args);else console_write_line("nano: filename required in VGA text mode.");
+ }
+ else if(text_equals(line,"tcc")){
+  if(!filesystem_ready())console_write_line("tcc: no FAT32 volume mounted.");
+  else if(!*args)console_write_line("Usage: tcc FILE.C (root FAT32 8.3 C filename).");
+  else{
+   u32 n=0,dot=13u;bool valid=true;
+   while(args[n]){
+    char c=args[n];if(n>=12u){valid=false;break;}
+    if(c=='.'){if(dot!=13u){valid=false;break;}dot=n;}
+    else if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||
+              (c>='0'&&c<='9')||c=='_'||c=='-')){valid=false;break;}
+    ++n;
+   }
+   if(!valid||!n||dot==13u||dot==0u||dot>8u||n-dot-1u!=1u||
+      ascii_lower(args[dot+1u])!='c')
+    console_write_line("tcc: use a root FAT32 8.3 .C filename.");
+   else if(!filesystem_write_file("CCINPUT.TXT",args,n))
+    console_write_line("tcc: could not save the C source selection.");
+   else program_run("TCC.KX");
+  }
  }
  else if(text_equals(line,"apps"))window_open_app(WINDOW_APP_LAUNCHER,"");
  else if(text_equals(line,"asm"))window_open_app(WINDOW_APP_ASSEMBLY_STUDIO,*args?args:"UNTITLED.ASM");

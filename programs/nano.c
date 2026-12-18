@@ -10,7 +10,7 @@
 static unsigned char* frame;
 static char document[CAP],filename[13]="EDIT.TXT";
 static unsigned int length=0,cursor=0,top_line=0;
-static int modified=0,c_mode=0;
+static int modified=0,c_mode=0,run_mode=0;
 static char status[64];
 static int save(const KixProgramAPI* api);
 static unsigned int line_start(unsigned int p){while(p&&document[p-1u]!='\n')--p;return p;}
@@ -109,6 +109,19 @@ static unsigned int c_color(unsigned int position){
 static void set_status(const char* value){
  unsigned int i=0;while(value[i]&&i+1u<sizeof(status)){status[i]=value[i];++i;}status[i]=0;
 }
+static void run_c_source(const KixProgramAPI* api){
+ if(!run_mode||!api->program_spawn||!api->file_write){set_status("RUN IS ONLY AVAILABLE FOR .C FILES");return;}
+ if(!save(api)){set_status("SAVE FAILED - RUN CANCELLED");return;}
+ unsigned int n=0;while(filename[n])++n;
+ if(!n||n>=13u||api->file_write("CCINPUT.TXT",(const unsigned char*)filename,n)!=0){
+  set_status("CANNOT SELECT SOURCE FOR TINYCC");return;
+ }
+ if(!api->program_spawn("TCC.KX")){
+  set_status("TINYCC FAILED TO START");api->puts("KIXNANO_TCC_START_FAIL\n");return;
+ }
+ set_status("SAVED - TINYCC STARTED");
+ api->puts("KIXNANO_TCC_START_PASS\n");
+}
 static void insert(char c){
  if(length+1u>=CAP)return;for(unsigned int i=length+1u;i>cursor;--i)document[i]=document[i-1u];
  document[cursor++]=c;++length;document[length]=0;modified=1;
@@ -136,8 +149,8 @@ static void delete_at(void){
 static int load(const KixProgramAPI* api){
  unsigned char path[16];unsigned int n=0;
  if(api->file_read("NANOPATH.TXT",path,15u,&n)==0&&n>0u&&n<13u){for(unsigned int i=0;i<n;++i)filename[i]=(char)path[i];filename[n]=0;}
- n=0;if(api->file_read(filename,(unsigned char*)document,CAP-1u,&n)!=0){c_mode=ends_c_source(filename)||ends_c_header(filename);return 1;}
- if(n>=CAP)return 0;length=n;document[length]=0;c_mode=ends_c_source(filename)||ends_c_header(filename);return 1;
+ n=0;if(api->file_read(filename,(unsigned char*)document,CAP-1u,&n)!=0){c_mode=ends_c_source(filename)||ends_c_header(filename);run_mode=ends_c_source(filename);run_mode=ends_c_source(filename);return 1;}
+ if(n>=CAP)return 0;length=n;document[length]=0;c_mode=ends_c_source(filename)||ends_c_header(filename);run_mode=ends_c_source(filename);return 1;
 }
 static int save(const KixProgramAPI* api){
  if(!api->file_write||api->file_write(filename,(const unsigned char*)document,length)!=0)return 0;
@@ -147,6 +160,7 @@ static void draw(void){
  kixui_rect(frame,W,H,0,0,W,H,7,10,20);kixui_rect(frame,W,H,0,0,W,22,13,49,74);
  kixui_text(frame,W,H,8,7,c_mode?"KIX NANO / C":"KIX NANO - RING 3",157,226,255);
  kixui_text(frame,W,H,108,7,filename,184,215,232);
+ if(run_mode){kixui_rect(frame,W,H,264,2,50,17,26,87,116);kixui_text(frame,W,H,273,8,"RUN",255,255,255);}
  unsigned int line=0,at=0,current=line_number(cursor);const unsigned int visible=18u;
  if(current<top_line)top_line=current;else if(current>=top_line+visible)top_line=current-visible+1u;
  while(at<length&&line<top_line){if(document[at++]=='\n')++line;}
@@ -167,7 +181,7 @@ static void draw(void){
   if(at>=length)break;if(document[at]=='\n')++at;++line;
  }
  kixui_rect(frame,W,H,0,216,320,24,9,21,34);
- kixui_text(frame,W,H,7,220,"CTRL+S SAVE  CTRL+Q EXIT",140,211,235);
+ kixui_text(frame,W,H,7,220,"CTRL+S SAVE  CTRL+R RUN  CTRL+Q EXIT",140,211,235);
  kixui_text(frame,W,H,7,231,status[0]?status:(modified?"MODIFIED - CTRL+S SAVE":"ARROWS MOVE  ENTER NEW LINE  BACKSPACE"),
   status[0]?255:(modified?255:138),status[0]?190:(modified?190:211),status[0]?160:235);
 }
@@ -176,11 +190,18 @@ void _start(const KixProgramAPI* api){
  frame=(unsigned char*)api->alloc(W*H*3u);if(!frame)return;
  if(!load(api)){api->free(frame);return;}
  unsigned int win=api->gui_open("KIX Nano - Ring 3");if(!win){api->free(frame);return;}
- api->puts("KIXNANO_RING3_READY\n");int done=0;draw();(void)api->gui_blit(win,frame,W,H);
+ api->puts("KIXNANO_RING3_READY\n");int done=0;unsigned int previous_buttons=0;draw();(void)api->gui_blit(win,frame,W,H);
  while(!done){
   int key=api->gui_poll_key(win);
+  unsigned int mx=0,my=0,buttons=0;
+  if(run_mode&&api->gui_poll_mouse&&api->gui_poll_mouse(win,&mx,&my,&buttons)==0){
+   if((buttons&1u)&&!(previous_buttons&1u)&&mx>=264u&&mx<316u&&my<21u)
+    run_c_source(api);
+   previous_buttons=buttons;
+  }
   if(key==27||key==17){done=1;}
   else if(key==19){if(save(api)){set_status("SAVED");}else api->puts("KIXNANO_SAVE_FAIL\n");}
+  else if(key==18&&run_mode){run_c_source(api);}
   else if(key==KIX_KEY_LEFT)move_left();
   else if(key==KIX_KEY_RIGHT)move_right();
   else if(key==KIX_KEY_UP)vertical(-1);

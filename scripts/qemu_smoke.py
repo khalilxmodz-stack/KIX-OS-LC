@@ -85,7 +85,7 @@ def monitor(text):
 
 if usb_only:
     command("ls")
-    if not wait("FILES.KX",5) or not wait("HELLO.C",5) or not wait("HELLO.ELF",5):raise SystemExit("Essential USB files missing\n"+log_text()[-7000:])
+    if not wait("FILES.KX",5) or not wait("NANO.KX",5) or not wait("TCC.KX",5) or not wait("LIBTCC1.A",5) or not wait("TCCDEFS.H",5) or not wait("STDIO.H",5) or not wait("HELLO.C",5) or not wait("HELLO.ELF",5) or not wait("TCCHELLO.C",5):raise SystemExit("Essential USB files missing\n"+log_text()[-7000:])
     command("touch USBCHK.TXT")
     if not wait("File ready.",5):raise SystemExit("FAT32 create failed\n"+log_text()[-7000:])
     command("ls")
@@ -128,11 +128,22 @@ if not wait("VENDOR DEVICE",5):raise SystemExit("PCI inventory command failed\n"
 command("run hello.elf")
 if not wait("KIX_NATIVE_ELF_RING3_PASS",10):raise SystemExit("Native ELF32 C sample did not run\n"+log_text()[-7000:])
 
-nano_prompt=count_marker("KIX:/>")
-command("nano hello.c")
-if not wait("KIXNANO_RING3_READY",8):raise SystemExit("Nano did not start\n"+log_text()[-7000:])
+command("tcc tcchello.c")
+for marker in ("KIX_TINYCC_RING3_READY","KIX_TINYCC_COMPILE_PASS","KIX_TINYCC_RUN_PASS","KIX_TINYCC_OUTPUT_CAPTURED"):
+    if not wait(marker,20):raise SystemExit("TinyCC Ring 3 compile/run failed at "+marker+"\\n"+log_text()[-9000:])
 send_key("esc")
-if not wait("KIXNANO_DONE",8) or not wait_new("KIX:/>",nano_prompt,8):raise SystemExit("Nano did not exit cleanly\n"+log_text()[-7000:])
+if not wait("KIX_TINYCC_DONE",10):raise SystemExit("TinyCC output window did not close\\n"+log_text()[-9000:])
+
+nano_prompt=count_marker("KIX:/>")
+command("nano tcchello.c")
+if not wait("KIXNANO_RING3_READY",8):raise SystemExit("Nano did not start\\n"+log_text()[-7000:])
+send_key("ctrl-r")
+for marker in ("KIXNANO_TCC_START_PASS","KIX_TINYCC_RING3_READY","KIX_TINYCC_COMPILE_PASS","KIX_TINYCC_RUN_PASS","KIX_TINYCC_OUTPUT_CAPTURED"):
+    if not wait(marker,20):raise SystemExit("Nano Run did not launch TinyCC at "+marker+"\\n"+log_text()[-9000:])
+send_key("esc")
+if not wait("KIX_TINYCC_DONE",10):raise SystemExit("TinyCC output window did not close after Nano Run\\n"+log_text()[-9000:])
+send_key("esc")
+if not wait("KIXNANO_DONE",8) or not wait_new("KIX:/>",nano_prompt,8):raise SystemExit("Nano did not exit cleanly after TinyCC Run\\n"+log_text()[-9000:])
 files_prompt=count_marker("KIX:/>")
 command("files")
 if not wait("KIXFILES_RING3_READY",8):raise SystemExit("File Manager did not start\n"+log_text()[-7000:])
@@ -171,5 +182,5 @@ command("windows")
 if not wait("No application windows are open.",5):raise SystemExit("GUI windows leaked\n"+log_text()[-7000:])
 command("ls")
 if not wait("HELLO.C",5):raise SystemExit("C source example missing from FAT32 volume\n"+log_text()[-7000:])
-print("QEMU essential app tests passed: boot, FAT32, File Manager, Nano C editing, native ELF32 execution, USB HID.")
+print("QEMU essential app tests passed: boot, FAT32, File Manager, Nano C editing and Run button, TinyCC compile/run in Ring 3, native ELF32 execution, USB HID.")
 sock.close()

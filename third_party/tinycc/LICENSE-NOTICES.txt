@@ -1,0 +1,16 @@
+TinyCC source files
+==================
+
+The compiler sources under third_party/tinycc are from upstream TinyCC commit
+3d75aa81765c1231b00a54249e3febb3619f0fb0.
+
+The core compiler is distributed under the GNU Lesser General Public License
+version 2.1 or (at your option) any later version. See COPYING.
+
+The upstream lib/libtcc1.c runtime helper library is covered by the GNU
+General Public License version 2 or later with an explicit linking exception
+allowing the compiled runtime helper object to be linked into other programs.
+Its complete notice is preserved at the top of that source file.
+
+KIX-specific Ring 3 compatibility headers and runtime glue in this repository
+are original project integration code and are not upstream TinyCC files.

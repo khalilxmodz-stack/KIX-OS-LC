@@ -1,0 +1,6 @@
+Tiny C Compiler (TinyCC)
+Upstream: https://github.com/TinyCC/tinycc
+Pinned commit: 3d75aa81765c1231b00a54249e3febb3619f0fb0
+Version line: 0.9.28
+License: GNU LGPL version 2.1 or later (see COPYING).
+KIX build target: 32-bit i386, Ring 3, libtcc in-memory compilation.
