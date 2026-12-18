@@ -46,9 +46,14 @@ compile_asm() {
     local output="$2"
     "$CC" -m32 -ffreestanding -fno-pic -fno-pie -c "$source" -o "$output"
 }
+TCC_FLAGS=()
+for flag in "${COMMON_FLAGS[@]}"; do
+    [[ "$flag" == "-msoft-float" ]] || TCC_FLAGS+=("$flag")
+done
+TCC_FLAGS+=(-mfpmath=387 -m80387)
 
 echo "[TinyCC] Compiling upstream libtcc (i386, in-memory mode)..."
-compile_c "$TCC_DIR/libtcc.c" "$WORK/libtcc.o"
+"$CC" "${TCC_FLAGS[@]}" -c "$TCC_DIR/libtcc.c" -o "$WORK/libtcc.o"
 compile_c "$ROOT_DIR/programs/tinycc_runtime.c" "$WORK/tinycc_runtime.o"
 compile_c "$ROOT_DIR/programs/tinycc.c" "$WORK/tinycc_app.o"
 compile_asm "$ROOT_DIR/programs/tinycc_setjmp.S" "$WORK/tinycc_setjmp.o"
@@ -70,7 +75,7 @@ rm -f "$LIBTCC1_OUTPUT"
 "$AR" rcs "$LIBTCC1_OUTPUT" "${LIB_OBJECTS[@]}"
 
 echo "[TinyCC] Linking the Ring 3 compiler application..."
-"$CC" -m32 -msoft-float -nostdlib -no-pie \
+"$CC" -m32 -mfpmath=387 -m80387 -mno-sse -mno-mmx -nostdlib -no-pie \
     -Wl,-T,"$ROOT_DIR/scripts/program.ld" \
     -Wl,--gc-sections -Wl,--build-id=none \
     "$WORK/libtcc.o" "$WORK/tinycc_runtime.o" "$WORK/tinycc_app.o" "$WORK/tinycc_setjmp.o" \
