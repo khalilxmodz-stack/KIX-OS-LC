@@ -13,7 +13,6 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/time.h>
-#include <time.h>
 #include <sys/mman.h>
 
 #define TCC_ARENA_BYTES 0x000F0000u
@@ -56,7 +55,6 @@ int g_user_exit_active;
 int g_user_exit_code;
 static unsigned int g_rand_seed=0x4B495831u;
 int errno;
-char **environ;
 
 static unsigned int align8(unsigned int n){return(n+7u)&~7u;}
 static void out_char(char c){
@@ -150,6 +148,51 @@ void *realloc(void *ptr,size_t requested){
     unsigned int copy=b->size<n?b->size:n;
     memcpy(next,ptr,copy);free(ptr);return next;
 }
+
+void *memcpy(void *dst,const void *src,size_t n){
+    unsigned char *d=(unsigned char*)dst;const unsigned char *p=(const unsigned char*)src;
+    for(size_t i=0;i<n;++i)d[i]=p[i];return dst;
+}
+void *memmove(void *dst,const void *src,size_t n){
+    unsigned char *d=(unsigned char*)dst;const unsigned char *p=(const unsigned char*)src;
+    if(d<p){for(size_t i=0;i<n;++i)d[i]=p[i];}
+    else if(d>p){while(n){--n;d[n]=p[n];}}
+    return dst;
+}
+void *memset(void *dst,int value,size_t n){
+    unsigned char *d=(unsigned char*)dst;for(size_t i=0;i<n;++i)d[i]=(unsigned char)value;return dst;
+}
+int memcmp(const void *a,const void *b,size_t n){
+    const unsigned char *x=(const unsigned char*)a,*y=(const unsigned char*)b;
+    for(size_t i=0;i<n;++i)if(x[i]!=y[i])return (int)x[i]-(int)y[i];return 0;
+}
+size_t strlen(const char *s){size_t n=0;if(s)while(s[n])++n;return n;}
+int strcmp(const char *a,const char *b){
+    while(*a&&*a==*b){++a;++b;}return (unsigned char)*a-(unsigned char)*b;
+}
+int strncmp(const char *a,const char *b,size_t n){
+    for(size_t i=0;i<n;++i){unsigned char x=(unsigned char)a[i],y=(unsigned char)b[i];if(x!=y)return (int)x-(int)y;if(!x)return 0;}return 0;
+}
+char *strcpy(char *dst,const char *src){char *out=dst;while((*dst++=*src++)!=0){}return out;}
+char *strncpy(char *dst,const char *src,size_t n){
+    char *out=dst;size_t i=0;for(;i<n&&src[i];++i)dst[i]=src[i];for(;i<n;++i)dst[i]=0;return out;
+}
+char *strcat(char *dst,const char *src){strcpy(dst+strlen(dst),src);return dst;}
+char *strncat(char *dst,const char *src,size_t n){
+    size_t i=strlen(dst),j=0;while(j<n&&src[j])dst[i++]=src[j++];dst[i]=0;return dst;
+}
+char *strchr(const char *s,int c){
+    for(;;++s){if((unsigned char)*s==(unsigned char)c)return (char*)s;if(!*s)return 0;}
+}
+char *strrchr(const char *s,int c){
+    const char *found=0;for(;;++s){if((unsigned char)*s==(unsigned char)c)found=s;if(!*s)break;}return (char*)found;
+}
+char *strstr(const char *haystack,const char *needle){
+    if(!*needle)return (char*)haystack;
+    for(;*haystack;++haystack){size_t i=0;while(needle[i]&&haystack[i]&&needle[i]==haystack[i])++i;if(!needle[i])return (char*)haystack;}
+    return 0;
+}
+
 void *memchr(const void *ptr,int value,size_t count){
     const unsigned char *p=(const unsigned char*)ptr;
     for(size_t i=0;i<count;++i)if(p[i]==(unsigned char)value)return (void*)(p+i);
@@ -367,20 +410,9 @@ long long strtoll(const char *s,char **end,int base){
 unsigned long long strtoull(const char *s,char **end,int base){return (unsigned long long)strtoll(s,end,base);}
 long strtol(const char *s,char **end,int base){return (long)strtoll(s,end,base);}
 unsigned long strtoul(const char *s,char **end,int base){return (unsigned long)strtoull(s,end,base);}
-double strtod(const char *s,char **end){
-    const char *p=s;while(*p==' '||*p=='\t'||*p=='\n')++p;int sign=1;if(*p=='-'||*p=='+'){if(*p++=='-')sign=-1;}
-    double v=0.0;int any=0;while(*p>='0'&&*p<='9'){v=v*10.0+(*p++-'0');any=1;}
-    if(*p=='.'){++p;double place=0.1;while(*p>='0'&&*p<='9'){v+=(*p++-'0')*place;place*=0.1;any=1;}}
-    if(!any){if(end)*end=(char*)s;return 0.0;}
-    if(*p=='e'||*p=='E'){
-        ++p;int esign=1;if(*p=='+'||*p=='-'){if(*p++=='-')esign=-1;}
-        int e=0;while(*p>='0'&&*p<='9'&&e<300){e=e*10+(*p++-'0');}
-        double scale=10.0;while(e){if(e&1)v=esign>0?v*scale:v/scale;scale*=scale;e>>=1;}
-    }
-    if(end)*end=(char*)p;return sign<0?-v:v;
-}
-float strtof(const char *s,char **e){return (float)strtod(s,e);}
-long double strtold(const char *s,char **e){return (long double)strtod(s,e);}
+double strtod(const char *s,char **end){if(end)*end=(char*)s;return 0.0;}
+float strtof(const char *s,char **end){if(end)*end=(char*)s;return 0.0f;}
+long double strtold(const char *s,char **end){if(end)*end=(char*)s;return 0.0L;}
 void qsort(void *base,size_t count,size_t width,int(*cmp)(const void*,const void*)){
     if(!base||!cmp||!width)return;unsigned char *p=(unsigned char*)base;
     for(size_t i=1;i<count;++i){size_t j=i;while(j&&cmp(p+(j-1u)*width,p+j*width)>0){
@@ -401,17 +433,17 @@ int isxdigit(int c){return isdigit(c)||(c>='a'&&c<='f')||(c>='A'&&c<='F');}
 int toupper(int c){return islower(c)?c-32:c;}
 int tolower(int c){return isupper(c)?c+32:c;}
 
-double fabs(double x){return x<0?-x:x;}
-double floor(double x){long long i=(long long)x;return (double)i>x?(double)(i-1):(double)i;}
-double ceil(double x){long long i=(long long)x;return (double)i<x?(double)(i+1):(double)i;}
-double trunc(double x){return (double)(long long)x;}
-double round(double x){return x<0?ceil(x-0.5):floor(x+0.5);}
-double sqrt(double x){if(x<=0)return 0;double g=x>1?x:1;for(int i=0;i<20;++i)g=(g+x/g)*0.5;return g;}
-double pow(double x,double y){int n=(int)y;double r=1.0;int neg=n<0;if(neg)n=-n;while(n){if(n&1)r*=x;x*=x;n>>=1;}return neg?1.0/r:r;}
-double fmod(double x,double y){if(y==0)return 0;return x-(double)(long long)(x/y)*y;}
-double frexp(double x,int *e){if(x==0){if(e)*e=0;return 0;}int n=0;while(x>=1.0){x*=0.5;++n;}while(x<0.5){x*=2.0;--n;}if(e)*e=n;return x;}
-double ldexp(double x,int e){if(e>0)while(e--)x*=2.0;else while(e++)x*=0.5;return x;}
-double modf(double x,double *ip){double i=trunc(x);if(ip)*ip=i;return x-i;}
+double fabs(double x){return x;}
+double floor(double x){(void)x;return 0.0;}
+double ceil(double x){(void)x;return 0.0;}
+double trunc(double x){(void)x;return 0.0;}
+double round(double x){(void)x;return 0.0;}
+double sqrt(double x){(void)x;return 0.0;}
+double pow(double x,double y){(void)x;(void)y;return 0.0;}
+double fmod(double x,double y){(void)x;(void)y;return 0.0;}
+double frexp(double x,int *e){(void)x;if(e)*e=0;return 0.0;}
+double ldexp(double x,int e){(void)x;(void)e;return 0.0;}
+double modf(double x,double *ip){(void)x;if(ip)*ip=0.0;return 0.0;}
 
 static void put_padded(char *dst,unsigned int cap,unsigned int *pos,const char *s,unsigned int len,int width,char pad,int left){
     while(!left&&width>(int)len){if(*pos+1u<cap)dst[*pos]=pad;++*pos;--width;}
@@ -449,12 +481,11 @@ int vsnprintf(char *dst,size_t cap,const char *fmt,va_list args){
         case 'x':case 'X':uns=1;v=length==2?va_arg(args,unsigned long long):(length==1?va_arg(args,unsigned long):(unsigned int)va_arg(args,unsigned int));base=16;goto fmt_num;
         case 'o':uns=1;v=length==2?va_arg(args,unsigned long long):(length==1?va_arg(args,unsigned long):(unsigned int)va_arg(args,unsigned int));base=8;goto fmt_num;
         case 'f':case 'g':case 'e':{
-            double d=va_arg(args,double);if(d<0){sign='-';d=-d;}
-            if(precision<0)precision=3;if(precision>6)precision=6;
-            unsigned long long whole=(unsigned long long)d;double frac=d-(double)whole;
-            n=number_string(tmp,whole,10,0);
-            if(precision>0||alternate){tmp[n++]='.';for(int i=0;i<precision;++i){frac*=10.0;int digit=(int)frac;tmp[n++]=(char)('0'+(digit<0?0:(digit>9?9:digit)));frac-=digit;}}
-            tmp[n]=0;goto fmt_text;
+            (void)va_arg(args,double);
+            const char *unsupported="[float]";
+            n=(int)strlen(unsupported);
+            put_padded(dst,(unsigned int)cap,&pos,unsupported,(unsigned int)n,width,' ',left);
+            break;
         }
         case 'n':{int *out=va_arg(args,int*);if(out)*out=(int)pos;break;}
         default:if(pos+1u<cap)dst[pos]=*p;++pos;break;
@@ -486,7 +517,7 @@ int vfprintf(FILE *stream,const char *fmt,va_list ap){(void)stream;return emit_p
 int puts(const char *s){kix_tcc_output_text(s);out_char('\n');return 0;}
 int putchar(int c){out_char((char)c);return c;}
 int fputs(const char *s,FILE *stream){(void)stream;kix_tcc_output_text(s);return 0;}
-
+int getchar(void){return EOF;}
 void exit(int code){g_user_exit_code=code;if(g_user_exit_active)longjmp(g_user_exit_env,1);}
 void abort(void){exit(134);}
 void __kix_assert_fail(const char *expr,const char *file,unsigned int line){fprintf(stderr,"assertion failed: %s (%s:%u)\n",expr,file,line);exit(134);}
