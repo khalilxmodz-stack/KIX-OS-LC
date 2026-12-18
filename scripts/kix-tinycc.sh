@@ -70,7 +70,7 @@ rm -f "$LIBTCC1_OUTPUT"
 "$AR" rcs "$LIBTCC1_OUTPUT" "${LIB_OBJECTS[@]}"
 
 echo "[TinyCC] Linking the Ring 3 compiler application..."
-"$CC" -m32 -nostdlib -no-pie \
+"$CC" -m32 -msoft-float -nostdlib -no-pie \
     -Wl,-T,"$ROOT_DIR/scripts/program.ld" \
     -Wl,--gc-sections -Wl,--build-id=none \
     "$WORK/libtcc.o" "$WORK/tinycc_runtime.o" "$WORK/tinycc_app.o" "$WORK/tinycc_setjmp.o" \
