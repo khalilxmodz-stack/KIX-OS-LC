@@ -185,6 +185,7 @@ jobs:
           path: |
             build/kernel.elf
             build/*.KX
+            build/*.ELF
             build/*.KO
             build/*.COM
             build/*.GB
