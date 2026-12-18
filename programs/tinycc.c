@@ -14,7 +14,9 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
 #include <sys/time.h>
+#include <time.h>
 
 #define APP_W 320u
 #define APP_H 240u
@@ -109,9 +111,7 @@ static void register_runtime(TCCState *s){
     KIX_TCC_SYMBOL(s,strtod);
     KIX_TCC_SYMBOL(s,exit);
     KIX_TCC_SYMBOL(s,longjmp);
-    KIX_TCC_SYMBOL(s,setjmp);
     KIX_TCC_SYMBOL(s,kix_setjmp);
-    KIX_TCC_SYMBOL(s,kix_longjmp);
     KIX_TCC_SYMBOL(s,abort);
     KIX_TCC_SYMBOL(s,__kix_assert_fail);
     KIX_TCC_SYMBOL(s,abs);
