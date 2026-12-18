@@ -1,0 +1,18 @@
+# Build products
+/build/
+/*.iso
+/*.img
+*.o
+*.elf
+*.bin
+
+# Editor and temporary files
+*.swp
+*.swo
+*.tmp
+*.log
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
