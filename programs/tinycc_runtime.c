@@ -55,6 +55,7 @@ int g_user_exit_active;
 int g_user_exit_code;
 static unsigned int g_rand_seed=0x4B495831u;
 int errno;
+char **environ;
 
 static unsigned int align8(unsigned int n){return(n+7u)&~7u;}
 static void out_char(char c){
@@ -485,6 +486,7 @@ int puts(const char *s){kix_tcc_output_text(s);out_char('\n');return 0;}
 int putchar(int c){out_char((char)c);return c;}
 int fputs(const char *s,FILE *stream){(void)stream;kix_tcc_output_text(s);return 0;}
 int getchar(void){return EOF;}
+void longjmp(jmp_buf env,int value){kix_longjmp(env,value);}
 void exit(int code){g_user_exit_code=code;if(g_user_exit_active)longjmp(g_user_exit_env,1);}
 void abort(void){exit(134);}
 void __kix_assert_fail(const char *expr,const char *file,unsigned int line){fprintf(stderr,"assertion failed: %s (%s:%u)\n",expr,file,line);exit(134);}

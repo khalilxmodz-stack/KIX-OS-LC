@@ -1,6 +1,7 @@
 #ifndef _KIX_UNISTD_H
 #define _KIX_UNISTD_H
 #include <sys/types.h>
+extern char **environ;
 ssize_t read(int,void *,size_t);
 ssize_t write(int,const void *,size_t);
 int close(int);
