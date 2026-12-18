@@ -51,8 +51,7 @@ void print_help(){
  console_write_line("  cat NAME          Print a text file");
  console_write_line("  rm NAME           Remove a file or empty directory");
  console_write_line("  files             Open the File Manager");
- console_write_line("  nano [FILE.HC]    Open Nano Editor");
- console_write_line("  holyc FILE.HC     Compile and run HolyC source");
+ console_write_line("  nano [FILE.C]     Open Nano Editor");
  console_write_line("  apps              Open the two-app launcher");
  console_write_line("  windows           List application windows");
  console_write_line("  close             Close the focused window");
@@ -158,7 +157,7 @@ void shell_execute(char* line){
   text_equals(line,"spawn")||text_equals(line,"runall")||
   text_equals(line,"ps")||text_equals(line,"kill");
  if(removed_app){
-  console_write_line("This application was removed. Available apps: files, nano, holyc.");
+  console_write_line("This application was removed. Available apps: files, nano.");
   return;
  }
  if(text_equals(line,"mouse")) {
@@ -186,7 +185,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"help"))print_help();
  else if(text_equals(line,"clear"))console_clear();
  else if(text_equals(line,"about")){console_write_line("KIX OS is an independent, lightweight x86 operating system running its own Ring 0 kernel.");console_write_line("The blue translucent terminal is the primary graphical interface.");console_write_line("Made by khalilxmodz.");}
- else if(text_equals(line,"version"))console_write_line("KIX OS " KIX_VERSION " (File Manager, Nano Editor, KIX HolyC)");
+ else if(text_equals(line,"version"))console_write_line("KIX OS " KIX_VERSION " (File Manager, Nano Editor, C source editing)");
  else if(text_equals(line,"echo"))console_write_line(args);
  else if(text_equals(line,"cpu")){console_write_line("Kernel target: 32-bit x86 protected mode.");console_write_line("Execution: supervisor kernel + isolated Ring 3 processes.");console_write_line("Storage: USB UHCI Bulk-Only / ATA PIO LBA28.");}
  else if(text_equals(line,"mem"))print_memory();
@@ -212,7 +211,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"nano")){
   if(!filesystem_ready())console_write_line("nano: no FAT32 volume mounted.");
   else if(console_gui_available()){
-   const char* filename=*args?args:"UNTITLED.HC";u32 length=0;bool valid=true;u32 dot=13u;
+   const char* filename=*args?args:"UNTITLED.C";u32 length=0;bool valid=true;u32 dot=13u;
    while(filename[length]){
     const char ch=filename[length];if(length>=12u){valid=false;break;}
     if(ch=='.'){if(dot!=13u){valid=false;break;}dot=length;}
@@ -242,23 +241,6 @@ void shell_execute(char* line){
  else if(text_equals(line,"devgames")||text_equals(line,"kgl"))program_run("KIXGLDG.KX");
  else if(text_equals(line,"kixgl")||text_equals(line,"kixglab"))program_run("KIXGLAB.KX");
  else if(text_equals(line,"cppstudio")||text_equals(line,"cpp"))program_run("CPPEDIT.KX");
-  else if(text_equals(line,"cc")||text_equals(line,"c++")){
-   u32 n=0;while(args[n])++n;
-   bool is_c=n>=3u&&args[n-2u]=='.'&&(args[n-1u]=='c'||args[n-1u]=='C');
-   bool is_cpp=n>=5u&&args[n-4u]=='.'&&
-               (args[n-3u]=='c'||args[n-3u]=='C')&&
-               (args[n-2u]=='p'||args[n-2u]=='P')&&
-               (args[n-1u]=='p'||args[n-1u]=='P');
-   bool safe=n>0u&&n<=12u;
-   for(u32 i=0;i<n;++i){char c=args[i];if(!((c>='A'&&c<='Z')||
-      (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))safe=false;}
-   if(!safe||!((text_equals(line,"cc")&&is_c)||(text_equals(line,"c++")&&is_cpp)))
-    console_write_line("Usage: cc FILE.C | c++ FILE.CPP (root FAT32 8.3 name).");
-   else if(!filesystem_write_file("CCINPUT.TXT",args,n))
-    console_write_line("Compiler: could not save source selection.");
-   else program_run("KIXCC.KX");
-  }
-
  else if(text_equals(line,"games"))window_open_app(WINDOW_APP_GAMES,"");
  else if(text_equals(line,"basicstudio")||text_equals(line,"basicedit")){
    if(!filesystem_ready())console_write_line("basicstudio: mount a FAT32 volume first.");
@@ -283,18 +265,6 @@ void shell_execute(char* line){
  else if(text_equals(line,"calc")||text_equals(line,"calculator"))program_run("CALC.KX");
  else if(text_equals(line,"monitor")||text_equals(line,"sysmon"))program_run("SYSMON.KX");
  else if(text_equals(line,"files")||text_equals(line,"fileman")||text_equals(line,"fm"))program_run("FILES.KX");
- else if(text_equals(line,"holyc")){
-  if(!*args)console_write_line("Usage: holyc FILE.HC");
-  else{
-   u32 n=0;while(args[n])++n;
-   bool valid=n>=4u&&n<=12u&&args[n-3u]=='.'&&ascii_lower(args[n-2u])=='h'&&ascii_lower(args[n-1u])=='c';
-   for(u32 i=0;i<n;++i){char ch=args[i];if(!((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||
-     (ch>='0'&&ch<='9')||ch=='.'||ch=='_'||ch=='-'))valid=false;}
-   if(!valid)console_write_line("holyc: use a root FAT32 8.3 filename ending in .HC.");
-   else if(!filesystem_write_file("HCPATH.TXT",args,n))console_write_line("holyc: could not save source selection.");
-   else (void)program_run("HOLYC.KX");
-  }
- }
  else if(text_equals(line,"user")){if(auth_set_username(args))console_write_line("Username saved.");}
  else if(text_equals(line,"passwd"))(void)auth_set_password_interactive();
  else if(text_equals(line,"lock"))(void)auth_lock();

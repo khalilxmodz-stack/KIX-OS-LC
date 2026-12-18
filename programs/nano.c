@@ -10,7 +10,7 @@
 static unsigned char* frame;
 static char document[CAP],filename[13]="EDIT.TXT";
 static unsigned int length=0,cursor=0,top_line=0;
-static int modified=0,holyC_mode=0;
+static int modified=0,c_mode=0;
 static char status[64];
 static int save(const KixProgramAPI* api);
 static unsigned int line_start(unsigned int p){while(p&&document[p-1u]!='\n')--p;return p;}
@@ -24,58 +24,82 @@ static void vertical(int direction){
  if(direction<0){if(!start)return;end=start-1u;unsigned int prev=line_start(end);cursor=byte_for_column(prev,end,column);}
  else{end=line_end(cursor);if(end>=length)return;unsigned int next=end+1u,next_end=line_end(next);cursor=byte_for_column(next,next_end,column);}
 }
-static int ends_hc(const char* name){
- unsigned int n=0;while(name[n])++n;if(n<3u||name[n-3u]!='.')return 0;
- char a=name[n-2u],b=name[n-1u];
- if(a>='a'&&a<='z')a=(char)(a-'a'+'A');
- if(b>='a'&&b<='z')b=(char)(b-'a'+'A');
- return a=='H'&&b=='C';
+static int ends_c_source(const char* name){
+ unsigned int n=0;while(name[n])++n;if(n<3u||name[n-2u]!='.')return 0;
+ char c=name[n-1u];if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+ return c=='C';
+}
+static int ends_c_header(const char* name){
+ unsigned int n=0;while(name[n])++n;if(n<3u||name[n-2u]!='.')return 0;
+ char c=name[n-1u];if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+ return c=='H';
 }
 static int word_char(char c){return(c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';}
 static int token_is(unsigned int first,unsigned int last,const char* word){
  unsigned int i=0;while(word[i]&&first+i<last){
-  char a=document[first+i],b=word[i];
-  if(a>='a'&&a<='z')a=(char)(a-'a'+'A');
-  if(b>='a'&&b<='z')b=(char)(b-'a'+'A');
-  if(a!=b)return 0;++i;
+  if(document[first+i]!=word[i])return 0;
+  ++i;
  }
  return word[i]==0&&first+i==last;
 }
-static unsigned int holyC_color(unsigned int position){
- if(!holyC_mode||position>=length)return 0xDCE8F2u;
- unsigned int line=line_start(position),end=line_end(position);
- for(unsigned int i=0;i+1u<=position&&i+1u<length;++i){
-  if(document[i]=='/'&&document[i+1u]=='/'&&position>=i){
-   unsigned int newline=i;while(newline<length&&document[newline]!='\n')++newline;
-   if(position<newline)return 0x78C98Du;
+static unsigned int c_color(unsigned int position){
+ if(!c_mode||position>=length)return 0xDCE8F2u;
+ for(unsigned int i=0;i<=position;){
+  if(document[i]=='/'&&i+1u<length&&document[i+1u]=='/'){
+   unsigned int end=i;while(end<length&&document[end]!='\n')++end;
+   if(position<end)return 0x78C98Du;
+   i=end+1u;continue;
   }
-  if(document[i]=='/'&&document[i+1u]=='*'&&position>=i){
-   unsigned int close=i+2u;while(close+1u<length&&!(document[close]=='*'&&document[close+1u]=='/'))++close;
-   if(close+1u>=length||position<close+2u)return 0x78C98Du;
-   i=close+1u;
+  if(document[i]=='/'&&i+1u<length&&document[i+1u]=='*'){
+   unsigned int end=i+2u;
+   while(end+1u<length&&!(document[end]=='*'&&document[end+1u]=='/'))++end;
+   if(end+1u>=length||position<end+2u)return 0x78C98Du;
+   i=end+2u;continue;
   }
+  if(document[i]=='"'||document[i]=='\''){
+   char quote=document[i];unsigned int end=i+1u;int escaped=0;
+   while(end<length){
+    char c=document[end++];
+    if(escaped){escaped=0;continue;}
+    if(c=='\\'){escaped=1;continue;}
+    if(c==quote)break;
+   }
+   if(position<end)return 0x9EDB9Bu;
+   i=end;continue;
+  }
+  ++i;
  }
- int quoted=0;char quote=0;
- for(unsigned int i=line;i<=position;++i){
-  if((document[i]=='"'||document[i]=='\'')&&(i==line||document[i-1u]!='\\')){
-   if(!quoted){quoted=1;quote=document[i];}else if(document[i]==quote)quoted=0;
-  }
- }
- if(quoted)return 0x9EDB9Bu;
+ unsigned int line=line_start(position),end=line_end(line);
+ unsigned int first_nonspace=line;
+ while(first_nonspace<end&&(document[first_nonspace]==' '||document[first_nonspace]=='\t'))++first_nonspace;
+ if(first_nonspace<end&&document[first_nonspace]=='#')return 0xC5A4FFu;
+ if(document[position]>='0'&&document[position]<='9')return 0xE6B86Cu;
  if(!word_char(document[position])){
-  if(document[position]>='0'&&document[position]<='9')return 0xE6B86Cu;
-  if(document[position]=='+'||document[position]=='-'||document[position]=='*'||document[position]=='/'||
-     document[position]=='='||document[position]=='<'||document[position]=='>'||
-     document[position]=='&'||document[position]=='|')return 0x77DFFFu;
+  if(document[position]=='+'||document[position]=='-'||document[position]=='*'||
+     document[position]=='/'||document[position]=='='||document[position]=='<'||
+     document[position]=='>'||document[position]=='&'||document[position]=='|'||
+     document[position]=='!')return 0x77DFFFu;
   return 0xDCE8F2u;
  }
  unsigned int first=position,last=position+1u;
  while(first>line&&word_char(document[first-1u]))--first;
  while(last<end&&word_char(document[last]))++last;
- if(document[first]>='0'&&document[first]<='9')return 0xE6B86Cu;
- static const char* types[]={"U0","U8","U16","U32","U64","I8","I16","I32","I64","F32","F64","BOOL","CHAR","CLASS","STRUCT","UNION","ENUM",""};
- static const char* keywords[]={"IF","ELSE","WHILE","FOR","SWITCH","CASE","DEFAULT","BREAK","CONTINUE","RETURN","GOTO","TRY","CATCH",""};
- static const char* builtins[]={"PRINT","PUTCHAR","PUTS","SLEEP","YIELD","MALLOC","FREE","MEMSET","MEMCPY","STRLEN",""};
+ static const char* types[]={
+  "void","char","short","int","long","float","double","signed","unsigned",
+  "_Bool","bool","size_t","int8_t","uint8_t","int16_t","uint16_t",
+  "int32_t","uint32_t","int64_t","uint64_t","FILE",""
+ };
+ static const char* keywords[]={
+  "auto","break","case","const","continue","default","do","else","enum","extern",
+  "for","goto","if","inline","register","restrict","return","sizeof","static",
+  "struct","switch","typedef","union","volatile","while","_Atomic","_Generic",
+  "_Noreturn","_Static_assert","_Thread_local",""
+ };
+ static const char* builtins[]={
+  "printf","fprintf","sprintf","snprintf","puts","putchar","scanf","malloc",
+  "calloc","realloc","free","memcpy","memmove","memset","strlen","strcmp",
+  "strcpy","strncpy","fopen","fclose","fread","fwrite",""
+ };
  for(unsigned int i=0;types[i][0];++i)if(token_is(first,last,types[i]))return 0xC5A4FFu;
  for(unsigned int i=0;keywords[i][0];++i)if(token_is(first,last,keywords[i]))return 0x77DFFFu;
  for(unsigned int i=0;builtins[i][0];++i)if(token_is(first,last,builtins[i]))return 0xFFD27Au;
@@ -84,14 +108,6 @@ static unsigned int holyC_color(unsigned int position){
 }
 static void set_status(const char* value){
  unsigned int i=0;while(value[i]&&i+1u<sizeof(status)){status[i]=value[i];++i;}status[i]=0;
-}
-static void run_holyC(const KixProgramAPI* api){
- if(!holyC_mode||!api->file_write||!api->program_spawn){set_status("RUN IS FOR .HC FILES");return;}
- if(!save(api)){set_status("SAVE FAILED - RUN CANCELLED");return;}
- unsigned int n=0;while(filename[n])++n;
- if(api->file_write("HCPATH.TXT",(const unsigned char*)filename,n)!=0){set_status("CANNOT SELECT HOLYC SOURCE");return;}
- if(api->program_spawn("HOLYC.KX"))set_status("HOLYC COMPILER STARTED");
- else set_status("COMPILER START FAILED");
 }
 static void insert(char c){
  if(length+1u>=CAP)return;for(unsigned int i=length+1u;i>cursor;--i)document[i]=document[i-1u];
@@ -120,8 +136,8 @@ static void delete_at(void){
 static int load(const KixProgramAPI* api){
  unsigned char path[16];unsigned int n=0;
  if(api->file_read("NANOPATH.TXT",path,15u,&n)==0&&n>0u&&n<13u){for(unsigned int i=0;i<n;++i)filename[i]=(char)path[i];filename[n]=0;}
- n=0;if(api->file_read(filename,(unsigned char*)document,CAP-1u,&n)!=0){holyC_mode=ends_hc(filename);return 1;}
- if(n>=CAP)return 0;length=n;document[length]=0;holyC_mode=ends_hc(filename);return 1;
+ n=0;if(api->file_read(filename,(unsigned char*)document,CAP-1u,&n)!=0){c_mode=ends_c_source(filename)||ends_c_header(filename);return 1;}
+ if(n>=CAP)return 0;length=n;document[length]=0;c_mode=ends_c_source(filename)||ends_c_header(filename);return 1;
 }
 static int save(const KixProgramAPI* api){
  if(!api->file_write||api->file_write(filename,(const unsigned char*)document,length)!=0)return 0;
@@ -129,9 +145,8 @@ static int save(const KixProgramAPI* api){
 }
 static void draw(void){
  kixui_rect(frame,W,H,0,0,W,H,7,10,20);kixui_rect(frame,W,H,0,0,W,22,13,49,74);
- kixui_text(frame,W,H,8,7,holyC_mode?"KIX NANO / HOLYC":"KIX NANO - RING 3",157,226,255);
+ kixui_text(frame,W,H,8,7,c_mode?"KIX NANO / C":"KIX NANO - RING 3",157,226,255);
  kixui_text(frame,W,H,108,7,filename,184,215,232);
- if(holyC_mode){kixui_rect(frame,W,H,264,2,50,17,26,87,116);kixui_text(frame,W,H,273,8,"RUN",255,255,255);}
  unsigned int line=0,at=0,current=line_number(cursor);const unsigned int visible=18u;
  if(current<top_line)top_line=current;else if(current>=top_line+visible)top_line=current-visible+1u;
  while(at<length&&line<top_line){if(document[at++]=='\n')++line;}
@@ -139,10 +154,10 @@ static void draw(void){
   unsigned int start=at,n=0;char text[49];while(at<length&&document[at]!='\n'&&n<48u){unsigned char c=(unsigned char)document[at];unsigned int bytes=c<0x80u?1u:(c<0xE0u?2u:(c<0xF0u?3u:4u));if(n+bytes>48u)break;for(unsigned int j=0;j<bytes&&at<length&&document[at]!='\n';++j)text[n++]=document[at++];}text[n]=0;
   if(line==current)kixui_rect(frame,W,H,0,25+(int)row*10,320,10,13,28,43);
   kixui_number(frame,W,H,4,26+(int)row*10,line+1u,85,135,165);
-  if(holyC_mode){
+  if(c_mode){
    unsigned int draw_at=start;
    while(draw_at<at){
-    char one[2]={document[draw_at],0};unsigned int color=holyC_color(draw_at);
+    char one[2]={document[draw_at],0};unsigned int color=c_color(draw_at);
     kixui_text(frame,W,H,28+(int)(draw_at-start)*4,26+(int)row*10,one,
      (unsigned char)(color>>16),(unsigned char)(color>>8),(unsigned char)color);
     ++draw_at;
@@ -161,14 +176,9 @@ void _start(const KixProgramAPI* api){
  frame=(unsigned char*)api->alloc(W*H*3u);if(!frame)return;
  if(!load(api)){api->free(frame);return;}
  unsigned int win=api->gui_open("KIX Nano - Ring 3");if(!win){api->free(frame);return;}
- api->puts("KIXNANO_RING3_READY\n");int done=0;unsigned int previous_buttons=0;draw();(void)api->gui_blit(win,frame,W,H);
+ api->puts("KIXNANO_RING3_READY\n");int done=0;draw();(void)api->gui_blit(win,frame,W,H);
  while(!done){
   int key=api->gui_poll_key(win);
-  unsigned int mx=0,my=0,buttons=0;
-  if(holyC_mode&&api->gui_poll_mouse&&api->gui_poll_mouse(win,&mx,&my,&buttons)==0){
-   if((buttons&1u)&&!(previous_buttons&1u)&&mx>=264u&&mx<316u&&my<21u)run_holyC(api);
-   previous_buttons=buttons;
-  }
   if(key==27||key==17){done=1;}
   else if(key==19){if(save(api)){set_status("SAVED");}else api->puts("KIXNANO_SAVE_FAIL\n");}
   else if(key==KIX_KEY_LEFT)move_left();

@@ -585,7 +585,7 @@ void draw_launcher_icon(u32 kind,u32 x,u32 y) {
 void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height) {
     static const char* names[APP_LAUNCHER_COUNT] = { "File Manager", "Nano Editor" };
     static const char* details[APP_LAUNCHER_COUNT] = {
-        "Browse and manage FAT32 files", "Edit text and HolyC .HC source files"
+        "Browse and manage FAT32 files", "Edit C source, headers and text files"
     };
     static const u32 icon_colors[APP_LAUNCHER_COUNT] = { 0xB17A34u, 0x557CBAu };
     draw_text(x, y, "KIX APPLICATIONS", 0x77D4FFu);
@@ -612,7 +612,7 @@ void draw_app_launcher(const Window& window, u32 x, u32 y, u32 width, u32 height
 bool launch_launcher_app(u32 selected) {
     if (selected == 0u) return program_run("FILES.KX");
     if (selected == 1u) {
-        static const char untitled[] = "UNTITLED.HC";
+        static const char untitled[] = "UNTITLED.C";
         if (!filesystem_write_file("NANOPATH.TXT", untitled, sizeof(untitled) - 1u)) return false;
         return program_run("NANO.KX");
     }
@@ -1295,7 +1295,7 @@ bool window_open_app(WindowApplication application, const char* argument) {
             return false;
         }
         const char* filename = argument && *argument ? argument :
-            (application == APP_ASM ? "UNTITLED.ASM" : "UNTITLED.TXT");
+            (application == APP_ASM ? "UNTITLED.ASM" : "UNTITLED.C");
         u32 length = 0, dot = 13u;
         bool valid = true;
         while (filename[length]) {
@@ -1391,7 +1391,7 @@ bool window_open_app(WindowApplication application, const char* argument) {
             }
         }
         const char* filename = argument && *argument ? argument :
-            (application == APP_ASM ? "UNTITLED.ASM" : "UNTITLED.TXT");
+            (application == APP_ASM ? "UNTITLED.ASM" : "UNTITLED.C");
         const bool opened = application == APP_ASM ?
             editor_gui_open_assembly(filename) : editor_gui_open(filename);
         if (!opened) {

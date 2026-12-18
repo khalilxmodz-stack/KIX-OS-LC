@@ -85,7 +85,7 @@ def monitor(text):
 
 if usb_only:
     command("ls")
-    if not wait("FILES.KX",5) or not wait("HELLO.HC",5):raise SystemExit("Essential USB files missing\n"+log_text()[-7000:])
+    if not wait("FILES.KX",5) or not wait("HELLO.C",5):raise SystemExit("Essential USB files missing\n"+log_text()[-7000:])
     command("touch USBCHK.TXT")
     if not wait("File ready.",5):raise SystemExit("FAT32 create failed\n"+log_text()[-7000:])
     command("ls")
@@ -125,12 +125,8 @@ if not wait("ATA/USB block storage",5):raise SystemExit("Driver registry missing
 command("pci")
 if not wait("VENDOR DEVICE",5):raise SystemExit("PCI inventory command failed\n"+log_text()[-7000:])
 
-command("holyc hello.hc")
-for marker in ("HOLYC_COMPILE_PASS","HOLYC_RUN_PASS","Hello from KIX HolyC!"):
-    if not wait(marker,15):raise SystemExit("HolyC compile/run failed at "+marker+"\n"+log_text()[-7000:])
-
 nano_prompt=count_marker("KIX:/>")
-command("nano hello.hc")
+command("nano hello.c")
 if not wait("KIXNANO_RING3_READY",8):raise SystemExit("Nano did not start\n"+log_text()[-7000:])
 send_key("esc")
 if not wait("KIXNANO_DONE",8) or not wait_new("KIX:/>",nano_prompt,8):raise SystemExit("Nano did not exit cleanly\n"+log_text()[-7000:])
@@ -171,6 +167,6 @@ if expect_hid:
 command("windows")
 if not wait("No application windows are open.",5):raise SystemExit("GUI windows leaked\n"+log_text()[-7000:])
 command("ls")
-if not wait("HELLO.KX",5):raise SystemExit("HolyC compiler did not create HELLO.KX\n"+log_text()[-7000:])
-print("QEMU essential app tests passed: boot, FAT32, File Manager, Nano, HolyC compile/run, USB HID.")
+if not wait("HELLO.C",5):raise SystemExit("C source example missing from FAT32 volume\n"+log_text()[-7000:])
+print("QEMU essential app tests passed: boot, FAT32, File Manager, Nano C editing, USB HID.")
 sock.close()

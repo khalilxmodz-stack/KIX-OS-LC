@@ -48,7 +48,7 @@ static void open_selected(const KixProgramAPI* api){
  if(entries[selected].is_directory){
   if(api->dir_change(entries[selected].name)==0)refresh(api);
   else{status[0]='C';status[1]='D';status[2]=' ';status[3]='F';status[4]='A';status[5]='I';status[6]='L';status[7]=0;dirty=1;}
- }else if(has_extension(entries[selected].name,"HC")||has_extension(entries[selected].name,"TXT")){
+ }else if(has_extension(entries[selected].name,"C")||has_extension(entries[selected].name,"H")||has_extension(entries[selected].name,"TXT")){
   unsigned int n=0;while(entries[selected].name[n])++n;
   if(api->file_write("NANOPATH.TXT",(const unsigned char*)entries[selected].name,n)==0&&
      api->program_spawn&&api->program_spawn("NANO.KX"))set_status("OPENED IN NANO");

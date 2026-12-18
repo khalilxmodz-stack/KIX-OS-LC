@@ -1,64 +1,60 @@
 # KIX OS LC
 
-KIX OS LC is an independent, lightweight 32-bit x86 operating-system project for legacy BIOS PCs. This edition is deliberately focused on three user-facing tools: **File Manager**, **Nano Editor**, and the **KIX HolyC compiler**.
+KIX OS LC is a lightweight 32-bit x86 operating-system project for Legacy BIOS PCs. This edition keeps the user-facing workspace focused on two applications: **File Manager** and **Nano Editor**.
+
+> **C toolchain status:** Nano edits C source and header files and provides C syntax highlighting. TinyCC has **not** yet been ported into the running OS, and the C **Run** action is not available in this revision. This build does not claim to compile or execute user C programs.
 
 ## Included applications
 
-- **File Manager** — browse FAT32 directories, preview ordinary files, and open `.HC` / `.TXT` files in Nano.
-- **Nano Editor** — edit and save text files. A `.HC` file enables HolyC syntax highlighting and displays a **Run** button.
-- **KIX HolyC Compiler** — compile the supported KIX HolyC subset into native KX32 Ring 3 executables and start them as isolated processes.
+### File Manager
 
-Other application source files, demo applications, and their executable binaries have been removed from this edition. Shared kernel code for storage, input, graphics, and diagnostics remains part of the OS.
+- Browse and manage FAT32 files and directories.
+- Preview ordinary files.
+- Open `.C`, `.H`, and `.TXT` files in Nano.
+- Create, copy, move, and delete files.
 
-## HolyC quick start
+### Nano Editor
 
-1. Boot KIX OS from the BIOS USB image.
-2. Open **File Manager** and select a `.HC` file, or type `nano HELLO.HC`.
-3. Edit the source and press **Ctrl+S** to save.
-4. Press **Run** in Nano, or type `holyc HELLO.HC` in the shell.
-5. The compiler writes `HELLO.KX` to the current FAT32 directory and starts it in Ring 3.
+- Edit and save text files on the mounted FAT32 volume.
+- Open C source files (`.C`) and C headers (`.H`).
+- C syntax highlighting for language keywords and types, standard-library calls, strings, character literals, numbers, preprocessor lines, and comments.
+- Keyboard editing, save, and close controls.
 
-Example file (`HELLO.HC`):
+Nano's existing GUI is used; no separate editor application is added.
 
-```c
-U0 Main() {
-    Print("Hello from KIX HolyC!\n");
-    Print("This program is running in Ring 3.\n");
-}
-Main;
-```
+## C and TinyCC
 
-### Supported KIX HolyC subset
+The intended compiler integration is the upstream **Tiny C Compiler (TinyCC)** targeting 32-bit x86.
 
-This first compiler release is a **small KIX-specific HolyC subset**, not a complete TempleOS/HolyC implementation. It accepts one parameterless `Main` function with a `U0`, `I64`, `I32`, or `U32` return type spelling, and supports:
+The required design is:
 
-- `Print("text");`, `PutS("text");`, or a bare string-literal statement.
-- `PutChar('A');` and `PutChar(65);`.
-- `Sleep(ticks);` and `Yield();`.
-- `return;`.
-- C-style `//` and `/* ... */` comments.
-- String escapes `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, and `\"`.
+1. Nano saves the active `.C` file.
+2. TinyCC parses and compiles standard C source.
+3. TinyCC writes a native 32-bit x86 ELF executable, **not a KX32/K32 file**.
+4. KIX validates and loads the ELF image into an isolated Ring 3 process.
+5. The process receives the KIX program API for output and system services.
 
-The compiler emits 32-bit x86 machine code that uses the KIX program ABI. Generated programs use the validated KX32 executable format and run in an isolated Ring 3 process. General expressions, variables, structs, pointers, loops, conditionals, multiple functions, inline assembly, and TempleOS-specific runtime APIs are not implemented; unsupported syntax is rejected.
+The current process loader accepts the project's KX32 application container only. A native ELF loader and the in-OS TinyCC runtime port are still required before a Run button can safely execute user C. No fake Run button or fallback C-to-KX32 conversion is included.
+
+TinyCC upstream source and license: <https://github.com/TinyCC/tinycc> (GNU LGPL; see the upstream COPYING file).
 
 ## System architecture
 
-- 32-bit x86 Protected Mode, Legacy BIOS and GRUB Multiboot 1 boot.
-- Freestanding C++17 kernel and x86 Assembly entry / interrupt code.
+- 32-bit x86 Protected Mode with Legacy BIOS and GRUB Multiboot 1 boot.
+- Freestanding C++17 kernel and x86 Assembly entry/interrupt code.
 - Paging and a supervisor-only kernel address space.
 - Ring 3 processes, round-robin scheduling, system calls, and process/resource teardown.
 - FAT32 filesystem for removable USB storage and ATA-backed media.
 - PS/2 input, USB UHCI/EHCI HID and storage, ATA PIO, and AC97 driver code.
 - Framebuffer GUI with VGA text fallback.
-- Shell commands and built-in diagnostics for memory, paging, drivers, filesystem, and processes.
+- Shell commands and diagnostics for memory, paging, drivers, filesystem, and processes.
 
 ## Shell commands
 
 ```text
 help
 files
-nano [FILE.HC]
-holyc FILE.HC
+nano [FILE.C]
 ls [PATH]
 cd [PATH]
 pwd
@@ -98,12 +94,11 @@ The build creates:
 - `build/kernel.elf`
 - `build/FILES.KX`
 - `build/NANO.KX`
-- `build/HOLYC.KX`
 - `build/KIXUNI.KXF`
 - `build/kix-os.iso`
 - `build/kix-os-usb.img`
 
-The USB image contains only File Manager, Nano Editor, the HolyC compiler, the Unifont font atlas, and the `HELLO.HC` example.
+The FAT32 USB image contains the File Manager, Nano Editor, Unifont font atlas, and `HELLO.C` source example. The Ring 3 system applications continue to use the OS's existing KX32 application packaging; that is separate from the planned format for user-compiled C programs.
 
 ## Hardware target
 
@@ -111,7 +106,7 @@ The primary target is a modest Legacy BIOS x86 PC. A practical test baseline is 
 
 ## Testing
 
-GitHub Actions builds the BIOS ISO and FAT32 USB image and runs QEMU checks for boot, FAT32 access, input, memory management, paging, resources, process lifecycle, drivers, Nano, File Manager, and HolyC compile/run.
+GitHub Actions builds the BIOS ISO and FAT32 USB image and runs QEMU checks for boot, FAT32 access, input, memory management, paging, resources, process lifecycle, drivers, Nano C-file editing, and File Manager operation.
 
 ## License and notices
 
