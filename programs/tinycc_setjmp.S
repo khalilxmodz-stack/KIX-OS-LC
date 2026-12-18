@@ -30,3 +30,8 @@ kix_longjmp:
     mov 12(%edx), %ebp
     mov 16(%edx), %esp
     jmp *20(%edx)
+
+.global setjmp
+.set setjmp,kix_setjmp
+.global longjmp
+.set longjmp,kix_longjmp
