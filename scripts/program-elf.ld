@@ -1,0 +1,45 @@
+OUTPUT_FORMAT(elf32-i386)
+OUTPUT_ARCH(i386)
+ENTRY(_start)
+
+PHDRS
+{
+    text PT_LOAD FLAGS(5);
+    data PT_LOAD FLAGS(6);
+}
+
+SECTIONS
+{
+    . = 0x40000000;
+    .text : ALIGN(4096) {
+        KEEP(*(.text.start))
+        *(.text .text.*)
+    } :text
+
+    .rodata : ALIGN(4096) {
+        *(.rodata .rodata.*)
+    } :text
+
+    .data : ALIGN(4096) {
+        *(.data .data.*)
+    } :data
+
+    .bss (NOLOAD) : ALIGN(4096) {
+        *(COMMON)
+        *(.bss .bss.*)
+    } :data
+
+    /DISCARD/ : {
+        *(.comment*)
+        *(.note*)
+        *(.eh_frame*)
+        *(.got*)
+        *(.interp*)
+        *(.dynamic*)
+        *(.dynsym*)
+        *(.dynstr*)
+        *(.plt*)
+        *(.rel*)
+        *(.rela*)
+    }
+}

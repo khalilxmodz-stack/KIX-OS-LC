@@ -1,7 +1,6 @@
-#include <stdio.h>
+#include "kix_program.h"
 
-int main(void)
+void _start(const KixProgramAPI* api)
 {
-    puts("Hello from KIX OS C workspace.");
-    return 0;
+    api->puts("KIX_NATIVE_ELF_RING3_PASS\n");
 }

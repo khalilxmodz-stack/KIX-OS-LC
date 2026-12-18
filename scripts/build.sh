@@ -65,6 +65,7 @@ done
 echo "[3/7] Building the essential Ring 3 applications..."
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/files.c" "$BUILD_DIR/FILES.KX"
 bash "$ROOT_DIR/scripts/kixcc.sh" "$ROOT_DIR/programs/nano.c" "$BUILD_DIR/NANO.KX"
+bash "$ROOT_DIR/scripts/kixelf.sh" "$ROOT_DIR/examples/HELLO.C" "$BUILD_DIR/HELLO.ELF"
 UNIFONT_HEX="/usr/share/unifont/unifont.hex"
 if [[ -s "$UNIFONT_HEX" ]]; then
     echo "Using the Ubuntu-packaged Unifont source: $UNIFONT_HEX"
@@ -112,6 +113,7 @@ cp "$BUILD_DIR/FILES.KX" "$MOUNT_DIR/FILES.KX"
 cp "$BUILD_DIR/NANO.KX" "$MOUNT_DIR/NANO.KX"
 cp "$BUILD_DIR/KIXUNI.KXF" "$MOUNT_DIR/KIXUNI.KXF"
 cp "$ROOT_DIR/examples/HELLO.C" "$MOUNT_DIR/HELLO.C"
+cp "$BUILD_DIR/HELLO.ELF" "$MOUNT_DIR/HELLO.ELF"
 grub-install --target=i386-pc --boot-directory="$MOUNT_DIR/boot" \
     --modules="part_msdos fat multiboot normal configfile" --no-floppy --recheck "$LOOP_DEVICE"
 sync
@@ -123,6 +125,7 @@ echo "Build complete:"
 echo "  $BUILD_DIR/kernel.elf"
 echo "  $BUILD_DIR/FILES.KX"
 echo "  $BUILD_DIR/NANO.KX"
+echo "  $BUILD_DIR/HELLO.ELF"
 echo "  $BUILD_DIR/KIXUNI.KXF"
 echo "  $BUILD_DIR/kix-os.iso"
 echo "  $USB_IMAGE"

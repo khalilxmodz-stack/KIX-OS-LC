@@ -85,7 +85,7 @@ def monitor(text):
 
 if usb_only:
     command("ls")
-    if not wait("FILES.KX",5) or not wait("HELLO.C",5):raise SystemExit("Essential USB files missing\n"+log_text()[-7000:])
+    if not wait("FILES.KX",5) or not wait("HELLO.C",5) or not wait("HELLO.ELF",5):raise SystemExit("Essential USB files missing\n"+log_text()[-7000:])
     command("touch USBCHK.TXT")
     if not wait("File ready.",5):raise SystemExit("FAT32 create failed\n"+log_text()[-7000:])
     command("ls")
@@ -124,6 +124,9 @@ command("drivers")
 if not wait("ATA/USB block storage",5):raise SystemExit("Driver registry missing ATA/USB storage\n"+log_text()[-7000:])
 command("pci")
 if not wait("VENDOR DEVICE",5):raise SystemExit("PCI inventory command failed\n"+log_text()[-7000:])
+
+command("run hello.elf")
+if not wait("KIX_NATIVE_ELF_RING3_PASS",10):raise SystemExit("Native ELF32 C sample did not run\n"+log_text()[-7000:])
 
 nano_prompt=count_marker("KIX:/>")
 command("nano hello.c")
@@ -168,5 +171,5 @@ command("windows")
 if not wait("No application windows are open.",5):raise SystemExit("GUI windows leaked\n"+log_text()[-7000:])
 command("ls")
 if not wait("HELLO.C",5):raise SystemExit("C source example missing from FAT32 volume\n"+log_text()[-7000:])
-print("QEMU essential app tests passed: boot, FAT32, File Manager, Nano C editing, USB HID.")
+print("QEMU essential app tests passed: boot, FAT32, File Manager, Nano C editing, native ELF32 execution, USB HID.")
 sock.close()

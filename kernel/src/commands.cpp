@@ -52,6 +52,7 @@ void print_help(){
  console_write_line("  rm NAME           Remove a file or empty directory");
  console_write_line("  files             Open the File Manager");
  console_write_line("  nano [FILE.C]     Open Nano Editor");
+ console_write_line("  run FILE.ELF      Run a static x86 ELF program in Ring 3");
  console_write_line("  apps              Open the two-app launcher");
  console_write_line("  windows           List application windows");
  console_write_line("  close             Close the focused window");
@@ -150,7 +151,7 @@ void shell_execute(char* line){
   text_equals(line,"taskmgr")||text_equals(line,"taskman")||
   text_equals(line,"calc")||text_equals(line,"calculator")||
   text_equals(line,"monitor")||text_equals(line,"sysmon")||text_equals(line,"appstest")||
-  text_equals(line,"run")||text_equals(line,"mesh")||text_equals(line,"model3d")||
+  text_equals(line,"mesh")||text_equals(line,"model3d")||
   text_equals(line,"cube3d")||text_equals(line,"3d")||text_equals(line,"gltri")||
   text_equals(line,"triangle3d")||text_equals(line,"html")||
   text_equals(line,"gameboy")||text_equals(line,"gb")||
@@ -278,7 +279,7 @@ void shell_execute(char* line){
  else if(text_equals(line,"windows"))window_list();
  else if(text_equals(line,"close")){if(!window_close_top())console_write_line("Window Manager: no open windows.");}
  else if(text_equals(line,"run")){
-  if(!*args)console_write_line("run: filename required (example: HELLO.KX or DEMO.BAS).");
+  if(!*args)console_write_line("run: filename required (example: HELLO.ELF or HELLO.KX).");
   else{
    u32 n=0;while(args[n])++n;
    if(n>=4u&&args[n-4u]=='.'&&ascii_lower(args[n-3u])=='b'&&

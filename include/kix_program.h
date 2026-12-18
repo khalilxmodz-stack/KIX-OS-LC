@@ -55,7 +55,7 @@ typedef struct KixProgramAPI {
     /* Desktop services: selected wallpaper theme and decoded RGB24 image. */
     int (*wallpaper_set_theme)(unsigned int theme);
     int (*wallpaper_set_rgb24)(const unsigned char* rgb24,unsigned int width,unsigned int height);
-    /* Starts a validated root-directory KX32 executable as a separate Ring 3 process. */
+    /* Starts a validated KX32 app or static 32-bit x86 ELF executable in Ring 3. */
     unsigned int (*program_spawn)(const char* path);
     /* Runs a validated .BAS source through the bounded in-kernel BASIC runtime. */
     int (*basic_run)(const char* path);

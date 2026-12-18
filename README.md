@@ -34,7 +34,7 @@ The required design is:
 4. KIX validates and loads the ELF image into an isolated Ring 3 process.
 5. The process receives the KIX program API for output and system services.
 
-The current process loader accepts the project's KX32 application container only. A native ELF loader and the in-OS TinyCC runtime port are still required before a Run button can safely execute user C. No fake Run button or fallback C-to-KX32 conversion is included.
+The kernel now accepts static 32-bit x86 ELF executables (ET_EXEC, EM_386) as well as the existing KX32 system-app container. Dynamic ELF interpreters and shared-library execution are not supported. The in-OS TinyCC runtime port and Nano Run action are still not available in this revision; no fake Run button or fallback C-to-KX32 conversion is included.
 
 TinyCC upstream source and license: <https://github.com/TinyCC/tinycc> (GNU LGPL; see the upstream COPYING file).
 
@@ -94,6 +94,7 @@ The build creates:
 - `build/kernel.elf`
 - `build/FILES.KX`
 - `build/NANO.KX`
+- `build/HELLO.ELF` (native ELF32 test program)
 - `build/KIXUNI.KXF`
 - `build/kix-os.iso`
 - `build/kix-os-usb.img`
@@ -106,7 +107,7 @@ The primary target is a modest Legacy BIOS x86 PC. A practical test baseline is 
 
 ## Testing
 
-GitHub Actions builds the BIOS ISO and FAT32 USB image and runs QEMU checks for boot, FAT32 access, input, memory management, paging, resources, process lifecycle, drivers, Nano C-file editing, and File Manager operation.
+GitHub Actions builds the BIOS ISO and FAT32 USB image and runs QEMU checks for boot, FAT32 access, input, memory management, paging, resources, process lifecycle, drivers, Nano C-file editing, static ELF32 execution, and File Manager operation.
 
 ## License and notices
 
