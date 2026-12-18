@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ $# -ne 2 ]]; then
     echo "Usage: scripts/kixelf.sh source.c output.ELF" >&2
     exit 2
 fi
 SOURCE="$1"
 OUTPUT="$2"
-EXTENSION="\${SOURCE##*.}"
-if [[ "\${EXTENSION,,}" != "c" ]]; then
+EXTENSION="${SOURCE##*.}"
+if [[ "${EXTENSION,,}" != "c" ]]; then
     echo "Only C source files are supported: $SOURCE" >&2
     exit 2
 fi
 BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
-CC="\${CC:-gcc}"
-LD="\${LD:-ld}"
+CC="${CC:-gcc}"
+LD="${LD:-ld}"
 for tool in "$CC" "$LD"; do
     command -v "$tool" >/dev/null 2>&1 || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
