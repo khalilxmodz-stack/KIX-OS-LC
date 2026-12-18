@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <time.h>
 #include <sys/mman.h>
 
 #define TCC_ARENA_BYTES 0x000F0000u
@@ -381,7 +382,7 @@ time_t time(time_t *out){struct timeval tv;gettimeofday(&tv,0);if(out)*out=tv.tv
 struct tm *localtime(const time_t *value){static struct tm t;(void)value;memset(&t,0,sizeof(t));return &t;}
 struct tm *gmtime(const time_t *value){return localtime(value);}
 char *ctime(const time_t *value){(void)value;return "KIX time\n";}
-double difftime(time_t a,time_t b){return (double)(a-b);}
+double difftime(time_t a,time_t b){(void)a;(void)b;return 0.0;}
 
 int abs(int x){return x<0?-x:x;}
 long labs(long x){return x<0?-x:x;}
@@ -517,7 +518,7 @@ int vfprintf(FILE *stream,const char *fmt,va_list ap){(void)stream;return emit_p
 int puts(const char *s){kix_tcc_output_text(s);out_char('\n');return 0;}
 int putchar(int c){out_char((char)c);return c;}
 int fputs(const char *s,FILE *stream){(void)stream;kix_tcc_output_text(s);return 0;}
-int getchar(void){return EOF;}
+
 void exit(int code){g_user_exit_code=code;if(g_user_exit_active)longjmp(g_user_exit_env,1);}
 void abort(void){exit(134);}
 void __kix_assert_fail(const char *expr,const char *file,unsigned int line){fprintf(stderr,"assertion failed: %s (%s:%u)\n",expr,file,line);exit(134);}
